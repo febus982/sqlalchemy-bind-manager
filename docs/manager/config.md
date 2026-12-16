@@ -94,20 +94,88 @@ to check [SQLAlchemy asyncio documentation](https://docs.sqlalchemy.org/en/20/or
 
 ## Bind engines lifecycle
 
-Engine disposal is handled automatically by `SQLAlchemyBindManager`. Engines are disposed when:
+Use the manager as a context manager to dispose the engines, and close their pooled connections, when your
+application stops:
+
+```python
+# Only synchronous engines
+with SQLAlchemyBindManager(config) as sa_manager:
+    ...
+
+# Asynchronous engines, or both kinds
+async with SQLAlchemyBindManager(config) as sa_manager:
+    ...
+```
+
+The engines are disposed also when the block raises an exception, and the exception is propagated.
+
+| Binds in the manager | `with` | `async with` |
+|---|---|---|
+| Only synchronous | Supported | Supported |
+| Only asynchronous, or both kinds | Raises `UnsupportedBindError` | Supported |
+
+Close the sessions you use before leaving the block: disposing an engine doesn't close the connections
+that are still in use.
+
+The same manager can be entered again, because SQLAlchemy engines open new connections when they are used
+after disposal. This allows a global manager to be used by an application that restarts in the same process,
+for example in tests.
+
+### FastAPI
+
+Enter the manager in the [lifespan](https://fastapi.tiangolo.com/advanced/events/) of the application:
+
+```python
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
+
+sa_manager = SQLAlchemyBindManager(
+    SQLAlchemyConfig(
+        engine_url="postgresql+asyncpg://scott:tiger@localhost/test",
+        async_engine=True,
+    )
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with sa_manager:
+        yield
+
+
+app = FastAPI(lifespan=lifespan)
+```
+
+### Without a context manager
+
+If the application never enters the manager, the engines are still disposed when:
 
 * The manager instance is garbage collected
 * The Python interpreter shuts down (via an `atexit` handler)
 
-In some scenarios, such as automated tests, you may need to manually dispose engines to release database connections between tests. The `dispose_engines()` method is available for this purpose:
+This is only a safety net. If you can't use a `with` block, for example because startup and shutdown are
+separate functions, use [`ExitStack` or `AsyncExitStack`](https://docs.python.org/3/library/contextlib.html#contextlib.AsyncExitStack)
+from the standard library:
 
 ```python
-sa_manager = SQLAlchemyBindManager(config)
+from contextlib import AsyncExitStack
 
-# ... use the manager ...
+stack = AsyncExitStack()
 
-# Manually dispose all engines
-sa_manager.dispose_engines()
+
+async def on_startup():
+    await stack.enter_async_context(sa_manager)
+
+
+async def on_shutdown():
+    await stack.aclose()
 ```
 
-This method disposes all engines synchronously, including async engines (using their underlying sync engine).
+/// warning | The safety net can't close the connections of asynchronous engines
+
+Closing an asynchronous connection must be awaited, and the safety net runs synchronously. The pooled connections are
+discarded without being closed, and SQLAlchemy can log a `MissingGreenlet` error. Use `async with` if you have
+asynchronous engines.
+///

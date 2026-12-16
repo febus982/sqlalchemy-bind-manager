@@ -156,3 +156,35 @@ manager and use the same models.
 
 Tests that don't need a database can use an empty configuration. Mapping the models and creating a
 manager don't connect to a database.
+
+## Replace `dispose_engines()` with a context manager
+
+| Engines | v0 | v1 |
+|---|---|---|
+| Only synchronous | `sa_manager.dispose_engines()` | `with sa_manager:` |
+| Asynchronous, or both kinds | `sa_manager.dispose_engines()` | `async with sa_manager:` |
+
+`dispose_engines()` has been removed, and calling it raises an `AttributeError`. It could not close the
+connections of asynchronous engines, because closing them must be awaited.
+
+The manager disposes its engines when the block exits:
+
+```python
+# v0
+sa_manager = SQLAlchemyBindManager(config)
+...
+sa_manager.dispose_engines()
+
+# v1, only synchronous engines
+with SQLAlchemyBindManager(config) as sa_manager:
+    ...
+
+# v1, asynchronous engines, or both kinds
+async with SQLAlchemyBindManager(config) as sa_manager:
+    ...
+```
+
+Using `with` when there are asynchronous engines raises `UnsupportedBindError`.
+
+If your application never called `dispose_engines()`, no change is required, but we recommend to enter the
+manager if you have asynchronous engines. See [how to use it, with a FastAPI example](manager/config.md#bind-engines-lifecycle).

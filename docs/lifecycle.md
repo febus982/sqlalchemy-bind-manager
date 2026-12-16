@@ -11,6 +11,9 @@ From SQLAlchemy documentation:
 > The Engine is intended to normally be a permanent fixture established up-front
 > and maintained throughout the lifespan of an application.
 
+Use it as a context manager around the execution of your application, to
+[close the connections on shutdown](manager/config.md#bind-engines-lifecycle).
+
 ### Models
 
 Models are mapped once per process, usually when their module is imported, and don't depend on the
