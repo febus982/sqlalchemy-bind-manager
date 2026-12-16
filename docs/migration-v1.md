@@ -51,3 +51,108 @@ engine = sa_manager.get_binds()[name].engine
 ```
 
 An unknown name raises a `KeyError` here, instead of `NotInitializedBindError`.
+
+## Declare models without the bind manager
+
+| v0 | v1 |
+|---|---|
+| `bind.declarative_base` | your own `DeclarativeBase` class |
+| `bind.registry_mapper`, `sa_manager.get_mapper()` | your own `registry()` |
+| `bind.registry_mapper.metadata` | `Base.metadata`, or `bind.metadata` if you provide it to the manager |
+
+The manager no longer creates a mapping registry, and the attributes and method on the left have been
+removed. SQLAlchemy maps a class once per process, so a second manager in the same process could not map
+the models again, and had no tables to give to Alembic.
+
+### Declarative models
+
+Create a base class, and pass its metadata to the manager:
+
+```python
+# v0
+sa_manager = SQLAlchemyBindManager(config)
+
+class MyModel(sa_manager.get_bind().declarative_base):
+    ...
+
+# v1
+class Base(DeclarativeBase):
+    pass
+
+class MyModel(Base):
+    ...
+
+sa_manager = SQLAlchemyBindManager(config, metadata=Base.metadata)
+```
+
+### Imperative models
+
+Create a registry, and map the models at module level instead of in a function that receives the manager:
+
+```python
+# v0
+def init_tables(sa_manager):
+    mapper = sa_manager.get_mapper()
+    books = Table("books", mapper.metadata, Column("id", Integer, primary_key=True))
+    mapper.map_imperatively(BookModel, books)
+
+sa_manager = SQLAlchemyBindManager(config)
+init_tables(sa_manager)
+
+# v1
+mapper_registry = registry()
+
+books = Table("books", mapper_registry.metadata, Column("id", Integer, primary_key=True))
+mapper_registry.map_imperatively(BookModel, books)
+
+sa_manager = SQLAlchemyBindManager(config, metadata=mapper_registry.metadata)
+```
+
+The module containing the mapping must be imported before the models are used in a query.
+
+### Multiple databases
+
+Create one base class or registry for each bind that had its own models, and pass the metadata by bind name:
+
+```python
+sa_manager = SQLAlchemyBindManager(
+    config={"default": default_config, "analytics": analytics_config},
+    metadata={"default": Base.metadata, "analytics": AnalyticsBase.metadata},
+)
+```
+
+### Alembic
+
+`get_bind_mappers_metadata()` now returns the metadata you provide, and raises `InvalidConfigError` if a
+bind has none. If a bind has no models, provide an empty `MetaData()`.
+
+If your `env.py` declares its own models on `bind.declarative_base`, use a base class with the same
+metadata instead:
+
+```python
+class Base(DeclarativeBase):
+    metadata = target_metadata[name]
+```
+
+### Dependency injection containers
+
+`dependency-injector` copies plain values used as provider arguments. The manager would receive a copy of
+the metadata, without the tables added later. Wrap it in an `Object` provider:
+
+```python
+class Container(DeclarativeContainer):
+    bind_manager = Singleton(
+        SQLAlchemyBindManager,
+        config=...,
+        metadata=Object({"default": Base.metadata}),
+    )
+```
+
+### Tests
+
+Remove the calls to `clear_mappers()` if your models are mapped at module level. Their module is not
+executed again, so the models would stay unmapped for the following tests. Each test can create its own
+manager and use the same models.
+
+Tests that don't need a database can use an empty configuration. Mapping the models and creating a
+manager don't connect to a database.

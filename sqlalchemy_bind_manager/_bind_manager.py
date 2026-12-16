@@ -33,7 +33,6 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.orm.decl_api import DeclarativeMeta, registry
 
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
@@ -55,18 +54,16 @@ class SQLAlchemyConfig(BaseModel):
 
 class SQLAlchemyBind(BaseModel):
     engine: Engine
-    declarative_base: DeclarativeMeta
-    registry_mapper: registry
     session_class: sessionmaker[Session]
+    metadata: MetaData | None = None
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
 class SQLAlchemyAsyncBind(BaseModel):
     engine: AsyncEngine
-    declarative_base: DeclarativeMeta
-    registry_mapper: registry
     session_class: async_sessionmaker[AsyncSession]
+    metadata: MetaData | None = None
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -81,13 +78,28 @@ class SQLAlchemyBindManager:
     def __init__(
         self,
         config: Mapping[str, SQLAlchemyConfig] | SQLAlchemyConfig,
+        metadata: Mapping[str, MetaData] | MetaData | None = None,
     ) -> None:
+        """
+        :param config: The configuration of the default bind, or a mapping of
+            configurations by bind name
+        :param metadata: The metadata containing the tables of the application models,
+            only needed to use `get_bind_mappers_metadata()`. Either the metadata of the
+            default bind, or a mapping by bind name. Names without a matching
+            configuration are ignored.
+        :raises InvalidConfigError: if a configuration or metadata has the wrong type
+        """
         self.__binds = {}
+        if metadata is None:
+            metadata = {}
+        elif not isinstance(metadata, Mapping):
+            metadata = {DEFAULT_BIND_NAME: metadata}
+
         if isinstance(config, Mapping):
             for name, conf in config.items():
-                self.__init_bind(name, conf)
+                self.__init_bind(name, conf, metadata.get(name))
         else:
-            self.__init_bind(DEFAULT_BIND_NAME, config)
+            self.__init_bind(DEFAULT_BIND_NAME, config, metadata.get(DEFAULT_BIND_NAME))
         SQLAlchemyBindManager._instances.add(self)
 
     def dispose_engines(self) -> None:
@@ -106,10 +118,16 @@ class SQLAlchemyBindManager:
     def __del__(self) -> None:
         self.dispose_engines()
 
-    def __init_bind(self, name: str, config: SQLAlchemyConfig):
+    def __init_bind(
+        self, name: str, config: SQLAlchemyConfig, metadata: MetaData | None
+    ):
         if not isinstance(config, SQLAlchemyConfig):
             raise InvalidConfigError(
                 f"Config for bind `{name}` is not a SQLAlchemyConfig object"
+            )
+        if metadata is not None and not isinstance(metadata, MetaData):
+            raise InvalidConfigError(
+                f"Metadata for bind `{name}` is not a SQLAlchemy MetaData object"
             )
 
         engine_options: dict = config.engine_options or {}
@@ -124,12 +142,14 @@ class SQLAlchemyBindManager:
                 engine_url=config.engine_url,
                 engine_options=engine_options,
                 session_options=session_options,
+                metadata=metadata,
             )
         else:
             self.__binds[name] = self.__build_sync_bind(
                 engine_url=config.engine_url,
                 engine_options=engine_options,
                 session_options=session_options,
+                metadata=metadata,
             )
 
     def __build_sync_bind(
@@ -137,18 +157,17 @@ class SQLAlchemyBindManager:
         engine_url: str,
         engine_options: dict,
         session_options: dict,
+        metadata: MetaData | None,
     ) -> SQLAlchemyBind:
-        registry_mapper = registry()
         engine = create_engine(engine_url, **engine_options)
         return SQLAlchemyBind(
             engine=engine,
-            registry_mapper=registry_mapper,
             session_class=sessionmaker(
                 bind=engine,
                 class_=Session,
                 **session_options,
             ),
-            declarative_base=registry_mapper.generate_base(),
+            metadata=metadata,
         )
 
     def __build_async_bind(
@@ -156,27 +175,35 @@ class SQLAlchemyBindManager:
         engine_url: str,
         engine_options: dict,
         session_options: dict,
+        metadata: MetaData | None,
     ) -> SQLAlchemyAsyncBind:
-        registry_mapper = registry()
         engine = create_async_engine(engine_url, **engine_options)
         return SQLAlchemyAsyncBind(
             engine=engine,
-            registry_mapper=registry_mapper,
             session_class=async_sessionmaker(
                 bind=engine,
                 **session_options,
             ),
-            declarative_base=registry_mapper.generate_base(),
+            metadata=metadata,
         )
 
     def get_bind_mappers_metadata(self) -> Mapping[str, MetaData]:
         """
-        Returns the registered mappers metadata in a format
+        Returns the metadata of each bind, by name, in a format
         that can be used in Alembic configuration
 
         :returns: mappers metadata
+        :raises InvalidConfigError: if a bind has been configured without metadata
         """
-        return {k: b.registry_mapper.metadata for k, b in self.__binds.items()}
+        mappers_metadata = {}
+        for name, bind in self.__binds.items():
+            if bind.metadata is None:
+                raise InvalidConfigError(
+                    f"Bind `{name}` has no metadata, "
+                    "use the `metadata` argument of SQLAlchemyBindManager to provide it"
+                )
+            mappers_metadata[name] = bind.metadata
+        return mappers_metadata
 
     def __get_bind(
         self, bind_name: str = DEFAULT_BIND_NAME
@@ -231,15 +258,6 @@ class SQLAlchemyBindManager:
         :returns: A mapping containing the registered binds
         """
         return self.__binds
-
-    def get_mapper(self, bind_name: str = DEFAULT_BIND_NAME) -> registry:
-        """
-        Returns the registered SQLAlchemy registry_mapper for the given bind name
-
-        :param bind_name: A registered bind name
-        :return: the registered registry_mapper
-        """
-        return self.__get_bind(bind_name).registry_mapper
 
     def get_session(self, bind_name: str = DEFAULT_BIND_NAME) -> Session | AsyncSession:
         """

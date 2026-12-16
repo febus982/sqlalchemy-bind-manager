@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session, registry
+from sqlalchemy.orm import Session
 
 from sqlalchemy_bind_manager import (
     SQLAlchemyBindManager,
@@ -54,29 +54,27 @@ def test_single_config_creates_default_bind(single_config):
 
     default_bind = sa_manager.get_sync_bind()
     assert default_bind is not None
-    assert isinstance(sa_manager.get_mapper(), registry)
     assert isinstance(sa_manager.get_session(), Session)
     assert sa_manager.get_session().get_bind() == default_bind.engine
 
 
 def test_multiple_binds(multiple_config):
-    sa_manager = SQLAlchemyBindManager(multiple_config)
+    metadata = {"default": MetaData(), "async": MetaData()}
+    sa_manager = SQLAlchemyBindManager(multiple_config, metadata=metadata)
     assert len(sa_manager.get_binds()) == 2
 
     mappers_metadata = sa_manager.get_bind_mappers_metadata()
     assert len(mappers_metadata) == 2
     for key in ["default", "async"]:
-        assert key in mappers_metadata
-        assert isinstance(mappers_metadata[key], MetaData)
+        assert mappers_metadata[key] is metadata[key]
+        assert sa_manager.get_binds()[key].metadata is metadata[key]
 
     default_bind = sa_manager.get_sync_bind()
     assert default_bind is not None
-    assert isinstance(sa_manager.get_mapper(), registry)
     assert isinstance(sa_manager.get_session(), Session)
 
     async_bind = sa_manager.get_async_bind("async")
     assert async_bind is not None
-    assert isinstance(sa_manager.get_mapper("async"), registry)
     assert isinstance(sa_manager.get_session("async"), AsyncSession)
 
 

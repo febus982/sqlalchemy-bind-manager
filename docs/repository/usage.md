@@ -6,8 +6,8 @@ The `SQLAlchemyRepository` and `SQLAlchemyAsyncRepository` class can be used dir
 from sqlalchemy_bind_manager.repository import SQLAlchemyRepository
 
 
-class MyModel(declarative_base):
-    pass
+class MyModel(Base):
+    ...
 
 # Direct usage
 repo_instance = SQLAlchemyRepository(

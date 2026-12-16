@@ -11,6 +11,12 @@ From SQLAlchemy documentation:
 > The Engine is intended to normally be a permanent fixture established up-front
 > and maintained throughout the lifespan of an application.
 
+### Models
+
+Models are mapped once per process, usually when their module is imported, and don't depend on the
+bind manager. If you need to create the manager again, for example in each test or when an
+application restarts in the same process, [provide the same metadata](manager/models.md) to the new one.
+
 ### Repositories
 
 [SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/session_basics.html#when-do-i-construct-a-session-when-do-i-commit-it-and-when-do-i-close-it)
