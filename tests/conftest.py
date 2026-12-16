@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import Column, ForeignKey, Integer, String
-from sqlalchemy.orm import clear_mappers, relationship
+from sqlalchemy.orm import DeclarativeBase, relationship
 
 from sqlalchemy_bind_manager import (
     SQLAlchemyBindManager,
@@ -95,9 +95,7 @@ def sa_manager() -> SQLAlchemyBindManager:
         ),
     }
 
-    yield SQLAlchemyBindManager(config)
-
-    clear_mappers()
+    return SQLAlchemyBindManager(config)
 
 
 @pytest.fixture(params=["sync", "async"])
@@ -107,7 +105,10 @@ def sa_bind(request, sa_manager):
 
 @pytest.fixture
 async def model_classes(sa_bind) -> tuple[type, type]:
-    class ParentModel(sa_bind.declarative_base):
+    class Base(DeclarativeBase):
+        pass
+
+    class ParentModel(Base):
         __tablename__ = "parent_model"
         # required in order to access columns with server defaults
         # or SQL expression defaults, subsequent to a flush, without
@@ -124,7 +125,7 @@ async def model_classes(sa_bind) -> tuple[type, type]:
             lazy="selectin",
         )
 
-    class ChildModel(sa_bind.declarative_base):
+    class ChildModel(Base):
         __tablename__ = "child_model"
         # required in order to access columns with server defaults
         # or SQL expression defaults, subsequent to a flush, without
@@ -140,10 +141,10 @@ async def model_classes(sa_bind) -> tuple[type, type]:
         parent = relationship("ParentModel", back_populates="children", lazy="selectin")
 
     if isinstance(sa_bind, SQLAlchemyBind):
-        sa_bind.registry_mapper.metadata.create_all(sa_bind.engine)
+        Base.metadata.create_all(sa_bind.engine)
     else:
         async with sa_bind.engine.begin() as conn:
-            await conn.run_sync(sa_bind.registry_mapper.metadata.create_all)
+            await conn.run_sync(Base.metadata.create_all)
 
     return ParentModel, ChildModel
 

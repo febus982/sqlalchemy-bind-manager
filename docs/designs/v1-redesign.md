@@ -163,7 +163,8 @@ The sync and async APIs mirror each other. Examples are async unless stated othe
 
 ### Bind manager
 
-Unchanged in role. Two typed accessors replace `get_bind()`:
+The manager owns engines and sessions, and no longer takes part in mapping the models. Two typed
+accessors replace `get_bind()`:
 
 ```python
 bind = sa_manager.get_sync_bind()               # SQLAlchemyBind
@@ -174,6 +175,31 @@ bind = sa_manager.get_async_bind("analytics")   # SQLAlchemyAsyncBind
 did not type check. The new methods raise `UnsupportedBindError` if the named bind is of
 the other kind. `get_bind()` is removed from the public API. Code that handles both kinds, such as an
 Alembic environment, uses `get_binds()`.
+
+#### Models and metadata
+
+Models are plain SQLAlchemy, mapped by the application, usually at module level. The manager receives
+their metadata, and only uses it to answer `get_bind_mappers_metadata()`:
+
+```python
+class Base(DeclarativeBase): ...
+
+class BookModel(Base): ...
+
+sa_manager = SQLAlchemyBindManager(config, metadata=Base.metadata)
+```
+
+- With several binds, `metadata` is a dictionary by bind name, like `config`. Several binds can share
+  the same metadata, for example a main database and a replica.
+- `metadata` is optional, and engines and sessions work without it. `get_bind_mappers_metadata()`
+  raises `InvalidConfigError` if a configured bind has none, so Alembic never sees a database without
+  tables by mistake.
+- Metadata for a bind that is not configured is ignored, so an application can always pass its
+  metadata, even in tests that configure no database.
+- The binds expose it as `bind.metadata`. `bind.declarative_base`, `bind.registry_mapper` and
+  `get_mapper()` are removed.
+
+See [Why does the application own the mapping?](#design-decisions)
 
 ### Unit of work
 
@@ -529,7 +555,11 @@ With `dependency-injector`, for example:
 
 ```python
 class Container(DeclarativeContainer):
-    bind_manager = Singleton(SQLAlchemyBindManager, config=...)
+    bind_manager = Singleton(
+        SQLAlchemyBindManager,
+        config=...,
+        metadata=Object(Base.metadata),
+    )
     unit_of_work = Singleton(
         AppUnitOfWork,
         binds=List(bind_manager.provided.get_async_bind.call()),
@@ -714,6 +744,9 @@ removes.
 | V0 | V1 |
 |---|---|
 | `sa_manager.get_bind()` | `sa_manager.get_sync_bind()` or `sa_manager.get_async_bind()` |
+| `bind.declarative_base` | the application's own `DeclarativeBase` class |
+| `bind.registry_mapper`, `sa_manager.get_mapper()` | the application's own `registry()` |
+| `bind.registry_mapper.metadata` | `bind.metadata`, passed to the manager with `metadata=...` |
 | `Repository(bind=...)`, committing per operation | a slot on a unit of work, which commits on exit |
 | `Repository(session=...)` | a slot on a unit of work |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
@@ -742,6 +775,25 @@ The [V0 to V1 migration guide](../migration-v1.md) is updated by every pull requ
 an application has to do to upgrade.
 
 ## Design decisions
+
+/// details | Why does the application own the mapping?
+    type: tip
+
+Mapping a model changes the class itself, and SQLAlchemy allows it once per process. Engines and
+sessions can be created and disposed many times. In V0 every manager created its own registry, so a
+second manager in the same process, such as a restarted container or the next test, either failed to
+map the models again or silently had no tables to give to Alembic.
+
+| Alternative | Why not |
+|---|---|
+| An optional registry in the config, created by the manager if missing | It keeps two ways to declare models, and the default one still has the defect |
+| A registry shared inside the package, by bind name | Renaming a bind loses the tables, and unrelated managers using the same name share them |
+| A registry shared inside the package, by database URL | A mapping describes models, not a database: a replica or a test database gets an empty registry |
+| Helpers on the manager that map a model only once | They hide conflicting mappings, and models depend on a manager again |
+
+The metadata is an argument of the manager, and not a field of `SQLAlchemyConfig`, because the
+configuration is often loaded from environment variables, which cannot contain Python objects.
+///
 
 /// details | Why not an ambient transaction scope?
     type: tip
@@ -783,8 +835,8 @@ It also keeps the database out of the class. The same unit of work can run on th
 a replica or a test database, and the container can create binds at startup rather than at import
 time.
 
-For the same reason there is no check that a model is mapped on the bind's own registry: it would
-reject the replica case. A model used with the wrong database normally fails on its first query,
+For the same reason there is no check that a model belongs to the bind's metadata: it would
+reject a replica configured without it. A model used with the wrong database normally fails on its first query,
 because the table does not exist.
 ///
 
@@ -876,13 +928,13 @@ consistency is enough, use an outbox.
 /// details | Could it be added later?
     type: tip
 
-Yes, without changing slots, repositories or the type of `binds`. A model is mapped on its bind's
-registry, so a unit of work given several binds can route each model to its database:
+Yes, without changing slots, repositories or the type of `binds`. The table of a model belongs to
+its bind's metadata, so a unit of work given several binds can route each model to its database:
 
 ```python
 class AppUnitOfWork(AsyncUnitOfWork):
-    books = async_repository(BookModel)    # mapped on main
-    stats = async_repository(StatModel)    # mapped on analytics
+    books = async_repository(BookModel)    # in the metadata of main
+    stats = async_repository(StatModel)    # in the metadata of analytics
 
 uow = AppUnitOfWork([main, analytics], two_phase=True)
 ```

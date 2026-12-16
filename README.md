@@ -59,7 +59,7 @@ config = SQLAlchemyConfig(
 sa_manager = SQLAlchemyBindManager(config)
 ```
 
-🚨 NOTE: Using global variables is not thread-safe, please read the [Documentation](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/session/#note-on-multithreaded-applications) if your application uses multi-threading.
+The bind manager can be stored in a global variable and shared between threads. A `Session` cannot: get a new one for each operation, as explained in the [documentation](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/session/#note-on-multithreaded-applications).
 
 The `engine_url` and `engine_options` dictionaries accept the same parameters as SQLAlchemy [create_engine()](https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine)
 
@@ -70,24 +70,32 @@ The `SQLAlchemyBindManager` provides some helper methods for common operations:
 * `get_sync_bind`: returns a `SQLAlchemyBind` object
 * `get_async_bind`: returns a `SQLAlchemyAsyncBind` object
 * `get_session`: returns a `Session` object, which works also as a context manager
-* `get_mapper`: returns the mapper associated with the bind
 
 Example:
 
 ```python
-bind = sa_manager.get_sync_bind()
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class MyModel(bind.declarative_base):
+class Base(DeclarativeBase):
     pass
 
+
+class MyModel(Base):
+    __tablename__ = "my_model"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+
+
+# The metadata is optional, it's used to integrate Alembic
+sa_manager = SQLAlchemyBindManager(config, metadata=Base.metadata)
 
 # Persist an object
 o = MyModel()
 o.name = "John"
-with sa_manager.get_session() as session:
+with sa_manager.get_session() as session, session.begin():
     session.add(o)
-    session.commit()
 ```
 
 [Imperative model declaration](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/) is also supported.
@@ -120,7 +128,6 @@ All the `SQLAlchemyBindManager` helper methods accept the `bind_name` optional p
 * `get_sync_bind(bind_name="default")`: returns a `SQLAlchemyBind` object
 * `get_async_bind(bind_name="default")`: returns a `SQLAlchemyAsyncBind` object
 * `get_session(bind_name="default")`: returns a `Session` or `AsyncSession` object, which works also as a context manager
-* `get_mapper(bind_name="default")`: returns the mapper associated with the bind
 
 ### Asynchronous database binds
 
@@ -151,8 +158,8 @@ The `SQLAlchemyRepository` and `SQLAlchemyAsyncRepository` class can be used dir
 from sqlalchemy_bind_manager.repository import SQLAlchemyRepository
 
 
-class MyModel(declarative_base):
-    pass
+class MyModel(Base):
+    ...
 
 # Direct usage
 repo_instance = SQLAlchemyRepository(sqlalchemy_bind_manager.get_sync_bind(), model_class=MyModel)

@@ -1,5 +1,6 @@
 import pytest
 from sqlalchemy import Column, String
+from sqlalchemy.orm import DeclarativeBase
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyBind
 from sqlalchemy_bind_manager.repository import CursorReference
@@ -7,17 +8,20 @@ from sqlalchemy_bind_manager.repository import CursorReference
 
 @pytest.fixture
 async def model_class_string_pk(sa_bind):
-    class MyModel(sa_bind.declarative_base):
+    class Base(DeclarativeBase):
+        pass
+
+    class MyModel(Base):
         __tablename__ = "mymodel_string_pk"
 
         model_id = Column(String, primary_key=True)
         name = Column(String)
 
     if isinstance(sa_bind, SQLAlchemyBind):
-        sa_bind.registry_mapper.metadata.create_all(sa_bind.engine)
+        Base.metadata.create_all(sa_bind.engine)
     else:
         async with sa_bind.engine.begin() as conn:
-            await conn.run_sync(sa_bind.registry_mapper.metadata.create_all)
+            await conn.run_sync(Base.metadata.create_all)
 
     yield MyModel
 

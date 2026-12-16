@@ -10,6 +10,13 @@ integration with Alembic when using multiple binds. It will
 return each bind metadata organised in a dictionary, using
 the bind names as keys.
 
+The metadata is the one you provide when creating the manager,
+see [models setup](models.md). Make sure all the modules
+containing your models are imported in `env.py`, otherwise
+Alembic doesn't see their tables. `get_bind_mappers_metadata()`
+raises `InvalidConfigError` if a bind has no metadata. If
+a bind really has no models, provide an empty `MetaData()`.
+
 Alembic provides templates for synchronous engines and for
 asynchronous engines, but there is no template supporting
 both at the same time.

@@ -5,6 +5,7 @@ from asyncio import get_event_loop
 from alembic import context
 from sqlalchemy import Column, Integer, String
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.orm import DeclarativeBase
 
 from sqlalchemy_bind_manager import SQLAlchemyConfig, SQLAlchemyBindManager
 
@@ -26,11 +27,19 @@ bind_config = {
     ),
 }
 
-sa_manager = SQLAlchemyBindManager(config=bind_config)
+class Base(DeclarativeBase):
+    pass
 
-class BookModel(sa_manager.get_async_bind().declarative_base):
-    id = Column(Integer)
+class BookModel(Base):
+    __tablename__ = "books"
+
+    id = Column(Integer, primary_key=True)
     title = Column(String)
+
+sa_manager = SQLAlchemyBindManager(
+    config=bind_config,
+    metadata={"default": Base.metadata},
+)
 ################################################################
 ## Note: The bind_config, sa_manager and models are normally  ##
 ## implemented in an application. This is only an example!    ##

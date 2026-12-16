@@ -29,14 +29,10 @@ kinds: it returns all the binds in a dictionary, by name.
 The `SQLAlchemyBind` class has the following attributes:
 
 * `engine`: The initialised SQLALchemy `Engine`
-* `declarative_base`: A base class that can be used to create [declarative models](https://docs.sqlalchemy.org/en/14/orm/mapping_styles.html#declarative-mapping)
-* `registry_mapper`: The `registry` associated with the `engine`. It can be used with Alembic or to setup [imperative mapping](https://docs.sqlalchemy.org/en/14/orm/mapping_styles.html#imperative-mapping)
 * `session_class`: The class built by [sessionmaker()](https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker), either `Session` or `AsyncSession`
+* `metadata`: The `MetaData` provided to the manager for this bind, or `None`. See [models setup](models.md)
 
-The `SQLAlchemyBindManager` provides some helper methods to quickly access some of the bind properties without using the `SQLAlchemyBind`:
-
-* `get_session`: returns a Session object
-* `get_mapper`: returns the mapper associated with the bind
+The `SQLAlchemyBindManager` provides the `get_session` helper method to get a `Session` object without using the `SQLAlchemyBind`.
 
 ## Multiple databases configuration
 
@@ -67,7 +63,6 @@ All the `SQLAlchemyBindManager` helper methods accept the `bind_name` optional p
 * `get_sync_bind(bind_name="default")`
 * `get_async_bind(bind_name="default")`
 * `get_session(bind_name="default")`
-* `get_mapper(bind_name="default")`
 
 ## Asynchronous database engines
 

@@ -2,7 +2,7 @@ from typing import ClassVar
 
 import pytest
 from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import clear_mappers
+from sqlalchemy.orm import DeclarativeBase
 
 from sqlalchemy_bind_manager import (
     SQLAlchemyBindManager,
@@ -18,15 +18,17 @@ def sa_manager() -> SQLAlchemyBindManager:
         engine_options=dict(connect_args={"check_same_thread": False}),
         session_options=dict(expire_on_commit=False),
     )
-    yield SQLAlchemyBindManager(config)
-    clear_mappers()
+    return SQLAlchemyBindManager(config)
 
 
 @pytest.fixture
 def model_class_composite_pk(sa_manager) -> type:
     default_bind = sa_manager.get_sync_bind()
 
-    class MyModel(default_bind.declarative_base):
+    class Base(DeclarativeBase):
+        pass
+
+    class MyModel(Base):
         __tablename__ = "mymodel"
         # required in order to access columns with server defaults
         # or SQL expression defaults, subsequent to a flush, without
@@ -37,7 +39,7 @@ def model_class_composite_pk(sa_manager) -> type:
         model_other_id = Column(Integer, primary_key=True)
         name = Column(String)
 
-    default_bind.registry_mapper.metadata.create_all(default_bind.engine)
+    Base.metadata.create_all(default_bind.engine)
 
     return MyModel
 
