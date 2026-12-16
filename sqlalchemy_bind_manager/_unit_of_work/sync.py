@@ -35,25 +35,19 @@ from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
 
 
 @contextmanager
-def _end_session(session: Session, guard: OperationGuard) -> Iterator[None]:
+def _closing(session: Session, is_last: Callable[[], bool]) -> Iterator[None]:
     """
-    Closes the session, or invalidates it if another task or thread is using
-    its connection. An error of the block is never replaced by one of the
-    cleanup.
+    Closes the session when the block ends, if `is_last()`. A close error is
+    added to the error of the block as a note, so it can't replace it.
     """
     try:
         yield
     except BaseException as error:
         with cleanup_errors_as_notes(error):
-            _discard(session, guard)
+            if is_last():
+                session.close()
         raise
-    _discard(session, guard)
-
-
-def _discard(session: Session, guard: OperationGuard) -> None:
-    if guard.in_use:
-        session.invalidate()
-    else:
+    if is_last():
         session.close()
 
 
@@ -83,11 +77,12 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         :raises ReadOnlyTransactionError: if a read-only transaction writes
         :raises ConcurrentSessionError: if the block ends while another task or
             thread is running an operation: the transaction is rolled back
+            once it finishes
         :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
         guard = OperationGuard()
         session = self._bind.session_class(close_resets_only=False)
-        with _end_session(session, guard):
+        with _closing(session, lambda: not guard.in_use):
             session.begin()
             if read_only:
                 refuse_writes(session)
@@ -101,6 +96,22 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         for hook in active._hooks:
             with hook_errors():
                 hook()
+
+    @contextmanager
+    def _operation(self) -> Iterator[None]:
+        """
+        Guards an operation on the session. The task or thread that started
+        it can nest operations, any other one is refused until it ends. If
+        the transaction ended meanwhile, the last operation to end closes the
+        session. `session` and `savepoint()` are not guarded.
+
+        :raises NoActiveTransactionError: outside of a transaction
+        :raises ConcurrentSessionError: if another task or thread is running
+            an operation of this transaction
+        """
+        session, guard = self._enter_operation()
+        with _closing(session, guard.leave):
+            yield
 
     @contextmanager
     def savepoint(self) -> Iterator[None]:

@@ -36,28 +36,27 @@ from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
 
 
 @asynccontextmanager
-async def _end_session(
-    session: AsyncSession, guard: OperationGuard
+async def _closing(
+    session: AsyncSession, is_last: Callable[[], bool]
 ) -> AsyncIterator[None]:
     """
-    Closes the session, or invalidates it if another task or thread is using
-    its connection. An error of the block is never replaced by one of the
-    cleanup.
+    Closes the session when the block ends, if `is_last()`. A close error is
+    added to the error of the block as a note, so it can't replace it.
     """
     try:
         yield
     except BaseException as error:
         with cleanup_errors_as_notes(error):
-            await _discard(session, guard)
+            if is_last():
+                await _close(session)
         raise
-    await _discard(session, guard)
+    if is_last():
+        await _close(session)
 
 
-async def _discard(session: AsyncSession, guard: OperationGuard) -> None:
+async def _close(session: AsyncSession) -> None:
     # Shielded from cancellation, as AsyncSession.__aexit__ does
-    await asyncio.shield(
-        asyncio.create_task(session.invalidate() if guard.in_use else session.close())
-    )
+    await asyncio.shield(asyncio.create_task(session.close()))
 
 
 class AsyncUnitOfWork(
@@ -88,11 +87,12 @@ class AsyncUnitOfWork(
         :raises ReadOnlyTransactionError: if a read-only transaction writes
         :raises ConcurrentSessionError: if the block ends while another task or
             thread is running an operation: the transaction is rolled back
+            once it finishes
         :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
         guard = OperationGuard()
         session = self._bind.session_class(close_resets_only=False)
-        async with _end_session(session, guard):
+        async with _closing(session, lambda: not guard.in_use):
             await session.begin()
             if read_only:
                 refuse_writes(session.sync_session)
@@ -106,6 +106,22 @@ class AsyncUnitOfWork(
         for hook in active._hooks:
             with hook_errors():
                 await hook()
+
+    @asynccontextmanager
+    async def _operation(self) -> AsyncIterator[None]:
+        """
+        Guards an operation on the session. The task that started it can nest
+        operations, any other one is refused until it ends. If the transaction
+        ended meanwhile, the last operation to end closes the session.
+        `session` and `savepoint()` are not guarded.
+
+        :raises NoActiveTransactionError: outside of a transaction
+        :raises ConcurrentSessionError: if another task is running an
+            operation of this transaction
+        """
+        session, guard = self._enter_operation()
+        async with _closing(session, guard.leave):
+            yield
 
     @asynccontextmanager
     async def savepoint(self) -> AsyncIterator[None]:

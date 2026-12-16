@@ -21,7 +21,7 @@
 import copy
 from abc import ABC
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import ClassVar, Generic, Self, TypeVar
@@ -205,19 +205,20 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
             raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
         return self._session
 
-    def _operation(self) -> AbstractContextManager[None]:
+    def _enter_operation(self) -> tuple[SESSION, OperationGuard]:
         """
-        Guards an operation on the session. The task or thread that started
-        it can nest operations, any other one is refused until it ends.
-        `session` and `savepoint()` are not guarded.
+        Starts an operation, which `_operation()` runs in a context manager.
 
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
         """
-        if self._guard is None:
+        # Read first: the end of the block sets the session to None
+        session, guard = self._session, self._guard
+        if session is None or guard is None:
             raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
-        return self._guard.operation()
+        guard.enter()
+        return session, guard
 
     def after_commit(self, hook: HOOK) -> None:
         """
@@ -281,6 +282,6 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
             _exit_marker(marker)
         if guard.in_use:
             raise ConcurrentSessionError(
-                "The transaction was rolled back, because another task or "
-                "thread was still using it: wait for it before leaving the block."
+                "Another task or thread is still using the transaction, which is "
+                "rolled back once it finishes: wait for it before leaving the block."
             )

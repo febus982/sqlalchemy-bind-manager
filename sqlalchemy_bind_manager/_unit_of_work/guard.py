@@ -20,8 +20,6 @@
 
 import asyncio
 import threading
-from collections.abc import Iterator
-from contextlib import contextmanager
 
 from sqlalchemy_bind_manager.exceptions import (
     ConcurrentSessionError,
@@ -58,10 +56,9 @@ class OperationGuard:
         self._closed = False
         self.in_use = False
 
-    @contextmanager
-    def operation(self) -> Iterator[None]:
+    def enter(self) -> None:
         """
-        Runs an operation. The owner can nest operations.
+        Starts an operation. The owner can nest operations.
 
         :raises NoActiveTransactionError: once the guard is closed
         :raises ConcurrentSessionError: if another task or thread is inside
@@ -77,14 +74,21 @@ class OperationGuard:
                 )
             self._owner = owner
             self._depth += 1
-        try:
-            yield
-        finally:
-            # Whoever leaves, the owner is the one inside
-            with self._lock:
-                self._depth -= 1
-                if not self._depth:
-                    self._owner = None
+
+    def leave(self) -> bool:
+        """
+        Ends an operation, whoever calls it: a generator can be finalised by
+        another task.
+
+        :return: True if the caller must close the session, because it is the
+            last operation of a transaction that ended while it was running
+        """
+        with self._lock:
+            self._depth -= 1
+            if self._depth:
+                return False
+            self._owner = None
+            return self.in_use
 
     def close(self) -> None:
         """

@@ -105,28 +105,54 @@ def as_hook(sa_bind):
     return wrap
 
 
-@pytest.fixture(params=["task", "thread"])
-async def hold_operation(request):
-    """
-    Returns an async function starting an operation of `tx` in a child task
-    or in a worker thread, and returning once it has started. The operation
-    lasts until the end of the test, which releases it and awaits it, so an
-    error in it fails the test. `release()` does it earlier.
-    """
-    running = []
-    release_task = asyncio.Event()
-    release_thread = threading.Event()
+def _run_sync(coroutine):
+    """Runs a coroutine that never suspends, in the current thread."""
+    try:
+        coroutine.send(None)
+    except StopIteration as stop:
+        return stop.value
+    raise AssertionError("The coroutine suspended")  # pragma: no cover
 
-    async def start_in_task(tx) -> None:
+
+class HeldOperations:
+    """
+    Holds operations of a transaction, in child tasks or in worker threads.
+    Errors of the operations are raised by `release()`.
+    """
+
+    def __init__(self, executor, cm_wrapper, *, in_thread: bool) -> None:
+        self._executor = executor
+        self._cm_wrapper = cm_wrapper
+        self._in_thread = in_thread
+        self._running: list[asyncio.Future] = []
+        self._tasks: list[asyncio.Task] = []
+        self._release_task = asyncio.Event()
+        self._release_thread = threading.Event()
+
+    async def __call__(self, tx, during=None) -> None:
+        """
+        Starts an operation of `tx` and returns once it has started. The
+        operation lasts until `release()`, then it runs the `async def`
+        function `during`, if any, and ends.
+        """
+        if self._in_thread:
+            await self._start_in_thread(tx, during)
+        else:
+            await self._start_in_task(tx, during)
+
+    async def _start_in_task(self, tx, during) -> None:
         entered = asyncio.Event()
 
         async def hold() -> None:
-            with tx._operation():
+            async with self._cm_wrapper(tx._operation()):
                 entered.set()
-                await release_task.wait()
+                await self._release_task.wait()
+                if during:
+                    await during()
 
         task = asyncio.create_task(hold())
-        running.append(task)
+        self._running.append(task)
+        self._tasks.append(task)
         waiter = asyncio.create_task(entered.wait())
         async with asyncio.timeout(TIMEOUT):
             await asyncio.wait([task, waiter], return_when=asyncio.FIRST_COMPLETED)
@@ -134,16 +160,18 @@ async def hold_operation(request):
         if not entered.is_set():
             await task  # Raises the error that stopped it
 
-    async def start_in_thread(tx) -> None:
+    async def _start_in_thread(self, tx, during) -> None:
         entered = threading.Event()
 
         def hold() -> None:
             with tx._operation():
                 entered.set()
-                release_thread.wait(TIMEOUT)
+                self._release_thread.wait(TIMEOUT)
+                if during:
+                    _run_sync(during())
 
-        future = executor.submit(hold)
-        running.append(asyncio.wrap_future(future))
+        future = self._executor.submit(hold)
+        self._running.append(asyncio.wrap_future(future))
         # A failure ends the future before `entered` is set
         async with asyncio.timeout(TIMEOUT):
             while not entered.is_set() and not future.done():
@@ -151,14 +179,40 @@ async def hold_operation(request):
         if not entered.is_set():
             future.result(TIMEOUT)  # Raises the error that stopped it
 
-    async def release() -> None:
-        release_task.set()
-        release_thread.set()
+    async def release(self) -> None:
+        """Ends the operations, and raises the error of the first to fail."""
+        self._release_task.set()
+        self._release_thread.set()
+        running, self._running = self._running, []
         async with asyncio.timeout(TIMEOUT):
             await asyncio.gather(*running)
 
+    async def cancel(self) -> None:
+        """Cancels the operations running in tasks, and waits for them."""
+        for task in self._tasks:
+            task.cancel()
+        running, self._running = self._running, []
+        async with asyncio.timeout(TIMEOUT):
+            await asyncio.gather(*running, return_exceptions=True)
+
+
+@pytest.fixture(params=["task", "thread"])
+async def hold_operation(request, sync_async_cm_wrapper):
+    """
+    Holds an operation of a transaction in a child task or, for the sync
+    class only, in a worker thread. The test ends it with `release()`, and
+    otherwise the end of the test does, so an error in it fails the test.
+    """
+    in_thread = request.param == "thread"
+    if in_thread:
+        names = request.fixturenames
+        bind = request.getfixturevalue(
+            "file_bind" if "file_bind" in names else "sa_bind"
+        )
+        if isinstance(bind, SQLAlchemyAsyncBind):
+            pytest.skip("Only the sync class runs in worker threads")
+
     with ThreadPoolExecutor() as executor:
-        start = start_in_task if request.param == "task" else start_in_thread
-        start.release = release
-        yield start
-        await release()
+        held = HeldOperations(executor, sync_async_cm_wrapper, in_thread=in_thread)
+        yield held
+        await held.release()
