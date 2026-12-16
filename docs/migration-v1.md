@@ -156,3 +156,15 @@ manager and use the same models.
 
 Tests that don't need a database can use an empty configuration. Mapping the models and creating a
 manager don't connect to a database.
+
+## Close the engines on shutdown (optional)
+
+The manager is now also a context manager, and disposes its engines when the block exits:
+
+| Engines | v0 | v1 |
+|---|---|---|
+| Only synchronous | `sa_manager.dispose_engines()` | `with sa_manager:` |
+| Asynchronous, or both kinds | `sa_manager.dispose_engines()` | `async with sa_manager:` |
+
+`dispose_engines()` still works, but it can't close the connections of asynchronous engines. If you have any,
+we recommend `async with`. See [how to use it, with a FastAPI example](manager/config.md#bind-engines-lifecycle).

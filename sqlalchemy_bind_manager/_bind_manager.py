@@ -21,7 +21,8 @@
 import atexit
 import weakref
 from collections.abc import Mapping, MutableMapping
-from typing import ClassVar
+from types import TracebackType
+from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import MetaData, create_engine
@@ -107,11 +108,63 @@ class SQLAlchemyBindManager:
 
         This method is safe to call from any context, including __del__
         and atexit handlers. For async engines, it uses the underlying
-        sync_engine to perform synchronous disposal.
+        sync_engine to perform synchronous disposal, which discards the pooled
+        connections but can't close them, because closing them must be awaited.
+        Use the manager as an async context manager to close them.
         """
         for bind in self.__binds.values():
             if isinstance(bind, SQLAlchemyAsyncBind):
                 bind.engine.sync_engine.dispose()
+            else:
+                bind.engine.dispose()
+
+    def __enter__(self) -> Self:
+        """
+        Disposes all engines when the block exits. The manager can be entered again,
+        because the engines open new connections when they are used after disposal.
+
+        :return: the manager
+        :raises UnsupportedBindError: if any bind is asynchronous
+        """
+        async_binds = [
+            f"`{name}`"
+            for name, bind in self.__binds.items()
+            if isinstance(bind, SQLAlchemyAsyncBind)
+        ]
+        if async_binds:
+            raise UnsupportedBindError(
+                "Asynchronous binds can't be closed synchronously: "
+                f"{', '.join(async_binds)}. Use `async with` instead of `with`"
+            )
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.dispose_engines()
+
+    async def __aenter__(self) -> Self:
+        """
+        Disposes all engines, of both kinds, when the block exits. The manager can be
+        entered again, because the engines open new connections when they are used
+        after disposal.
+
+        :return: the manager
+        """
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        for bind in self.__binds.values():
+            if isinstance(bind, SQLAlchemyAsyncBind):
+                await bind.engine.dispose()
             else:
                 bind.engine.dispose()
 
