@@ -18,10 +18,13 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+import asyncio
 import copy
+import threading
 from abc import ABC
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import ClassVar, Generic, Self, TypeVar
 
 from sqlalchemy import event
@@ -33,6 +36,7 @@ from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
     NoActiveTransactionError,
     ReadOnlyTransactionError,
+    TransactionAlreadyActiveError,
     UnsupportedBindError,
 )
 
@@ -76,6 +80,51 @@ def refuse_writes(session: Session) -> None:
     """
     event.listen(session, "before_flush", _refuse_pending_changes)
     event.listen(session, "do_orm_execute", _refuse_write_statements)
+
+
+class _Marker:
+    """
+    Records that a transaction is active. It only holds the `_key` of its
+    unit of work, never a session or a unit of work.
+    """
+
+    def __init__(self, key: object, owner: object) -> None:
+        self.key = key
+        # The task or thread that opened the transaction, None once it is over
+        self.owner: object | None = owner
+
+
+_markers: ContextVar[tuple[_Marker, ...]] = ContextVar("_markers", default=())
+
+
+def _current_owner() -> object:
+    try:
+        task = asyncio.current_task()
+    except RuntimeError:  # No running loop
+        task = None
+    # Several tasks can share a thread, even when using the sync class
+    return task or threading.current_thread()
+
+
+def _enter_marker(key: object) -> _Marker:
+    owner = _current_owner()
+    markers = tuple(m for m in _markers.get() if m.owner is not None)
+    if any(m.key is key and m.owner is owner for m in markers):
+        raise TransactionAlreadyActiveError(
+            "A transaction of this unit of work is already active: pass the "
+            "object yielded by transaction() down and use `tx` directly, or "
+            "create a second unit of work for an independent transaction."
+        )
+    marker = _Marker(key, owner)
+    _markers.set((*markers, marker))
+    return marker
+
+
+def _exit_marker(marker: _Marker) -> None:
+    # No ContextVar reset token: the exit can run in another context, where
+    # resetting it raises. Inactive markers are dropped by the next call.
+    marker.owner = None
+    _markers.set(tuple(m for m in _markers.get() if m.owner is not None))
 
 
 class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
@@ -127,10 +176,15 @@ class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
         """
         Yields a shallow copy holding the session, so the caller's object
         is never mutated and the copy is inactive again after the block.
+
+        :raises TransactionAlreadyActiveError: if a transaction of this unit
+            of work is active in the same task or thread
         """
+        marker = _enter_marker(self._key)
         active = copy.copy(self)
         active._session = session
         try:
             yield active
         finally:
             active._session = None
+            _exit_marker(marker)

@@ -46,6 +46,8 @@ class AsyncUnitOfWork(BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession]):
 
         :param read_only: roll back instead of committing at the end of the block
         :return: an object of the same class, with an active session
+        :raises TransactionAlreadyActiveError: if a transaction of this unit of work
+            is already active in the same task or thread
         :raises ReadOnlyTransactionError: if a read-only transaction writes
         """
         async with self._bind.session_class() as session:
