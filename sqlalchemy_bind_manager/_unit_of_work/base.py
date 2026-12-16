@@ -22,7 +22,7 @@ import asyncio
 import copy
 import threading
 from abc import ABC
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -34,6 +34,7 @@ from sqlalchemy.orm import ORMExecuteState, Session
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind, SQLAlchemyBind
 from sqlalchemy_bind_manager.exceptions import (
+    AfterCommitHookError,
     InvalidConfigError,
     NoActiveTransactionError,
     ReadOnlyTransactionError,
@@ -43,6 +44,7 @@ from sqlalchemy_bind_manager.exceptions import (
 
 BIND = TypeVar("BIND", SQLAlchemyBind, SQLAlchemyAsyncBind)
 SESSION = TypeVar("SESSION", Session, AsyncSession)
+HOOK = TypeVar("HOOK", bound=Callable[[], object])
 
 _READ_ONLY_MESSAGE = (
     "{} are not allowed in a read-only transaction: "
@@ -128,10 +130,27 @@ def _exit_marker(marker: _Marker) -> None:
     _markers.set(tuple(m for m in _markers.get() if m.owner is not None))
 
 
-class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
+@contextmanager
+def hook_errors() -> Iterator[None]:
+    """
+    Turns the errors of an after-commit hook into `AfterCommitHookError`.
+    Only `Exception` is caught: cancellation and interrupts go through.
+    """
+    try:
+        yield
+    except Exception as e:
+        raise AfterCommitHookError(
+            "An after-commit hook failed. "
+            "The transaction was committed: do not retry it."
+        ) from e
+
+
+class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
     _bind_class: ClassVar[type]
     _bind: BIND
     _session: SESSION | None
+    _hooks: list[HOOK]
+    _read_only: bool
 
     def __init__(self, binds: Sequence[BIND]) -> None:
         """
@@ -162,6 +181,8 @@ class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
             )
         self._bind = bind
         self._session = None
+        self._hooks = []
+        self._read_only = False
         # Identity shared by a unit of work and its copies
         self._key = object()
 
@@ -177,8 +198,30 @@ class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
             )
         return self._session
 
+    def after_commit(self, hook: HOOK) -> None:
+        """
+        Registers a hook to run once the transaction is committed, after its
+        session is closed. Hooks run in registration order, and the same hook
+        registered twice runs twice. They are not run if the transaction
+        fails, and a failing hook stops the following ones.
+
+        :param hook: a function taking no arguments, a coroutine function
+            for `AsyncUnitOfWork`
+        :raises NoActiveTransactionError: outside of a transaction
+        :raises ReadOnlyTransactionError: in a read-only transaction
+        """
+        if self._session is None:
+            raise NoActiveTransactionError(
+                "No active transaction: use the object yielded by transaction()."
+            )
+        if self._read_only:
+            raise ReadOnlyTransactionError(
+                _READ_ONLY_MESSAGE.format("After-commit hooks")
+            )
+        self._hooks.append(hook)
+
     @contextmanager
-    def _activate(self, session: SESSION) -> Iterator[Self]:
+    def _activate(self, session: SESSION, *, read_only: bool) -> Iterator[Self]:
         """
         Yields a shallow copy holding the session, so the caller's object
         is never mutated and the copy is inactive again after the block.
@@ -188,6 +231,9 @@ class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
         """
         active = copy.copy(self)
         active._session = session
+        # Each transaction runs its own hooks, not those of an overlapping one
+        active._hooks = []
+        active._read_only = read_only
         # Nothing may fail between entering the marker and the try
         marker = _enter_marker(self._key)
         try:

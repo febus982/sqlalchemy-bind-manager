@@ -109,3 +109,12 @@ class ReadOnlyTransactionError(Exception):
     """
 
     pass
+
+
+class AfterCommitHookError(Exception):
+    """
+    Raised when an after-commit hook fails. The transaction was committed and
+    its data is saved, so the transaction must not be retried.
+    """
+
+    pass

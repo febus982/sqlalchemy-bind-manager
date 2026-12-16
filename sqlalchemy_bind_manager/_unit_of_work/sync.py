@@ -18,17 +18,21 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Self
 
 from sqlalchemy.orm import Session
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyBind
-from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork, refuse_writes
+from sqlalchemy_bind_manager._unit_of_work.base import (
+    BaseUnitOfWork,
+    hook_errors,
+    refuse_writes,
+)
 
 
-class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session]):
+class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
     _bind_class = SQLAlchemyBind
 
     @contextmanager
@@ -40,6 +44,9 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session]):
         Rolls back when the block raises, when the commit fails, or when
         `read_only` is set.
 
+        Hooks registered with `after_commit()` run after the commit, once the
+        session is closed.
+
         In a read-only transaction, flushing changes or executing an insert,
         update or delete statement raises, and so does leaving the block with
         changes that were never flushed.
@@ -49,15 +56,19 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session]):
         :raises TransactionAlreadyActiveError: if a transaction of this unit of work
             is already active in the same task or thread
         :raises ReadOnlyTransactionError: if a read-only transaction writes
+        :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
         with self._bind.session_class() as session:
             session.begin()
             if read_only:
                 refuse_writes(session)
-            with self._activate(session) as active:
+            with self._activate(session, read_only=read_only) as active:
                 yield active
             if read_only:
                 # Raises if there are changes that were never flushed
                 session.flush()
             else:
                 session.commit()
+        for hook in active._hooks:
+            with hook_errors():
+                hook()
