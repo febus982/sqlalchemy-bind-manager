@@ -199,7 +199,8 @@ async def test_cancelled_task_rolls_back(
             await asyncio.Event().wait()
 
     running = asyncio.create_task(task())
-    await inside.wait()
+    async with asyncio.timeout(5):
+        await inside.wait()
     running.cancel()
     with pytest.raises(asyncio.CancelledError):
         await running
@@ -272,7 +273,8 @@ async def test_connection_returns_to_the_pool(
 
     if failure == "cancellation":
         running = asyncio.create_task(block())
-        await inside.wait()
+        async with asyncio.timeout(5):
+            await inside.wait()
         running.cancel()
         with pytest.raises(asyncio.CancelledError):
             await running
