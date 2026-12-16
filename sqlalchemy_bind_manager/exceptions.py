@@ -84,3 +84,28 @@ class RepositoryNotFoundError(Exception):
     """
 
     pass
+
+
+class NoActiveTransactionError(Exception):
+    """
+    Raised when the session of a unit of work is requested outside of a transaction.
+    """
+
+    pass
+
+
+class TransactionAlreadyActiveError(Exception):
+    """
+    Raised when a transaction is started on a unit of work that already has one active
+    in the same task or thread.
+    """
+
+    pass
+
+
+class ReadOnlyTransactionError(Exception):
+    """
+    Raised when a write is detected in a read-only transaction.
+    """
+
+    pass

@@ -1,0 +1,63 @@
+#  Copyright (c) 2024 Federico Busetti <729029+febus982@users.noreply.github.com>
+#
+#  Permission is hereby granted, free of charge, to any person obtaining a
+#  copy of this software and associated documentation files (the "Software"),
+#  to deal in the Software without restriction, including without limitation
+#  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+#  and/or sell copies of the Software, and to permit persons to whom the
+#  Software is furnished to do so, subject to the following conditions:
+#
+#  The above copyright notice and this permission notice shall be included in
+#  all copies or substantial portions of the Software.
+#
+#  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+#  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+#  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+#  DEALINGS IN THE SOFTWARE.
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Self
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
+from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork, refuse_writes
+
+
+class AsyncUnitOfWork(BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession]):
+    _bind_class = SQLAlchemyAsyncBind
+
+    @asynccontextmanager
+    async def transaction(self, *, read_only: bool = False) -> AsyncIterator[Self]:
+        """
+        Runs a transaction with its own session.
+
+        Commits when the block exits without errors, unless `read_only` is set.
+        Rolls back when the block raises, when the commit fails, when the task
+        is cancelled, or when `read_only` is set.
+
+        In a read-only transaction, flushing changes or executing an insert,
+        update or delete statement raises, and so does leaving the block with
+        changes that were never flushed.
+
+        :param read_only: roll back instead of committing at the end of the block
+        :return: an object of the same class, with an active session
+        :raises TransactionAlreadyActiveError: if a transaction of this unit of work
+            is already active in the same task or thread
+        :raises ReadOnlyTransactionError: if a read-only transaction writes
+        """
+        async with self._bind.session_class() as session:
+            await session.begin()
+            if read_only:
+                refuse_writes(session.sync_session)
+            with self._activate(session) as active:
+                yield active
+            if read_only:
+                # Raises if there are changes that were never flushed
+                await session.flush()
+            else:
+                await session.commit()

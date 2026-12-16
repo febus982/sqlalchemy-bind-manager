@@ -142,9 +142,8 @@ config = SQLAlchemyAsyncConfig(
 This will make sure we have an `AsyncEngine` and an `AsyncSession` are initialised, as an asynchronous context manager.
 
 ```python
-async with sa_manager.get_session() as session:
+async with sa_manager.get_session() as session, session.begin():
     session.add(o)
-    await session.commit()
 ```
 
 Note that async implementation has several differences from the sync one, make sure

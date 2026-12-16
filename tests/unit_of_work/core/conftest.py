@@ -1,0 +1,64 @@
+#  Copyright (c) 2024 Federico Busetti <729029+febus982@users.noreply.github.com>
+#
+#  Permission is hereby granted, free of charge, to any person obtaining a
+#  copy of this software and associated documentation files (the "Software"),
+#  to deal in the Software without restriction, including without limitation
+#  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+#  and/or sell copies of the Software, and to permit persons to whom the
+#  Software is furnished to do so, subject to the following conditions:
+#
+#  The above copyright notice and this permission notice shall be included in
+#  all copies or substantial portions of the Software.
+#
+#  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+#  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+#  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+#  DEALINGS IN THE SOFTWARE.
+
+import pytest
+
+from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
+from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
+from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
+from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
+
+from .helpers import count_rows as _count_rows
+
+
+@pytest.fixture
+def uow_class(sa_bind):
+    return AsyncUnitOfWork if isinstance(sa_bind, SQLAlchemyAsyncBind) else UnitOfWork
+
+
+@pytest.fixture
+async def sa_manager(sa_manager):
+    """Disposes the engines at the end of each test, as applications should."""
+    async with sa_manager:
+        yield sa_manager
+
+
+@pytest.fixture(params=["sync", "async"])
+async def file_bind(request, tmp_path):
+    """A bind on a SQLite file, for tests needing several connections."""
+    if request.param == "async":
+        config = SQLAlchemyConfig(
+            engine_url=f"sqlite+aiosqlite:///{tmp_path}/test.db", async_engine=True
+        )
+    else:
+        config = SQLAlchemyConfig(engine_url=f"sqlite:///{tmp_path}/test.db")
+    manager = SQLAlchemyBindManager({"default": config})
+    async with manager:
+        yield manager.get_binds()["default"]
+
+
+@pytest.fixture
+def count_rows(sa_bind, model_class, sync_async_cm_wrapper, sync_async_wrapper):
+    async def count() -> int:
+        return await _count_rows(
+            sa_bind, model_class, sync_async_cm_wrapper, sync_async_wrapper
+        )
+
+    return count

@@ -331,6 +331,7 @@ validation consumes a generator, so nothing is saved or deleted and no error is 
 |---|---|---|
 | clean exit | `COMMIT` | run, in registration order |
 | clean exit, `read_only=True` | `ROLLBACK` | none can be registered |
+| clean exit, `read_only=True`, with unflushed changes | `ROLLBACK`, `ReadOnlyTransactionError` | none can be registered |
 | exception in the block | `ROLLBACK`, exception propagates | do not run |
 | `COMMIT` fails | `ROLLBACK`, exception propagates | do not run |
 | clean exit while another task or thread is using the transaction | `ROLLBACK`, `ConcurrentSessionError` | do not run |
@@ -343,6 +344,10 @@ The session is closed in every case, before any hook runs.
 Closing the session rolls back the database transaction and leaves loaded models readable.
 `session.rollback()` also expires every model, whatever `expire_on_commit` says, so reading
 `book.title` after a read-only block would raise `DetachedInstanceError`.
+
+The exception is a failed flush, in the block or at the start of the commit: SQLAlchemy then rolls
+back by itself and expires the loaded models, also with `expire_on_commit=False`. When the flush
+succeeds and the database refuses the `COMMIT`, such as for a deferred constraint, they stay readable.
 ///
 
 There is no attempt to guess whether anything was written. A block that only reads, and does
@@ -359,11 +364,16 @@ async with uow.transaction(read_only=True) as tx:
 `read_only=True` replaces the final commit with a rollback. Nothing persists, whatever ran
 inside the block. Models loaded inside it stay readable afterwards.
 
+The unit of work owns the commit and the rollback, so code in any block must not call
+`commit()` or `rollback()` on `tx.session`. In a read-only block, such a commit would persist
+textual SQL.
+
 So that a mistaken write is an error rather than a silent rollback, these raise
 `ReadOnlyTransactionError`:
 
 - a flush with pending changes, which covers every repository write (`before_flush`)
 - `session.execute()` with an `insert()`, `update()` or `delete()` (`do_orm_execute`)
+- leaving the block with changes that were never flushed, such as a modified model
 - registering an `after_commit()` hook, since there will be no commit
 
 Textual SQL, `session.connection()` and the `bulk_*` methods do not trigger those events.
@@ -461,13 +471,13 @@ async with uow.transaction() as tx:
 /// details | How nesting is detected, and what is not caught
     type: tip
 
-The unit of work keeps a marker in a `ContextVar`: the active `tx`, and the task or thread that
-opened it. `transaction()` refuses when the marker is active and has the same owner. The marker is
-only used to refuse, never to find a session, so a missed case opens an independent transaction
-rather than using the wrong session.
+The unit of work keeps a marker in a `ContextVar`: an identifier of the unit of work, and the task
+or thread that opened the transaction. `transaction()` refuses when the marker is active and has
+the same owner. The marker is only used to refuse, never to find a session, so a missed case
+opens an independent transaction rather than using the wrong session.
 
-On exit, mark `tx` as inactive instead of relying on a `ContextVar` reset token. A framework can
-run the exit in a different context, where resetting the token fails.
+On exit, make the marker inactive instead of relying on a `ContextVar` reset token. A framework
+can run the exit in a different context, where resetting the token fails.
 
 These cases are not caught:
 
@@ -606,7 +616,24 @@ class CreateOrder:
         return OrderDTO.from_model(order)
 ```
 
-Models stay readable after the block, because binds default to `expire_on_commit=False`.
+Both `order.order_id` in the hook and `OrderDTO.from_model(order)` read the model after the commit, when
+the session is already closed. This works because binds default to `expire_on_commit=False`.
+
+/// note | Applications can choose `expire_on_commit=True`
+
+The unit of work respects the `session_options` of the bind, and does not enforce a value. With `True`,
+SQLAlchemy expires the models when it commits, and they can't be loaded again because the session is closed:
+
+| Reading a model | `False` (default) | `True` |
+|---|---|---|
+| inside the block | works | works |
+| in an `after_commit()` hook | works | `DetachedInstanceError` |
+| after the block | works | `DetachedInstanceError` |
+| after a `read_only=True` block | works | works, because nothing is committed |
+
+`True` prevents models from being used outside their transaction. The application then reads what it needs
+inside the block, for example `order_id = order.order_id` before registering the hook.
+///
 
 /// note | Columns computed by the database on update
 
