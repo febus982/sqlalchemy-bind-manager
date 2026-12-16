@@ -20,7 +20,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Self
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -113,7 +113,8 @@ class AsyncUnitOfWork(
         Guards an operation on the session. The task that started it can nest
         operations, any other one is refused until it ends. If the transaction
         ended meanwhile, the last operation to end closes the session.
-        `session` and `savepoint()` are not guarded.
+        Starting and ending a savepoint are operations too. `session` is not
+        guarded.
 
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task is running an
@@ -149,13 +150,34 @@ class AsyncUnitOfWork(
         outer block raises `PendingRollbackError` when it exits. Cancelling
         between statements is safe.
 
+        If another task is using the session, starting the block raises, and
+        the transaction stays usable. If the block ends while another task is
+        using the session, the savepoint can't be rolled back, so the whole
+        transaction is over: `tx` can't be used any more, and nothing is
+        committed, even if the caller catches the exception.
+
         Savepoints can be nested, and are allowed in read-only transactions.
 
-        :raises NoActiveTransactionError: outside of a transaction
+        :raises NoActiveTransactionError: outside of a transaction, or if the
+            transaction ended before the savepoint
+        :raises ConcurrentSessionError: if the block starts or ends while
+            another task is running an operation of this transaction
         """
+        # Exiting it exits `session.begin_nested()`, but only when told to
+        savepoint = AsyncExitStack()
         with self._discard_hooks_on_failure():
-            async with self.session.begin_nested() as nested:
+            session, guard = self._enter_operation()
+            async with _closing(session, guard.leave):
+                nested = await savepoint.enter_async_context(session.begin_nested())
+            try:
                 yield
+            except BaseException:
+                if self._enter_savepoint_end(guard, failing=True):
+                    async with _closing(session, guard.leave), savepoint:
+                        raise
+                raise
+            self._enter_savepoint_end(guard, failing=False)
+            async with _closing(session, guard.leave), savepoint:
                 # Leaving begin_nested() is not enough: after a swallowed flush
                 # error it exits cleanly although it rolled the savepoint back
                 await nested.commit()

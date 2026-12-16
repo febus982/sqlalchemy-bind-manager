@@ -20,13 +20,14 @@
 
 
 import asyncio
+import inspect
 import threading
 
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
@@ -35,6 +36,7 @@ from sqlalchemy_bind_manager.exceptions import (
     NoActiveTransactionError,
 )
 
+from .conftest import HeldEvent
 from .helpers import (
     TIMEOUT,
     count_items,
@@ -45,6 +47,16 @@ from .helpers import (
 
 INSERT = text("INSERT INTO item (id) VALUES (1)")
 NOTE = "Ending the session also failed: RuntimeError('cleanup')"
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Item(Base):
+    __tablename__ = "item"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
 
 
 @pytest.fixture
@@ -68,6 +80,33 @@ def invalidated(pool) -> list:
     connections: list = []
     event.listen(pool, "invalidate", lambda *args: connections.append(args))
     return connections
+
+
+@pytest.fixture
+def closed(file_bind, monkeypatch) -> list:
+    """The sessions closed, once for each call to `close()`."""
+    is_async = isinstance(file_bind, SQLAlchemyAsyncBind)
+    cls = AsyncSession if is_async else Session
+    original = cls.close
+    sessions: list = []
+
+    def patched(self):
+        sessions.append(self)
+        return original(self)
+
+    monkeypatch.setattr(cls, "close", patched)
+    return sessions
+
+
+@pytest.fixture
+def savepoint_ends(file_bind) -> list:
+    """The savepoints released or rolled back in the database."""
+    is_async = isinstance(file_bind, SQLAlchemyAsyncBind)
+    engine = file_bind.engine.sync_engine if is_async else file_bind.engine
+    ends: list = []
+    for name in ("release_savepoint", "rollback_savepoint"):
+        event.listen(engine, name, lambda *args: ends.append(args))
+    return ends
 
 
 def _patch_close(monkeypatch, bind) -> None:
@@ -188,9 +227,7 @@ def test_leave_tells_only_the_last_operation_of_an_ended_block_to_close():
     guard.enter()
     guard.enter()
     assert not guard.leave()
-    other = threading.Thread(target=guard.close)
-    other.start()
-    other.join(TIMEOUT)
+    _close_from_another_thread(guard)
     assert guard.in_use
     assert guard.leave()
 
@@ -199,6 +236,28 @@ def test_leave_does_not_close_when_the_owner_ended_the_block():
     guard = OperationGuard()
     guard.enter()
     guard.close()
+    assert not guard.in_use
+    assert not guard.leave()
+
+
+def _close_from_another_thread(guard) -> None:
+    other = threading.Thread(target=guard.close)
+    other.start()
+    other.join(TIMEOUT)
+
+
+def test_closing_again_keeps_the_first_result():
+    guard = OperationGuard()
+    guard.enter()
+    _close_from_another_thread(guard)
+    guard.close()
+    assert guard.in_use
+    assert guard.leave()
+
+    guard = OperationGuard()
+    guard.enter()
+    guard.close()
+    _close_from_another_thread(guard)
     assert not guard.in_use
     assert not guard.leave()
 
@@ -331,8 +390,14 @@ async def test_open_savepoint_while_in_use(
     with pytest.raises(ConcurrentSessionError):
         async with sync_async_cm_wrapper(uow.transaction()) as tx:
             await sync_async_wrapper(tx.session.execute(INSERT))
-            async with sync_async_cm_wrapper(tx.savepoint()):
-                await hold_operation(tx)
+            nested = tx.session.begin_nested()
+            if inspect.isawaitable(nested):
+                await nested
+            await sync_async_wrapper(
+                tx.session.execute(text("INSERT INTO item (id) VALUES (2)"))
+            )
+            # Still open when the block ends
+            await hold_operation(tx)
 
     await hold_operation.release()
     assert pool.checkedout() == 0
@@ -452,7 +517,10 @@ async def test_session_is_permanently_closed(
         await sync_async_wrapper(session.execute(text("SELECT 1")))
 
 
-async def test_gather(file_bind, pool, sync_async_cm_wrapper, sync_async_wrapper):
+@pytest.mark.parametrize("insert_first", [True, False])
+async def test_gather(
+    insert_first, file_bind, pool, sync_async_cm_wrapper, sync_async_wrapper
+):
     if not isinstance(file_bind, SQLAlchemyAsyncBind):
         pytest.skip("Only asynchronous code can interleave on one thread")
 
@@ -466,6 +534,8 @@ async def test_gather(file_bind, pool, sync_async_cm_wrapper, sync_async_wrapper
     with pytest.raises(ConcurrentSessionError):
         async with asyncio.timeout(TIMEOUT):
             async with uow.transaction() as tx:
+                if insert_first:
+                    await tx.session.execute(INSERT)
                 first = asyncio.create_task(query(tx, tx.session))
                 await asyncio.gather(first, query(tx, tx.session))
 
@@ -533,4 +603,369 @@ async def test_overlapping_transactions_have_their_own_guard(
             second_committed = True
 
     assert second_committed
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 1
+
+
+async def test_savepoint_entered_while_in_use(
+    file_bind, hold_operation, sync_async_cm_wrapper, sync_async_wrapper
+):
+    uow = new_uow(file_bind)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+
+    async with sync_async_cm_wrapper(uow.transaction()) as tx:
+        await hold_operation(tx)
+        with pytest.raises(ConcurrentSessionError):
+            async with sync_async_cm_wrapper(tx.savepoint()):
+                pass  # pragma: no cover
+        await hold_operation.release()
+        await sync_async_wrapper(tx.session.execute(INSERT))
+
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 1
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_savepoint_left_while_in_use(
+    fails,
+    file_bind,
+    pool,
+    closed,
+    savepoint_ends,
+    hold_operation,
+    sync_async_cm_wrapper,
+    sync_async_wrapper,
+):
+    uow = new_uow(file_bind)
+    error = ValueError("savepoint") if fails else None
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+
+    with pytest.raises(type(error) if error else ConcurrentSessionError) as raised:
+        async with sync_async_cm_wrapper(uow.transaction()) as tx:
+            session = tx.session
+            async with sync_async_cm_wrapper(tx.savepoint()):
+                await sync_async_wrapper(session.execute(INSERT))
+                await hold_operation(tx)
+                if error:
+                    raise error
+
+    if error:
+        assert raised.value is error
+    assert savepoint_ends == []
+    assert closed.count(session) == 0
+    assert pool.checkedout() == 1
+    await hold_operation.release()
+    assert closed.count(session) == 1
+    assert pool.checkedout() == 0
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 0
+
+
+@pytest.mark.parametrize("release_in_block", [True, False])
+@pytest.mark.parametrize("fails", [False, True])
+async def test_transaction_is_over_after_a_savepoint_left_in_use(
+    fails,
+    release_in_block,
+    file_bind,
+    pool,
+    closed,
+    calls,
+    hold_operation,
+    sync_async_cm_wrapper,
+    sync_async_wrapper,
+):
+    uow = new_uow(file_bind)
+    error = ValueError("savepoint") if fails else None
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+
+    with pytest.raises(ConcurrentSessionError):
+        async with sync_async_cm_wrapper(uow.transaction()) as tx:
+            session = tx.session
+            await sync_async_wrapper(session.execute(INSERT))
+            tx.after_commit(lambda: calls.append("hook"))
+            with pytest.raises(type(error) if error else ConcurrentSessionError):
+                async with sync_async_cm_wrapper(tx.savepoint()):
+                    await hold_operation(tx)
+                    if error:
+                        raise error
+
+            if release_in_block:
+                await hold_operation.release()
+            with pytest.raises(NoActiveTransactionError):
+                _ = tx.session
+            with pytest.raises(NoActiveTransactionError):
+                tx.after_commit(lambda: calls.append("late"))
+            for refused in (tx._operation, tx.savepoint):
+                with pytest.raises(NoActiveTransactionError):
+                    async with sync_async_cm_wrapper(refused()):
+                        pass  # pragma: no cover
+
+    await hold_operation.release()
+    assert calls == []
+    assert closed.count(session) == 1
+    assert pool.checkedout() == 0
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 0
+
+
+@pytest.mark.parametrize("release_in_block", [True, False])
+@pytest.mark.parametrize("fails", [False, True])
+async def test_enclosing_savepoint_after_a_savepoint_left_in_use(
+    fails,
+    release_in_block,
+    file_bind,
+    pool,
+    closed,
+    savepoint_ends,
+    hold_operation,
+    sync_async_cm_wrapper,
+    sync_async_wrapper,
+):
+    uow = new_uow(file_bind)
+    error = ValueError("enclosing") if fails else None
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+
+    with pytest.raises(ConcurrentSessionError):
+        async with sync_async_cm_wrapper(uow.transaction()) as tx:
+            session = tx.session
+            with pytest.raises(
+                type(error) if error else ConcurrentSessionError
+            ) as raised:
+                async with sync_async_cm_wrapper(tx.savepoint()):
+                    await sync_async_wrapper(session.execute(INSERT))
+                    with pytest.raises(RuntimeError):
+                        async with sync_async_cm_wrapper(tx.savepoint()):
+                            await hold_operation(tx)
+                            raise RuntimeError
+                    if release_in_block:
+                        await hold_operation.release()
+                        # Closing the session ends the savepoints
+                        savepoint_ends.clear()
+                    if error:
+                        raise error
+            if error:
+                assert raised.value is error
+            assert savepoint_ends == []
+
+    await hold_operation.release()
+    assert closed.count(session) == 1
+    assert pool.checkedout() == 0
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 0
+
+
+async def test_gather_in_a_savepoint(
+    file_bind, pool, sync_async_cm_wrapper, sync_async_wrapper
+):
+    if not isinstance(file_bind, SQLAlchemyAsyncBind):
+        pytest.skip("Only asynchronous code can interleave on one thread")
+
+    uow = new_uow(file_bind)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+
+    async def write(tx, session) -> None:
+        async with tx._operation():
+            await session.execute(INSERT)
+
+    with pytest.raises(ConcurrentSessionError):
+        async with asyncio.timeout(TIMEOUT):
+            async with uow.transaction() as tx:
+                async with tx.savepoint():
+                    first = asyncio.create_task(write(tx, tx.session))
+                    await asyncio.gather(first, write(tx, tx.session))
+
+    async with asyncio.timeout(TIMEOUT):
+        await first
+    assert pool.checkedout() == 0
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 0
+
+    async with uow.transaction() as tx:
+        await tx.session.execute(INSERT)
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 1
+
+
+async def test_own_exception_in_a_savepoint_while_flushing(
+    file_bind, pool, sync_async_cm_wrapper, sync_async_wrapper
+):
+    if not isinstance(file_bind, SQLAlchemyAsyncBind):
+        pytest.skip("Only asynchronous code can interleave on one thread")
+
+    uow = new_uow(file_bind)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+    error = ValueError("savepoint")
+    # Sent by the flush, while it opens its connection
+    held = HeldEvent(file_bind, "savepoint")
+
+    async def flush(tx, session) -> None:
+        async with tx._operation():
+            session.add(Item(id=1))
+            await session.flush()
+
+    with pytest.raises(ValueError) as raised:
+        async with uow.transaction() as tx:
+            async with tx.savepoint():
+                child = asyncio.create_task(flush(tx, tx.session))
+                await held.wait_started()
+                raise error
+
+    assert raised.value is error
+    held.release()
+    async with asyncio.timeout(TIMEOUT):
+        await child
+    assert pool.checkedout() == 0
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 0
+
+
+async def test_child_tasks_in_a_savepoint(
+    file_bind, sync_async_cm_wrapper, sync_async_wrapper
+):
+    uow = new_uow(file_bind)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+
+    async def child(tx, item_id: int) -> None:
+        async with sync_async_cm_wrapper(tx._operation()):
+            tx.session.add(Item(id=item_id))
+            await sync_async_wrapper(tx.session.flush())
+
+    async with sync_async_cm_wrapper(uow.transaction()) as tx:
+        async with sync_async_cm_wrapper(tx.savepoint()):
+            await asyncio.create_task(child(tx, 1))
+            await asyncio.create_task(child(tx, 2))
+
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 2
+
+
+async def test_savepoints_in_an_operation(
+    file_bind, sync_async_cm_wrapper, sync_async_wrapper
+):
+    uow = new_uow(file_bind)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+
+    async with sync_async_cm_wrapper(uow.transaction()) as tx:
+        async with sync_async_cm_wrapper(tx._operation()):
+            async with sync_async_cm_wrapper(tx.savepoint()):
+                await sync_async_wrapper(tx.session.execute(INSERT))
+            with pytest.raises(ValueError):
+                async with sync_async_cm_wrapper(tx.savepoint()):
+                    tx.session.add(Item(id=2))
+                    await sync_async_wrapper(tx.session.flush())
+                    raise ValueError
+
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 1
+
+
+# What the database does while a savepoint starts, ends, and ends with an error
+SAVEPOINT_EVENTS = ["before_cursor_execute", "release_savepoint", "rollback_savepoint"]
+
+
+@pytest.mark.parametrize("name", SAVEPOINT_EVENTS)
+async def test_block_ends_while_a_savepoint_starts_or_ends(
+    name,
+    file_bind,
+    pool,
+    closed,
+    run_elsewhere,
+    sync_async_cm_wrapper,
+    sync_async_wrapper,
+):
+    uow = new_uow(file_bind)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+    error = ValueError("savepoint")
+
+    async def child(tx, session) -> None:
+        # Flushed when the savepoint starts
+        session.add(Item(id=2))
+        async with sync_async_cm_wrapper(tx.savepoint()):
+            if name != "before_cursor_execute":
+                await sync_async_wrapper(session.execute(text("SELECT 1")))
+            if name == "rollback_savepoint":
+                raise error
+
+    with pytest.raises(ConcurrentSessionError):
+        async with sync_async_cm_wrapper(uow.transaction()) as tx:
+            session = tx.session
+            await sync_async_wrapper(session.execute(INSERT))
+            held = HeldEvent(file_bind, name)
+            running = run_elsewhere(child(tx, session))
+            await held.wait_started()
+            with pytest.raises(ConcurrentSessionError):
+                async with sync_async_cm_wrapper(tx._operation()):
+                    pass  # pragma: no cover
+
+    assert closed.count(session) == 0
+    assert pool.checkedout() == 1
+    held.release()
+    async with asyncio.timeout(TIMEOUT):
+        [result] = await asyncio.gather(running, return_exceptions=True)
+    if name == "before_cursor_execute":
+        assert isinstance(result, ConcurrentSessionError)
+    elif name == "rollback_savepoint":
+        assert result is error
+    else:
+        assert result is None
+    assert closed.count(session) == 1
+    assert pool.checkedout() == 0
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 0
+
+
+@pytest.mark.parametrize("name", SAVEPOINT_EVENTS)
+async def test_cancelled_while_a_savepoint_starts_or_ends(
+    name, file_bind, pool, sync_async_cm_wrapper, sync_async_wrapper
+):
+    if not isinstance(file_bind, SQLAlchemyAsyncBind):
+        pytest.skip("Only asynchronous code can be cancelled")
+
+    uow = new_uow(file_bind)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+    error = ValueError("block")
+
+    async def child(tx) -> None:
+        tx.session.add(Item(id=1))
+        async with tx.savepoint():
+            await tx.session.execute(text("SELECT 1"))
+            if name == "rollback_savepoint":
+                raise RuntimeError
+
+    with pytest.raises(ValueError) as raised:
+        async with uow.transaction() as tx:
+            held = HeldEvent(file_bind, name)
+            task = asyncio.create_task(child(tx))
+            await held.wait_started()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                async with asyncio.timeout(TIMEOUT):
+                    await task
+            async with tx._operation():
+                pass
+            raise error
+
+    assert raised.value is error
+    assert pool.checkedout() == 0
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_savepoint_left_after_the_block(
+    fails, file_bind, closed, sync_async_cm_wrapper, sync_async_wrapper
+):
+    uow = new_uow(file_bind)
+    error = ValueError("savepoint") if fails else None
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+    entered, leave = asyncio.Event(), asyncio.Event()
+
+    async def child(tx) -> None:
+        async with sync_async_cm_wrapper(tx.savepoint()):
+            await sync_async_wrapper(tx.session.execute(INSERT))
+            entered.set()
+            await leave.wait()
+            if error:
+                raise error
+
+    async with sync_async_cm_wrapper(uow.transaction()) as tx:
+        session = tx.session
+        task = asyncio.create_task(child(tx))
+        async with asyncio.timeout(TIMEOUT):
+            await entered.wait()
+
+    leave.set()
+    with pytest.raises(type(error) if error else NoActiveTransactionError) as raised:
+        async with asyncio.timeout(TIMEOUT):
+            await task
+    if error:
+        assert raised.value is error
+    assert closed.count(session) == 1
     assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 1

@@ -24,6 +24,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.util import await_only
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
@@ -216,3 +218,46 @@ async def hold_operation(request, sync_async_cm_wrapper):
         held = HeldOperations(executor, sync_async_cm_wrapper, in_thread=in_thread)
         yield held
         await held.release()
+
+
+class HeldEvent:
+    """Holds the first `name` event of the engine of `bind` until `release()`."""
+
+    def __init__(self, bind, name: str) -> None:
+        self._is_async = isinstance(bind, SQLAlchemyAsyncBind)
+        self._loop = asyncio.get_running_loop()
+        self._started = asyncio.Event()
+        self._release_task = asyncio.Event()
+        self._release_thread = threading.Event()
+        engine = bind.engine.sync_engine if self._is_async else bind.engine
+        event.listen(engine, name, self._hold, once=True)
+
+    def _hold(self, *args) -> None:
+        self._loop.call_soon_threadsafe(self._started.set)
+        if self._is_async:
+            await_only(asyncio.wait_for(self._release_task.wait(), TIMEOUT))
+        else:
+            assert self._release_thread.wait(TIMEOUT)
+
+    async def wait_started(self) -> None:
+        async with asyncio.timeout(TIMEOUT):
+            await self._started.wait()
+
+    def release(self) -> None:
+        self._release_task.set()
+        self._release_thread.set()
+
+
+@pytest.fixture
+def run_elsewhere(file_bind):
+    """
+    Runs a coroutine in a child task or, for sync binds, in a worker thread.
+    """
+    with ThreadPoolExecutor() as executor:
+
+        def run(coroutine) -> asyncio.Future:
+            if isinstance(file_bind, SQLAlchemyAsyncBind):
+                return asyncio.create_task(coroutine)
+            return asyncio.wrap_future(executor.submit(_run_sync, coroutine))
+
+        yield run

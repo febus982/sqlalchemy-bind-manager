@@ -47,7 +47,7 @@ class OperationGuard:
     """
 
     def __init__(self) -> None:
-        # Held only while the fields change, never during an operation
+        # Held only while the fields change, never during an operation.
         # Reentrant: leaving an operation can run while this thread holds it,
         # when a garbage collection finalises an abandoned operation.
         self._lock = threading.RLock()
@@ -75,6 +75,22 @@ class OperationGuard:
             self._owner = owner
             self._depth += 1
 
+    def enter_or_close(self) -> bool:
+        """
+        Starts an operation if possible, and closes the guard otherwise. The
+        other owner can't leave in between, so it still closes the session.
+
+        :return: False if the guard is closed: the caller must not touch the
+            session
+        """
+        with self._lock:
+            try:
+                self.enter()
+            except (ConcurrentSessionError, NoActiveTransactionError):
+                self.close()
+                return False
+            return True
+
     def leave(self) -> bool:
         """
         Ends an operation, whoever calls it: a generator can be finalised by
@@ -93,9 +109,22 @@ class OperationGuard:
     def close(self) -> None:
         """
         Refuses later operations, and records in `in_use` whether another
-        task or thread is inside one.
+        task or thread is inside one. Closing again changes nothing.
         """
         owner = current_owner()
         with self._lock:
+            if self._closed:
+                return
             self._closed = True
             self.in_use = self._depth > 0 and self._owner is not owner
+
+    def fail_if_in_use(self) -> None:
+        """
+        :raises ConcurrentSessionError: if the guard was closed while another
+            task or thread was inside
+        """
+        if self.in_use:
+            raise ConcurrentSessionError(
+                "Another task or thread was still using the transaction, which is "
+                "rolled back once it finishes: wait for it before leaving the block."
+            )

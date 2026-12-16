@@ -38,7 +38,6 @@ from sqlalchemy_bind_manager._unit_of_work.guard import (
 )
 from sqlalchemy_bind_manager.exceptions import (
     AfterCommitHookError,
-    ConcurrentSessionError,
     InvalidConfigError,
     NoActiveTransactionError,
     ReadOnlyTransactionError,
@@ -220,6 +219,28 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         guard.enter()
         return session, guard
 
+    def _enter_savepoint_end(self, guard: OperationGuard, *, failing: bool) -> bool:
+        """
+        Starts the operation that ends a savepoint. If another task or thread
+        is running one, the savepoint can't be rolled back, so the whole
+        transaction is over.
+
+        :param failing: the block raised, so its own exception must propagate
+        :return: False if `failing` and the transaction is over: the session
+            must not be touched
+        :raises ConcurrentSessionError: if the transaction is over because it
+            was in use, unless `failing`
+        :raises NoActiveTransactionError: if the transaction ended before the
+            savepoint, unless `failing`
+        """
+        if guard.enter_or_close():
+            return True
+        self._session = None
+        if failing:
+            return False
+        guard.fail_if_in_use()
+        raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
+
     def after_commit(self, hook: HOOK) -> None:
         """
         Registers a hook to run once the transaction is committed, after its
@@ -280,8 +301,4 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
             active._session = None
             guard.close()
             _exit_marker(marker)
-        if guard.in_use:
-            raise ConcurrentSessionError(
-                "Another task or thread is still using the transaction, which is "
-                "rolled back once it finishes: wait for it before leaving the block."
-            )
+        guard.fail_if_in_use()
