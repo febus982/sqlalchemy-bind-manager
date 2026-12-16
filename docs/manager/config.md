@@ -18,7 +18,13 @@ The `engine_url` and `engine_options` dictionaries accept the same parameters as
 
 The `session_options` dictionary accepts the same parameters as SQLALchemy [sessionmaker()](https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker)
 
-Once the bind manager is initialised we can retrieve and use the SQLAlchemyBind using the method `get_bind()`
+Once the bind manager is initialised we can retrieve the bind using one of these methods:
+
+* `get_sync_bind()`: returns a `SQLAlchemyBind`
+* `get_async_bind()`: returns a `SQLAlchemyAsyncBind`, see [asynchronous database engines](#asynchronous-database-engines)
+
+Both raise `UnsupportedBindError` if the bind is of the other kind. Use `get_binds()` in code that handles both
+kinds: it returns all the binds in a dictionary, by name.
 
 The `SQLAlchemyBind` class has the following attributes:
 
@@ -58,6 +64,8 @@ sa_manager = SQLAlchemyBindManager(config)
 
 All the `SQLAlchemyBindManager` helper methods accept the `bind_name` optional parameter:
 
+* `get_sync_bind(bind_name="default")`
+* `get_async_bind(bind_name="default")`
 * `get_session(bind_name="default")`
 * `get_mapper(bind_name="default")`
 

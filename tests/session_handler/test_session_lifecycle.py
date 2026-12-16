@@ -18,7 +18,7 @@ def test_sync_session_is_removed_on_cleanup(sa_manager):
     async_scoped_session.remove() is an async operation that cannot be
     safely executed during garbage collection.
     """
-    sh = SessionHandler(sa_manager.get_bind("sync"))
+    sh = SessionHandler(sa_manager.get_sync_bind("sync"))
     original_session_remove = sh.scoped_session.remove
 
     with patch.object(
@@ -34,7 +34,7 @@ def test_sync_session_is_removed_on_cleanup(sa_manager):
 
 def test_sync_session_cleanup_handles_exception(sa_manager):
     """Test that __del__ gracefully handles exceptions from scoped_session.remove()."""
-    sh = SessionHandler(sa_manager.get_bind("sync"))
+    sh = SessionHandler(sa_manager.get_sync_bind("sync"))
 
     with patch.object(
         sh.scoped_session,
@@ -103,7 +103,7 @@ async def test_rollback_is_called_if_commit_fails(
 
 async def test_session_is_different_on_different_asyncio_tasks(sa_manager):
     # Running the test without a loop will trigger the loop creation
-    sh = AsyncSessionHandler(sa_manager.get_bind("async"))
+    sh = AsyncSessionHandler(sa_manager.get_async_bind("async"))
 
     s1 = sh.scoped_session()
     s2 = sh.scoped_session()
@@ -127,7 +127,7 @@ async def test_session_is_different_on_different_asyncio_tasks(sa_manager):
 
 async def test_session_is_different_on_different_threads(sa_manager):
     # Running the test without a loop will trigger the loop creation
-    sh = SessionHandler(sa_manager.get_bind("sync"))
+    sh = SessionHandler(sa_manager.get_sync_bind("sync"))
 
     s1 = sh.scoped_session()
     s2 = sh.scoped_session()

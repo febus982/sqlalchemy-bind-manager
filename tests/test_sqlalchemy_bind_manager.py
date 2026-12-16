@@ -9,9 +9,14 @@ from sqlalchemy_bind_manager import (
     SQLAlchemyBindManager,
     SQLAlchemyConfig,
 )
+from sqlalchemy_bind_manager._bind_manager import (
+    SQLAlchemyAsyncBind,
+    SQLAlchemyBind,
+)
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
     NotInitializedBindError,
+    UnsupportedBindError,
 )
 
 
@@ -47,7 +52,7 @@ def test_single_config_creates_default_bind(single_config):
 
     assert len(sa_manager.get_binds()) == 1
 
-    default_bind = sa_manager.get_bind()
+    default_bind = sa_manager.get_sync_bind()
     assert default_bind is not None
     assert isinstance(sa_manager.get_mapper(), registry)
     assert isinstance(sa_manager.get_session(), Session)
@@ -64,15 +69,57 @@ def test_multiple_binds(multiple_config):
         assert key in mappers_metadata
         assert isinstance(mappers_metadata[key], MetaData)
 
-    default_bind = sa_manager.get_bind()
+    default_bind = sa_manager.get_sync_bind()
     assert default_bind is not None
     assert isinstance(sa_manager.get_mapper(), registry)
     assert isinstance(sa_manager.get_session(), Session)
 
-    async_bind = sa_manager.get_bind("async")
+    async_bind = sa_manager.get_async_bind("async")
     assert async_bind is not None
     assert isinstance(sa_manager.get_mapper("async"), registry)
     assert isinstance(sa_manager.get_session("async"), AsyncSession)
+
+
+@pytest.mark.parametrize(
+    ["accessor", "async_engine", "bind_class"],
+    [
+        ("get_sync_bind", False, SQLAlchemyBind),
+        ("get_async_bind", True, SQLAlchemyAsyncBind),
+    ],
+)
+def test_typed_accessors_return_default_bind(accessor, async_engine, bind_class):
+    driver = "sqlite+aiosqlite" if async_engine else "sqlite"
+    sa_manager = SQLAlchemyBindManager(
+        SQLAlchemyConfig(engine_url=f"{driver}://", async_engine=async_engine)
+    )
+
+    bind = getattr(sa_manager, accessor)()
+
+    assert isinstance(bind, bind_class)
+    assert bind is sa_manager.get_binds()["default"]
+
+
+@pytest.mark.parametrize(
+    ["accessor", "bind_name"],
+    [("get_sync_bind", "sync"), ("get_async_bind", "async")],
+)
+def test_typed_accessors_return_named_bind(sa_manager, accessor, bind_name):
+    assert getattr(sa_manager, accessor)(bind_name) is sa_manager.get_binds()[bind_name]
+
+
+@pytest.mark.parametrize(
+    ["accessor", "wrong_bind"],
+    [("get_sync_bind", "async"), ("get_async_bind", "sync")],
+)
+def test_typed_accessors_refuse_the_other_kind(sa_manager, accessor, wrong_bind):
+    with pytest.raises(UnsupportedBindError, match=f"`{wrong_bind}`"):
+        getattr(sa_manager, accessor)(wrong_bind)
+
+
+@pytest.mark.parametrize("accessor", ["get_sync_bind", "get_async_bind"])
+def test_typed_accessors_raise_on_unknown_bind(sa_manager, accessor):
+    with pytest.raises(NotInitializedBindError):
+        getattr(sa_manager, accessor)("unknown")
 
 
 def test_engine_is_disposed_on_cleanup(multiple_config):
@@ -82,8 +129,8 @@ def test_engine_is_disposed_on_cleanup(multiple_config):
     using synchronous disposal (sync_engine.dispose() for async engines).
     """
     sa_manager = SQLAlchemyBindManager(multiple_config)
-    sync_engine = sa_manager.get_bind("default").engine
-    async_engine = sa_manager.get_bind("async").engine
+    sync_engine = sa_manager.get_sync_bind("default").engine
+    async_engine = sa_manager.get_async_bind("async").engine
 
     original_sync_dispose = sync_engine.dispose
     # For async engines, we now use sync_engine.dispose() for safe cleanup

@@ -67,14 +67,15 @@ The `session_options` dictionary accepts the same parameters as SQLALchemy [sess
 
 The `SQLAlchemyBindManager` provides some helper methods for common operations:
 
-* `get_bind`: returns a `SQLAlchemyBind` or `SQLAlchemyAsyncBind` object
+* `get_sync_bind`: returns a `SQLAlchemyBind` object
+* `get_async_bind`: returns a `SQLAlchemyAsyncBind` object
 * `get_session`: returns a `Session` object, which works also as a context manager
 * `get_mapper`: returns the mapper associated with the bind
 
 Example:
 
 ```python
-bind = sa_manager.get_bind()
+bind = sa_manager.get_sync_bind()
 
 
 class MyModel(bind.declarative_base):
@@ -116,7 +117,8 @@ sa_manager = SQLAlchemyBindManager(config)
 
 All the `SQLAlchemyBindManager` helper methods accept the `bind_name` optional parameter:
 
-* `get_bind(bind_name="default")`: returns a `SQLAlchemyBind` or `SQLAlchemyAsyncBind` object
+* `get_sync_bind(bind_name="default")`: returns a `SQLAlchemyBind` object
+* `get_async_bind(bind_name="default")`: returns a `SQLAlchemyAsyncBind` object
 * `get_session(bind_name="default")`: returns a `Session` or `AsyncSession` object, which works also as a context manager
 * `get_mapper(bind_name="default")`: returns the mapper associated with the bind
 
@@ -153,7 +155,7 @@ class MyModel(declarative_base):
     pass
 
 # Direct usage
-repo_instance = SQLAlchemyRepository(sqlalchemy_bind_manager.get_bind(), model_class=MyModel)
+repo_instance = SQLAlchemyRepository(sqlalchemy_bind_manager.get_sync_bind(), model_class=MyModel)
 
 class ModelRepository(SQLAlchemyRepository[MyModel]):
     _model = MyModel
@@ -162,7 +164,7 @@ class ModelRepository(SQLAlchemyRepository[MyModel]):
         ...
 
 # Extended class usage
-extended_repo_instance = ModelRepository(sqlalchemy_bind_manager.get_bind())
+extended_repo_instance = ModelRepository(sqlalchemy_bind_manager.get_sync_bind())
 ```
 
 The repository classes provides methods for  common use case:
@@ -188,7 +190,7 @@ be used for repository operations, **assumed the same bind is used for all the r
 class MyRepo(SQLAlchemyRepository):
     _model = MyModel
 
-bind = sa_manager.get_bind()
+bind = sa_manager.get_sync_bind()
 uow = UnitOfWork(bind)
 uow.register_repository("repo_a", MyRepo)
 uow.register_repository("repo_b", SQLAlchemyRepository, MyOtherModel)

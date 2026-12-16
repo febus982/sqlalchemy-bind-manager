@@ -102,7 +102,7 @@ def sa_manager() -> SQLAlchemyBindManager:
 
 @pytest.fixture(params=["sync", "async"])
 def sa_bind(request, sa_manager):
-    return sa_manager.get_bind(request.param)
+    return sa_manager.get_binds()[request.param]
 
 
 @pytest.fixture

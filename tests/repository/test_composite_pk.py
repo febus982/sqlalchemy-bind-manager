@@ -24,7 +24,7 @@ def sa_manager() -> SQLAlchemyBindManager:
 
 @pytest.fixture
 def model_class_composite_pk(sa_manager) -> type:
-    default_bind = sa_manager.get_bind()
+    default_bind = sa_manager.get_sync_bind()
 
     class MyModel(default_bind.declarative_base):
         __tablename__ = "mymodel"
@@ -51,6 +51,6 @@ def repository_class(model_class_composite_pk) -> type[SQLAlchemyRepository]:
 
 
 def test_cannot_use_models_with_composite_pk(repository_class, sa_manager):
-    repo = repository_class(sa_manager.get_bind())
+    repo = repository_class(sa_manager.get_sync_bind())
     with pytest.raises(NotImplementedError):
         repo._model_pk()

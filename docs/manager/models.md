@@ -8,7 +8,7 @@ Using declarative approach:
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import String
 
-bind = sa_manager.get_bind()
+bind = sa_manager.get_sync_bind()
 
 class MyModel(bind.declarative_base):
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -26,7 +26,7 @@ class MyModel:
     id: int
     name: str
 
-bind = sa_manager.get_bind()
+bind = sa_manager.get_sync_bind()
     
 imperative_table = Table(
     "imperative",
