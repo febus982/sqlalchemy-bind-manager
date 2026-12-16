@@ -383,17 +383,25 @@ SQL.
 
 ### One call, one transaction
 
-Every `uow.transaction()` call opens a separate session and a separate transaction. Calling
-`tx.transaction()`, on an object that already has one, raises `TransactionAlreadyActiveError`.
+Every `uow.transaction()` call opens a separate session and a separate transaction. Opening one
+inside another is refused with `TransactionAlreadyActiveError`, whether it is called on `tx` or
+on the shared `uow`:
+
+```python
+async with uow.transaction() as tx:
+    await some_service()        # calls uow.transaction() inside: TransactionAlreadyActiveError
+```
+
+Without this, the inner writes would commit separately, and could block on locks held by the outer
+transaction.
 
 Three rules follow:
 
 - **Boundaries belong to entry points**, meaning use cases, CLI commands and worker handlers,
   not domain services. A service receives `tx` and never opens a transaction.
-- **An independent transaction means another `uow.transaction()` call.** This is deliberate, but
-  it is also what happens when code inside a block reaches for the shared `uow` by mistake: its
-  writes commit separately, and can block on locks held by the outer transaction. Passing `tx`
-  down, rather than importing `uow`, avoids it.
+- **An independent transaction means a second unit of work instance.** For example, an audit row
+  that must survive a rollback. The guard is per instance, so `AppUnitOfWork([bind])` created for
+  that purpose is allowed, and makes the intent visible.
 - **Partial rollback means `savepoint()`.**
 
 ```python
@@ -406,6 +414,29 @@ async with uow.transaction() as tx:
     except IntegrityError:
         logger.warning("audit entry skipped")
 ```
+
+/// details | How nesting is detected, and what is not caught
+    type: tip
+
+The unit of work keeps a marker in a `ContextVar`: the active `tx`, and the task or thread that
+opened it. `transaction()` refuses when the marker is active and has the same owner. The marker is
+only used to refuse, never to find a session, so a missed case opens an independent transaction
+rather than using the wrong session.
+
+On exit, mark `tx` as inactive instead of relying on a `ContextVar` reset token. A framework can
+run the exit in a different context, where resetting the token fails.
+
+These cases are not caught:
+
+- **A child task or another thread**, when the block is still open. A background job may open its
+  own transaction legitimately, and cannot be told apart from a mistake. This includes
+  `asyncio.gather()` and, on Python 3.11, `asyncio.wait_for()`, which run coroutines in new tasks.
+- **A handler whose transaction was opened by a sync FastAPI `yield` dependency**, because the
+  handler runs in a different context.
+- **A nested one-liner**, `AppUnitOfWork([bind]).transaction()`, because it is a new instance.
+
+Passing `tx` down to services, rather than importing `uow`, avoids all of them.
+///
 
 /// details | Why savepoints are not optional sugar
     type: tip
@@ -438,7 +469,8 @@ async with uow.transaction() as tx:
     await asyncio.gather(tx.books.get(1), tx.books.get(2))   # ConcurrentSessionError
 ```
 
-Concurrent calls to `uow.transaction()` are fine, because each has its own session.
+Concurrent calls to `uow.transaction()` from different tasks or threads are fine, because each has
+its own session.
 
 Sequential use from a child task is fine, and a repository method calling another is
 re-entrant. The guard applies to the sync unit of work too, because an explicit object can be
@@ -452,7 +484,7 @@ Direct use of `tx.session` is not guarded. Custom repository methods opt in with
 | Exception | Raised when |
 |---|---|
 | `NoActiveTransactionError` | a session, hook, savepoint or repository is used without an active transaction |
-| `TransactionAlreadyActiveError` | `transaction()` is called on an object that already has one |
+| `TransactionAlreadyActiveError` | `transaction()` is called inside another transaction of the same unit of work |
 | `ConcurrentSessionError` | two tasks or threads operate on one transaction simultaneously |
 | `ReadOnlyTransactionError` | a write or a hook registration is detected in a read-only transaction |
 | `AfterCommitHookError` | a hook failed after a successful commit |
@@ -781,6 +813,8 @@ The release is done when, in addition to the semantics above:
 
 - tests show that concurrent tasks and threads using one shared unit of work never share a
   session, and that no session is retained after its block
+- tests show that nested transactions are refused, and that overlapping tasks, reused worker threads
+  and transactions after an exception are not
 - tests show that the V0 construction paths raise the documented errors
 - mypy checks a module that uses `assert_type` to prove that `transaction()`
   yields `AppUnitOfWork`, that `tx.books` is `SQLAlchemyAsyncRepository[BookModel]`, that
