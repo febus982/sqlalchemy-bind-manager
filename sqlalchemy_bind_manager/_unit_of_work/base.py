@@ -40,7 +40,7 @@ BIND = TypeVar("BIND", SQLAlchemyBind, SQLAlchemyAsyncBind)
 SESSION = TypeVar("SESSION", Session, AsyncSession)
 
 _READ_ONLY_MESSAGE = (
-    "{} refused in a read-only transaction: "
+    "{} are not allowed in a read-only transaction: "
     "use transaction() without read_only=True to write."
 )
 
@@ -55,14 +55,12 @@ def _refuse_pending_changes(
         or session.deleted
         or any(session.is_modified(obj) for obj in session.dirty)
     ):
-        raise ReadOnlyTransactionError(
-            _READ_ONLY_MESSAGE.format("A flush with changes")
-        )
+        raise ReadOnlyTransactionError(_READ_ONLY_MESSAGE.format("Unsaved changes"))
 
 
 def _refuse_write_statements(state: ORMExecuteState) -> None:
     if state.is_insert or state.is_update or state.is_delete:
-        raise ReadOnlyTransactionError(_READ_ONLY_MESSAGE.format("A write statement"))
+        raise ReadOnlyTransactionError(_READ_ONLY_MESSAGE.format("Write statements"))
 
 
 def refuse_writes(session: Session) -> None:
