@@ -1,0 +1,81 @@
+#  Copyright (c) 2024 Federico Busetti <729029+febus982@users.noreply.github.com>
+#
+#  Permission is hereby granted, free of charge, to any person obtaining a
+#  copy of this software and associated documentation files (the "Software"),
+#  to deal in the Software without restriction, including without limitation
+#  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+#  and/or sell copies of the Software, and to permit persons to whom the
+#  Software is furnished to do so, subject to the following conditions:
+#
+#  The above copyright notice and this permission notice shall be included in
+#  all copies or substantial portions of the Software.
+#
+#  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+#  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+#  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+#  DEALINGS IN THE SOFTWARE.
+
+from abc import ABC
+from collections.abc import Sequence
+from typing import ClassVar, Generic, TypeVar
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
+
+from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind, SQLAlchemyBind
+from sqlalchemy_bind_manager.exceptions import (
+    InvalidConfigError,
+    NoActiveTransactionError,
+    UnsupportedBindError,
+)
+
+BIND = TypeVar("BIND", SQLAlchemyBind, SQLAlchemyAsyncBind)
+SESSION = TypeVar("SESSION", Session, AsyncSession)
+
+
+class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
+    _bind_class: ClassVar[type]
+    _bind: BIND
+    _session: SESSION | None
+
+    def __init__(self, binds: Sequence[BIND]) -> None:
+        """
+        :param binds: a sequence containing exactly one bind
+        :raises InvalidConfigError: if `binds` is not a sequence with exactly one bind
+        :raises UnsupportedBindError: if the bind is of the wrong kind (sync/async)
+        """
+        if not isinstance(binds, Sequence) or len(binds) != 1:
+            raise InvalidConfigError(
+                "Pass a sequence containing exactly one bind, e.g. [bind]."
+            )
+        bind = binds[0]
+        if not isinstance(bind, SQLAlchemyBind | SQLAlchemyAsyncBind):
+            raise InvalidConfigError(
+                "Pass a bind obtained from the bind manager, "
+                "using get_sync_bind() or get_async_bind()."
+            )
+        if not isinstance(bind, self._bind_class):
+            raise UnsupportedBindError(
+                f"{type(self).__name__} requires a {self._bind_class.__name__}: "
+                "use get_sync_bind() for UnitOfWork and get_async_bind() "
+                "for AsyncUnitOfWork."
+            )
+        self._bind = bind
+        self._session = None
+        # Identity shared by a unit of work and its copies
+        self._key = object()
+
+    @property
+    def session(self) -> SESSION:
+        """
+        :return: the session of the active transaction
+        :raises NoActiveTransactionError: outside of a transaction
+        """
+        if self._session is None:
+            raise NoActiveTransactionError(
+                "No active transaction: use the object yielded by transaction()."
+            )
+        return self._session
