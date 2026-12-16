@@ -1,13 +1,42 @@
-# V1 redesign: transaction lifecycle
+# V1 redesign: typed, explicit unit of work
 
 This document describes the planned redesign of session and transaction management
-for the V1 release.
+for the V1 release. V1 is a new major version and a clean break: the current session, unit of
+work and repository construction APIs are replaced, not deprecated.
 
-The short version: **the repository stops deciding when to commit.** A new
-`TransactionScope` owns the transaction boundary, repositories resolve their session
-from it per call, and the boundary can be attached to whatever lifecycle your
-application already has — a FastAPI dependency, a CLI command, a worker handler, or a
-plain `with` block.
+The short version: **the repository stops deciding when to commit.** A unit of work declares its
+repositories as typed class attributes, and can be created once and shared. Its `transaction()`
+method is the only way to run a transaction, and each call gets its own session:
+
+```python
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookModel)                     # SQLAlchemyAsyncRepository[BookModel]
+    orders = async_repository(OrderModel, OrderRepository)  # OrderRepository
+
+uow = AppUnitOfWork([bind])                                 # can be global
+
+async with uow.transaction() as tx:
+    book = await tx.books.get(1)                            # BookModel
+    await tx.orders.save(OrderModel(book_id=book.book_id))
+    tx.after_commit(publish_order_created)
+```
+
+/// note | This replaces an earlier plan
+
+The first version of this document proposed an application-lifetime `TransactionScope`,
+found by repositories through a `ContextVar`. See
+[Why not an ambient transaction scope?](#design-decisions) for what changed.
+///
+
+## Goals
+
+- Short write transactions owned by the application layer, not by the HTTP request, so
+  slow I/O can happen outside them.
+- Atomic operations across several domains of a monolith, sharing one transaction.
+- Domain code that is typed and does not depend on SQLAlchemy.
+- Side effects (events, jobs) dispatched only after the commit succeeded.
+
+**Non-goals:** cross-bind or distributed transactions, and an outbox implementation.
 
 ## Why change
 
@@ -106,144 +135,308 @@ after 150 requests: registry holds 150 sessions
 exactly the usage that triggers the retention.
 ///
 
-## The new model
+### Repositories in a unit of work are stringly typed
 
-Three components, each with one responsibility.
+`uow.repository("name")` takes a string and returns an untyped generic. A typo is a runtime
+error, and neither the type checker nor the editor knows which models or custom methods the
+repository offers.
+
+## The new model
 
 ```text
 SQLAlchemyBindManager     engines, pools, config          application lifetime
-        |  transaction_scope(bind_name) ->
+        |  get_sync_bind() / get_async_bind()
         v
-TransactionScope          transaction boundary,           application lifetime
-                          current session                 (one per logical scope)
-        |  constructor argument ->
+UnitOfWork                binds, declared repositories    as long as you like,
+AsyncUnitOfWork           no session                      safe to share
+        |  transaction()
         v
-SQLAlchemyRepository      queries, model mapping          application lifetime
-                          no session state                (singleton, injectable)
+same class, active        one session, one transaction,   one `with` block
+                          after-commit hooks
+        |  typed attribute, built on first access
+        v
+SQLAlchemyRepository      queries, model mapping          same as its transaction
+SQLAlchemyAsyncRepository never begins, commits or closes
 ```
+
+The sync and async APIs mirror each other. Examples are async unless stated otherwise.
 
 ### Bind manager
 
-Unchanged in role — engines, pools, configuration, declarative bases, `dispose_engines()`.
-It gains two factory methods:
+Unchanged in role. It gains two typed accessors:
 
 ```python
-scope = sa_manager.transaction_scope()                    # sync bind
-scope = sa_manager.async_transaction_scope("analytics")   # async bind
+bind = sa_manager.get_sync_bind()               # SQLAlchemyBind
+bind = sa_manager.get_async_bind("analytics")   # SQLAlchemyAsyncBind
 ```
 
-Two methods rather than one returning a union, so the static type is known at the call
-site. Each raises `UnsupportedBindError` if the bind type does not match.
+`get_bind()` returns a union of the two bind types, so passing its result to a unit of work
+does not type check. The new methods raise `UnsupportedBindError` if the named bind is of
+the other kind. `get_bind()` stays.
 
-/// warning | Every call returns a new, independent scope
+### Unit of work
 
-The manager does not cache scopes. Create them once at startup and hold the references.
-Calling the factory inside a request handler produces a scope with no active transaction.
+```python
+class AsyncUnitOfWork:
+    def __init__(self, binds: Sequence[SQLAlchemyAsyncBind]) -> None: ...
+
+    @asynccontextmanager
+    async def transaction(self, *, read_only: bool = False) -> AsyncIterator[Self]: ...
+
+    # available on the object yielded by transaction()
+    @property
+    def session(self) -> AsyncSession: ...
+
+    @asynccontextmanager
+    async def savepoint(self) -> AsyncIterator[None]: ...
+
+    def after_commit(self, hook: Callable[[], Awaitable[None]]) -> None: ...
+```
+
+`UnitOfWork` is the sync mirror: `with` instead of `async with`, and hooks are
+`Callable[[], None]`.
+
+- The constructor takes a **list of binds**, which in V1 must contain exactly one. An empty
+  list, more than one bind, or a bare bind raises `InvalidConfigError`. Writing to several
+  databases needs two-phase commit, see [Limitations](#limitations).
+- The object you construct only holds binds. It is cheap to create, has no session, and can be
+  shared by threads and asyncio tasks.
+- `transaction()` yields a **new object of the same class** that owns one session and one
+  transaction, so `tx.books` is as precisely typed as the class declares it. The session is a
+  **plain** one, created from the bind's `session_class`. There is no session registry.
+- `session` is a deliberate escape hatch for raw SQL and bulk operations. It belongs to the
+  same transaction, so it composes rather than bypasses.
+- Using `session`, `savepoint()`, `after_commit()` or any repository on an object without an
+  active transaction raises `NoActiveTransactionError`. That covers the shared object, and `tx`
+  after its block. The message says to use the object yielded by `transaction()`.
+
+These are the same API, so use whichever suits the application:
+
+```python
+uow = AppUnitOfWork([bind])                             # module global, or container singleton
+async with uow.transaction() as tx: ...
+
+async with AppUnitOfWork([bind]).transaction() as tx: ...   # one-liner, for scripts and tests
+```
+
+/// details | Implementation note
+    type: tip
+
+`transaction()` yields a shallow copy of the unit of work with its own session, repository cache
+and hooks. It does not call `__init__` again, so subclasses can take extra constructor arguments.
 ///
 
-### Transaction scope
+### Repository slots
+
+`repository()` and `async_repository()` declare a repository on a unit of work class. They
+return a descriptor, so the attribute has a precise static type:
 
 ```python
-class TransactionScope:
-    @contextmanager
-    def transaction(self) -> Iterator[Session]: ...
-    @contextmanager
-    def savepoint(self) -> Iterator[Session]: ...
-
-    def current_session(self) -> Session: ...
+@overload
+def async_repository(model: type[M]) -> RepositorySlot[SQLAlchemyAsyncRepository[M]]: ...
+@overload
+def async_repository(model: type[M], repository_class: type[R]) -> RepositorySlot[R]: ...
 ```
 
-`transaction()` yields the `Session` as a deliberate escape hatch for raw SQL and bulk
-operations. It participates in the same transaction, so it composes rather than bypasses.
+- **Lazy.** A repository is built on first access. A transaction that never touches
+  `orders` never builds an `OrderRepository`.
+- **Cached per transaction.** `tx.books is tx.books`.
+- **Replaceable by subclassing.** Redeclaring the attribute on a subclass replaces the slot.
+  This is the supported way to swap a repository in an integration test. There is no
+  override API.
+- **Extensible.** When a repository needs extra constructor arguments, use the underlying
+  class with a factory: `RepositorySlot(lambda uow: OrderRepository(uow, clock), is_async=True)`.
 
-The current session is stored in a `ContextVar`, which isolates correctly across both
-asyncio tasks and threads without any framework support.
+Mistakes fail as early as possible:
+
+| Mistake | Raises | When |
+|---|---|---|
+| async slot on a sync unit of work, or the reverse | `TypeError` | class creation |
+| slot named like a unit of work member, such as `session` | `TypeError` | class creation |
+| `model` differs from the repository class's own `_model` | `InvalidModelError` | slot declaration |
+
+/// details | Two implementation notes
+    type: tip
+
+The class creation checks belong in the unit of work's `__init_subclass__`, not in the
+descriptor's `__set_name__`: Python 3.11 wraps anything raised from `__set_name__` in a
+`RuntimeError`.
+
+The `_model` check is needed because today a repository class that sets `_model` silently
+ignores the `model_class` argument, and the mismatch is invisible to mypy.
+///
 
 ### Repository
 
-The repository holds a scope, never a session, and follows one rule everywhere:
-
-- **never** commit, begin, or close
-- **always** flush on write, so the postcondition is identical in every context and
-  integrity errors raise at the call site
-- reads neither commit nor flush beyond SQLAlchemy's autoflush
-
 ```python
-def save(self, instance: MODEL) -> MODEL:
-    self._fail_if_invalid_models([instance])
-    session = self._scope.current_session()
-    session.add(instance)
-    session.flush()
-    return instance
+class SQLAlchemyAsyncRepository(Generic[MODEL], BaseRepository[MODEL]):
+    def __init__(self, uow: AsyncUnitOfWork, model_class: type[MODEL] | None = None) -> None: ...
+
+    async def save(self, instance: MODEL) -> MODEL:
+        self._fail_if_invalid_models([instance])
+        async with self._operation():
+            self._session.add(instance)
+            await self._session.flush()
+        return instance
 ```
 
+The repository holds its active unit of work, not a session, and follows one rule everywhere:
+
+- **never** begin, commit, roll back or close
+- **always** flush on write (`save`, `save_many`, `delete`, `delete_many`), so primary keys
+  are populated and integrity errors raise at the call site
+- reads neither commit nor flush beyond SQLAlchemy's autoflush
+
 `SQLAlchemyRepositoryInterface` and `SQLAlchemyAsyncRepositoryInterface` are unchanged.
-They are what your dependency injection binds to, and this redesign does not touch them.
 
 ## Transaction semantics
 
-### Commit only when something was written
+### A clean exit commits
 
-```python
-with scope.transaction():
-    repo.save(user)
-```
-
-- clean exit **with** writes → `COMMIT`
-- clean exit **without** writes → `ROLLBACK`
-- exception → `ROLLBACK`, exception propagates
-
-Because SQLAlchemy cannot read without a transaction, read-only code paths still open
-one. Committing them is pointless, so the boundary detects whether any write actually
-happened and rolls back when none did.
-
-/// details | How writes are detected
-    type: tip
-
-The obvious check does not work. Because repositories always flush,
-`session.new / dirty / deleted` are empty at exit for a flushed write *and* for a pure
-read — indistinguishable.
-
-Detection therefore combines two signals:
-
-| case | events | pending state at exit |
+| Exit | Database | Hooks |
 |---|---|---|
-| read only | `False` | empty |
-| `save()` + flush | `True` | empty |
-| raw `session.execute(insert(...))` | `True` | empty |
-| `session.add()` with no flush | `False` | `new=1` |
+| clean exit | `COMMIT` | run, in registration order |
+| clean exit, `read_only=True` | `ROLLBACK` | none can be registered |
+| exception in the block | `ROLLBACK`, exception propagates | do not run |
+| `COMMIT` fails | `ROLLBACK`, exception propagates | do not run |
+
+The session is closed in every case, before any hook runs.
+
+There is no attempt to guess whether anything was written. A block that only reads, and does
+not say so, ends with a `COMMIT` that has nothing in it. See
+[Why not commit only when something was written?](#design-decisions)
+
+### Read-only transactions
 
 ```python
-should_commit = (
-    wrote_via_events                                      # after_flush / do_orm_execute
-    or session.new or session.dirty or session.deleted    # unflushed escape-hatch writes
-)
+async with uow.transaction(read_only=True) as tx:
+    book = await tx.books.get(1)
 ```
+
+`read_only=True` replaces the final commit with a rollback. Nothing persists, whatever ran
+inside the block.
+
+So that a mistaken write is an error rather than a silent rollback, these raise
+`ReadOnlyTransactionError`:
+
+- a flush with pending changes, which covers every repository write (`before_flush`)
+- `session.execute()` with an `insert()`, `update()` or `delete()` (`do_orm_execute`)
+- registering an `after_commit()` hook, since there will be no commit
+
+Textual SQL, `session.connection()` and the `bulk_*` methods do not trigger those events.
+They are rolled back without an error.
+
+/// tip | This is not a database-level guarantee
+
+No dialect option such as `SET TRANSACTION READ ONLY` is issued. If the database itself must
+refuse writes, configure a second bind that points at a read-only role or a replica, and create
+a second unit of work from the same class: `AppUnitOfWork([replica])`.
 ///
 
-### Nesting is refused
+### After-commit hooks
 
-Calling `transaction()` inside an active transaction on the same scope raises
-`TransactionAlreadyActiveError`. A block that silently joins claims ownership it does not
-have, and presumes a transaction context the surrounding code never established.
+A hook lets code deep in the domain register a side effect without opening the transaction
+itself, and without every caller having to pass events back up:
+
+```python
+class OrdersUnitOfWork(Protocol):
+    @property
+    def orders(self) -> SQLAlchemyAsyncRepositoryInterface[OrderModel]: ...
+    def after_commit(self, hook: Callable[[], Awaitable[None]]) -> None: ...
+
+# domain service, possibly several calls below the use case that opened the transaction
+async def place_order(tx: OrdersUnitOfWork, order: OrderModel) -> None:
+    await tx.orders.save(order)
+    tx.after_commit(lambda: publisher.order_created(order.order_id))
+```
+
+- Hooks run only after a successful commit, sequentially, in registration order.
+- The transaction is finished by then. A hook that needs the database opens a new one.
+- If a hook fails, `AfterCommitHookError` is raised with the original as `__cause__`, and the
+  remaining hooks do not run. It tells "committed, but a side effect failed" apart from "the
+  transaction failed". **Do not retry the transaction on this error.**
+- Hooks registered inside a `savepoint()` that rolls back are discarded with it.
+
+/// warning | Hooks are not durable
+
+If the process dies between the commit and the hook, the side effect is lost. When that is not
+acceptable, use a transactional outbox: declare the outbox table as an ordinary slot, and save
+the event in the same transaction as the data.
+
+```python
+class AppUnitOfWork(AsyncUnitOfWork):
+    orders = async_repository(OrderModel, OrderRepository)
+    outbox = async_repository(OutboxMessage)
+```
+
+The relay that reads and publishes those rows is outside the scope of this library.
+///
+
+/// details | Why not SQLAlchemy's `after_commit` event?
+    type: tip
+
+Hooks are a plain list on the active unit of work, run by `transaction()` once the session is
+committed and closed. SQLAlchemy's event listeners are synchronous, so they cannot await a
+publisher, and they run while the session is still completing its commit, when it cannot emit
+SQL.
+///
+
+### One call, one transaction
+
+Every `uow.transaction()` call opens a separate session and a separate transaction. Opening one
+inside another is refused with `TransactionAlreadyActiveError`, whether it is called on `tx` or
+on the shared `uow`:
+
+```python
+async with uow.transaction() as tx:
+    await some_service()        # calls uow.transaction() inside: TransactionAlreadyActiveError
+```
+
+Without this, the inner writes would commit separately, and could block on locks held by the outer
+transaction.
 
 Three rules follow:
 
-- **Boundaries belong to entry points** — middleware, CLI commands, worker handlers — not
-  to services. A service that opens its own boundary cannot be called from anywhere that
-  already has one.
-- **An independent transaction means a second scope.** Two scopes over the same bind hold
-  separate sessions and separate transactions, which is how you run a subsystem in its own
-  transaction while the request transaction is open.
+- **Boundaries belong to entry points**, meaning use cases, CLI commands and worker handlers,
+  not domain services. A service receives `tx` and never opens a transaction.
+- **An independent transaction means a second unit of work instance.** For example, an audit row
+  that must survive a rollback. The guard is per instance, so `AppUnitOfWork([bind])` created for
+  that purpose is allowed, and makes the intent visible.
 - **Partial rollback means `savepoint()`.**
 
 ```python
-with scope.transaction():
-    repo.save(a)
+async with uow.transaction() as tx:
+    await tx.orders.save(order)
 
-    with scope.savepoint():
-        repo.save(risky)      # can fail without killing the request
+    try:
+        async with tx.savepoint():
+            await tx.audit.save(entry)      # can fail without losing the order
+    except IntegrityError:
+        logger.warning("audit entry skipped")
 ```
+
+/// details | How nesting is detected, and what is not caught
+    type: tip
+
+The unit of work keeps a marker in a `ContextVar`: the active `tx`, and the task or thread that
+opened it. `transaction()` refuses when the marker is active and has the same owner. The marker is
+only used to refuse, never to find a session, so a missed case opens an independent transaction
+rather than using the wrong session.
+
+On exit, mark `tx` as inactive instead of relying on a `ContextVar` reset token. A framework can
+run the exit in a different context, where resetting the token fails.
+
+These cases are not caught:
+
+- **A child task or another thread**, when the block is still open. A background job may open its
+  own transaction legitimately, and cannot be told apart from a mistake. This includes
+  `asyncio.gather()` and, on Python 3.11, `asyncio.wait_for()`, which run coroutines in new tasks.
+- **A handler whose transaction was opened by a sync FastAPI `yield` dependency**, because the
+  handler runs in a different context.
+- **A nested one-liner**, `AppUnitOfWork([bind]).transaction()`, because it is a new instance.
+
+Passing `tx` down to services, rather than importing `uow`, avoids all of them.
+///
 
 /// details | Why savepoints are not optional sugar
     type: tip
@@ -253,154 +446,191 @@ destroying the whole transaction:
 
 ```sql
 BEGIN;
-  INSERT INTO users ...;         -- (1)
+  INSERT INTO orders ...;        -- (1)
   SAVEPOINT sp1;
     INSERT INTO audit_log ...;   -- (2)
   ROLLBACK TO SAVEPOINT sp1;     -- undoes (2), keeps (1)
 COMMIT;
 ```
 
-Once a `flush()` fails, SQLAlchemy marks the transaction inactive and refuses further
-work until something rolls back. So "try this, recover if it fails" genuinely requires a
-savepoint — there is no other way to express it.
+Once a `flush()` fails, SQLAlchemy refuses further work until something rolls back. Catching
+the exception of a failed `save()` without a savepoint therefore does not rescue the
+transaction: the exit tries to commit, raises `PendingRollbackError`, and no hook runs.
 ///
 
 ### Concurrency
 
-Threads and asyncio tasks behave differently, and the difference matters:
-
-| | sync scope | async scope |
-|---|---|---|
-| context inheritance | none — each thread starts with a fresh context | child tasks inherit |
-| concurrency guard | not needed | required |
-
-Inheritance in asyncio is load-bearing: it is what allows a transaction opened in
-Starlette middleware to reach a handler running in a child task. But SQLAlchemy does not
-detect concurrent use of a single `AsyncSession`, so the async scope raises
-`ConcurrentSessionError` when a second task begins an operation while another is in
-flight:
+A session cannot serve two operations at once, and SQLAlchemy does not reliably detect it.
+The active unit of work marks itself as busy while a repository method runs, and raises
+`ConcurrentSessionError` if a second asyncio task, or a second thread, starts another:
 
 ```python
-async with scope.transaction():
-    await asyncio.gather(repo.get(1), repo.get(2))   # ConcurrentSessionError
+async with uow.transaction() as tx:
+    await asyncio.gather(tx.books.get(1), tx.books.get(2))   # ConcurrentSessionError
 ```
 
-Sequential use from a child task is fine, and a repository method calling another is
-re-entrant.
+Concurrent calls to `uow.transaction()` from different tasks or threads are fine, because each has
+its own session.
 
-The sync scope needs no guard. A `ThreadPoolExecutor` worker calling a repository raises
-`NoActiveTransactionError`, because its context is empty — a loud failure rather than a
-silently wrong session.
+Sequential use from a child task is fine, and a repository method calling another is
+re-entrant. The guard applies to the sync unit of work too, because an explicit object can be
+handed to a `ThreadPoolExecutor` worker.
+
+Direct use of `tx.session` is not guarded. Custom repository methods opt in with
+`self._operation()`.
 
 ## New exceptions
 
 | Exception | Raised when |
 |---|---|
-| `NoActiveTransactionError` | a repository method or `savepoint()` is called outside `transaction()` |
-| `TransactionAlreadyActiveError` | `transaction()` is nested on the same scope |
-| `ConcurrentSessionError` | two tasks operate on one session simultaneously |
+| `NoActiveTransactionError` | a session, hook, savepoint or repository is used without an active transaction |
+| `TransactionAlreadyActiveError` | `transaction()` is called inside another transaction of the same unit of work |
+| `ConcurrentSessionError` | two tasks or threads operate on one transaction simultaneously |
+| `ReadOnlyTransactionError` | a write or a hook registration is detected in a read-only transaction |
+| `AfterCommitHookError` | a hook failed after a successful commit |
 
 ## Using it
 
-Nothing in the design is framework-specific — the scope is a context manager.
+### Recommended structure
 
-### With dependency injection
-
-The application layer depends only on the repository protocols and never sees the
-transaction machinery:
+Infrastructure declares one concrete unit of work:
 
 ```python
-# composition root, at startup
-sa_manager = SQLAlchemyBindManager(config)
-main = sa_manager.async_transaction_scope()
-
-container.bind(UserRepositoryProtocol, UserRepository(main))
-
-# application layer - knows nothing about scopes or sessions
-async def create_user(users: UserRepositoryProtocol) -> None:
-    await users.save(User(name="Federico"))
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookModel)
+    orders = async_repository(OrderModel, OrderRepository)
 ```
 
-### FastAPI
+The dependency injection container provides it, and is the only place that knows about binds.
+With `dependency-injector`, for example:
 
 ```python
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    yield
-    sa_manager.dispose_engines()
-
-async def transaction():
-    async with main.transaction():
-        yield
-
-app = FastAPI(lifespan=lifespan, dependencies=[Depends(transaction)])
+class Container(DeclarativeContainer):
+    bind_manager = Singleton(SQLAlchemyBindManager, config=...)
+    unit_of_work = Singleton(
+        AppUnitOfWork,
+        binds=List(bind_manager.provided.get_async_bind.call()),
+    )
+    create_order = Factory(CreateOrder, uow=unit_of_work)
 ```
 
-`lifespan=` is the application lifecycle. `dependencies=[...]` is the **request**
-lifecycle, despite living on the constructor.
+A container is not required. A module-level `uow = AppUnitOfWork([bind])` works the same way.
 
-/// admonition | Do not use `@app.middleware("http")` for the transaction boundary
-    type: warning
+The domain declares the slice it needs, and never opens a transaction:
 
-Starlette's exception handling runs *inside* `call_next`, so a handler exception has
-already been converted into a 500 response before the middleware sees it. The block exits
-cleanly and commits a failed request.
+```python
+class BooksUnitOfWork(Protocol):
+    @property
+    def books(self) -> SQLAlchemyAsyncRepositoryInterface[BookModel]: ...
 
-A `yield` dependency has the exception thrown into it, so rollback works correctly.
+async def reserve_book(tx: BooksUnitOfWork, book_id: int) -> BookModel: ...
+```
+
+`AppUnitOfWork` satisfies every such slice structurally. To keep the library out of the
+domain completely, type the member with your own repository protocol.
+
+/// warning | Declare protocol members as `@property`
+
+A plain attribute in a protocol means "settable". A slot is read-only, so it does not satisfy
+`books: SQLAlchemyAsyncRepositoryInterface[BookModel]`, and mypy rejects it.
 ///
 
-/// warning | Background tasks run after the response
+The application layer is the only place that opens a transaction:
 
-The request transaction is already closed by then, so a repository call raises
-`NoActiveTransactionError`. Background tasks must open their own `scope.transaction()`.
+```python
+class CreateOrder:
+    def __init__(self, uow: AppUnitOfWork) -> None:
+        self._uow = uow
 
-Global dependencies also do not cover exception handlers or middleware, which run outside
-the dependency stack.
-///
+    async def __call__(self, book_id: int) -> OrderDTO:
+        quote = await pricing.get_quote(book_id)        # slow I/O, no transaction open
+
+        async with self._uow.transaction() as tx:
+            await reserve_book(tx, book_id)
+            order = await tx.orders.save(OrderModel(book_id=book_id, price=quote))
+            tx.after_commit(lambda: publisher.order_created(order.order_id))
+
+        return OrderDTO.from_model(order)
+```
+
+Models stay readable after the block, because binds default to `expire_on_commit=False`.
 
 ### Synchronous applications
 
-No asyncio required anywhere:
-
 ```python
-scope = sa_manager.transaction_scope()
-repo = UserRepository(scope)
+class AppUnitOfWork(UnitOfWork):
+    users = repository(UserModel)
 
-with scope.transaction():
-    repo.save(User(name="Federico"))
+uow = AppUnitOfWork([sa_manager.get_sync_bind()])
+
+with uow.transaction() as tx:
+    tx.users.save(UserModel(name="Federico"))
 ```
 
-Threads are isolated automatically — each thread starts with a fresh context, so every
-thread must open its own transaction.
+### Request-scoped transactions
+
+One transaction per HTTP request is possible, but is not the recommended default. It holds a
+connection for the whole request, including any slow I/O.
+
+```python
+async def request_transaction() -> AsyncIterator[AppUnitOfWork]:
+    async with uow.transaction() as tx:
+        yield tx
+```
+
+/// warning | Check when your framework commits
+
+In FastAPI, depending on the version and the dependency's scope, the code after `yield` can
+run after the response was sent. A failed commit is then too late to change the response.
+
+Do not use `@app.middleware("http")` for the boundary: a handler exception may already have
+been converted to a 500 response, so the block exits cleanly and commits a failed request.
+///
+
+### Testing
+
+`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork` and `FakeAsyncUnitOfWork`, to test
+application code without a database. The runtime package never imports it.
+
+```python
+uow = FakeAsyncUnitOfWork(books=books_mock, orders=orders_mock)
+await CreateOrder(uow)(book_id=1)
+assert uow.commits == 1
+```
+
+The fakes expose the given repositories on the object yielded by `transaction()`, count `commits`
+and `rollbacks`, and make `savepoint()` a database no-op. Hook, exit and active-state semantics
+match the real classes, including discarding the hooks of a failed savepoint.
+
+Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
+slice. Test repositories themselves against a real database, with a unit of work subclass
+that declares only the repository under test.
 
 ## Extending the repository
 
-Subclassing the repository to add custom methods is a supported use case, but until now
-the API those methods need was never documented — the examples show a custom method with
-an empty body, and `_get_session()` is not mentioned anywhere. V1 defines that contract.
-
-Custom methods use `self._session`, plus the query helpers that build the statements the
-built-in methods already use:
+Subclassing the repository to add custom methods is a supported use case, but until now the
+API those methods need was never documented. V1 defines that contract:
 
 ```python
-class ModelRepository(SQLAlchemyRepository[MyModel]):
-    _model = MyModel
+class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
+    _model = OrderModel
 
-    def find_active(self) -> List[MyModel]:
+    async def find_active(self) -> list[OrderModel]:
         stmt = self._find_query({"status": "active"})
-        return [x for x in self._session.execute(stmt).scalars()]
+        async with self._operation():
+            return list((await self._session.execute(stmt)).scalars())
 
-    def archive(self, instance: MyModel) -> None:
+    async def archive(self, instance: OrderModel) -> None:
         self._fail_if_invalid_models([instance])
         instance.status = "archived"
-        self._session.flush()
+        async with self._operation():
+            await self._session.flush()
 ```
-
-The supported members for subclasses:
 
 | Member | Purpose |
 |---|---|
-| `self._session` | the session for the active transaction |
+| `self._session` | the session of the active unit of work |
+| `self._operation()` | context manager that opts in to the concurrency guard |
 | `self._model` | the mapped class |
 | `self._max_query_limit` | pagination ceiling, overridable |
 | `self._find_query(search_params, order_by)` | build a filtered `Select` |
@@ -410,122 +640,184 @@ The supported members for subclasses:
 | `self._model_pk()` | primary key column name |
 | `self._fail_if_invalid_models(objects)` | reject models from another repository |
 
-Everything else is internal and may change without notice.
+Everything else is internal and may change without notice. A subclass that overrides
+`__init__` must accept the unit of work and pass it to `super().__init__()` before it can be
+used in a slot.
 
-### Migrating existing subclasses
+## Breaking changes
 
-| Today | Under V1 | What you see |
-|---|---|---|
-| `with self._get_session() as s: s.add(x)` | commit moves to the boundary | works unchanged |
-| `with self._get_session(commit=False) as s:` | behaviour unchanged | works unchanged |
-| custom method called outside a transaction | `NoActiveTransactionError` | loud failure |
-| `self._external_session` / `self._session_handler` | removed | `AttributeError` |
+V1 has no compatibility layer and no deprecation period. Supporting both models would mean
+keeping a session registry and two meanings of the same classes, which is what this redesign
+removes.
 
-`_get_session()` keeps working through the V1 deprecation window — it yields the current
-session and emits a `DeprecationWarning`, so existing subclasses run unmodified while you
-migrate them to `self._session`.
+| V0 | V1 |
+|---|---|
+| `Repository(bind=...)`, committing per operation | a slot on a unit of work, which commits on exit |
+| `Repository(session=...)` | a slot on a unit of work |
+| `UnitOfWork(bind)` | `UnitOfWork([bind])` |
+| `with uow.transaction() as session:` | `with uow.transaction() as tx:`, with the session at `tx.session` |
+| `uow.transaction(read_only=True)` | same call, but it also raises on detected writes |
+| `register_repository()` / `uow.repository(name)` | `repository()` / `async_repository()` slots |
+| `self._get_session()` in subclasses | `self._session` and `self._operation()` |
+| `RepositoryNotFoundError` | removed, a missing slot is an `AttributeError` |
+| `SessionHandler` / `AsyncSessionHandler` (private) | removed |
 
-/// details | Will my custom write methods silently stop committing?
-    type: tip
+Old code must fail loudly rather than behave differently. In particular, constructing a
+repository from a bind or a session raises `InvalidConfigError`, with a message that points to the
+unit of work.
 
-No. This is the natural worry, since `_get_session()` used to commit when the block
-exited and the repository no longer commits at all.
-
-A custom method that leaves a pending `add()` still gets committed, because the
-transaction boundary inspects `session.new / dirty / deleted` before deciding. The write
-is picked up there instead. Only the **timing** changes: the commit happens when the
-surrounding `transaction()` block exits rather than when your method returns.
-
-What does change loudly is calling such a method with no transaction open — that raises
-`NoActiveTransactionError` instead of quietly committing on its own.
-///
-
-## Migration
-
-Nothing is removed in the V1 release. The legacy entry points keep working and emit
-`DeprecationWarning`.
-
-| Today | V1 | Next major |
-|---|---|---|
-| `Repository(bind=...)` | warns; autocommit per operation preserved | removed |
-| `Repository(session=...)` | warns; session wrapped in an adapter scope | removed |
-| `UnitOfWork` / `AsyncUnitOfWork` | warns; thin shim over `TransactionScope` | removed |
-| `register_repository()` / `repository(name)` | warns | removed |
-| `SessionHandler` / `AsyncSessionHandler` | private already — removed | — |
-| `RepositoryNotFoundError` | kept while `register_repository` lives | removed |
-
-The repository keeps its single rule — never commit, always flush. Legacy autocommit is
-reproduced by an adapter: when constructed from a bind, each call is wrapped in an
-implicit transaction, so the commit still happens at a boundary.
-
-Reimplementing `UnitOfWork` as a shim over `TransactionScope` fixes the cross-task bug and
-the registry leak on the deprecated path too, so users who have not migrated still get
-the fixes.
-
-/// note | Reads no longer commit
-
-`find()`, `paginated_find()` and `cursor_paginated_find()` stopped committing in
-[#94](https://github.com/febus982/sqlalchemy-bind-manager/pull/94), ahead of this
-redesign. Called out because it is a behaviour change if you were relying on a read to
-flush pending work.
-///
+A V0 to V1 migration guide will be written after the implementation, when the final API is known.
 
 ## Design decisions
+
+/// details | Why not an ambient transaction scope?
+    type: tip
+
+The previous version of this design kept repositories as application-lifetime singletons that
+looked up the current session through a `ContextVar`.
+
+That hides the transaction from every signature: nothing tells you a function needs one until
+it raises. It also makes a request-wide transaction the path of least resistance, which is
+what this redesign moves away from. With an explicit object, the dependency is a typed
+argument, and nothing has to be looked up.
+
+Shipping both would recreate the "several ways to do it" problem described above.
+///
+
+/// details | Why `uow.transaction()` and not `with uow:`?
+    type: tip
+
+`with uow:` followed by `uow.books` cannot say which transaction it means once `uow` is shared.
+
+Keeping the state on the object breaks as soon as two requests overlap, so the failure only shows
+under load. Keeping it in a `ContextVar` brings the ambient model back, with two gaps: a task
+started inside a block inherits the parent's transaction and cannot open its own, and a sync
+FastAPI `yield` dependency opens a transaction that the handler cannot see.
+
+An earlier draft made the unit of work single use instead, which forced every application to
+inject a factory. A method that yields a fresh object needs neither, and follows SQLAlchemy's own
+`with engine.begin() as conn:`.
+///
+
+/// details | Why does the unit of work take the binds, and not the repository?
+    type: tip
+
+The bind decides where the transaction opens, and the unit of work owns the transaction. With a
+bind on each slot, two slots could disagree, and one block would need two transactions that
+cannot commit atomically.
+
+It also keeps the database out of the class. The same unit of work can run on the main database,
+a replica or a test database, and the container can create binds at startup rather than at import
+time.
+
+For the same reason there is no check that a model is mapped on the bind's own registry: it would
+reject the replica case. A model used with the wrong database normally fails on its first query,
+because the table does not exist.
+///
+
+/// details | Why not commit only when something was written?
+    type: tip
+
+The previous version detected writes through session events plus the pending state at exit, and
+rolled back when it found none. Measured on SQLAlchemy 2.0.49, that loses data silently:
+
+| Inside the block | Detected as a write |
+|---|---|
+| `save()` with flush | yes |
+| `session.execute(insert(...))` | yes |
+| `session.execute(text("INSERT ..."))` | **no** |
+| `session.connection().execute(insert(...))` | **no** |
+| `session.bulk_save_objects()` / `bulk_insert_mappings()` | **no** |
+| `save()` fails and the caller swallows the error | **no** |
+
+The middle rows are what the `session` escape hatch is for. The last one is worse: the block
+would look successful and run its hooks, announcing a row that does not exist. Committing
+makes it fail loudly with `PendingRollbackError`.
+
+The cost of always committing is an empty `COMMIT` after a block that only reads, which
+`read_only=True` avoids.
+///
 
 /// details | Why not keep `scoped_session` as the registry?
     type: tip
 
-`scoped_session` and `async_scoped_session` are registries, not what makes async work —
-that is `create_async_engine`, `async_sessionmaker` and `AsyncSession`, none of which
-change.
-
-The decisive reason is the middleware pattern. Starlette's `BaseHTTPMiddleware` runs the
-downstream application in a child task, so a registry keyed on `asyncio.current_task`
-hands the handler a *different* session from the one the middleware opened, with no
-transaction and no error:
-
-```text
-middleware opens txn, handler runs in a child task
-  ContextVar           -> handler sees middleware session: True
-  async_scoped_session -> handler sees middleware session: False
-```
-
-Fixing that means supplying a `ContextVar`-backed `scopefunc`, at which point the registry
-is a `ContextVar` plus a proxy plus a `remove()` obligation, for the same result.
-
-`ContextVar` also unifies the sync and async scoping models. `scoped_session` needs a
-different scopefunc for each (thread-local versus `current_task`), which is why
-`SessionHandler` and `AsyncSessionHandler` exist as separate classes today.
-///
-
-/// details | Why is there no read-only transaction?
-    type: tip
-
-An earlier draft included `read_transaction()`. Once the boundary commits only when
-something was written, a read-only variant is redundant as an optimisation — and as a
-guarantee it is advisory only, since it is enforced in Python.
-
-If you need a genuine read-only guarantee, configure a **second bind** pointing at a
-read-only role or a replica. The database enforces it properly, and multiple binds are
-already supported.
+A registry exists to find a session that was not passed to you. Repositories now receive their
+unit of work, so there is nothing to look up, no task or thread to key on, and no `remove()`
+to forget.
 ///
 
 /// details | Why must repositories always flush?
     type: tip
 
-It makes the postcondition of `save()` identical in every context: the primary key and
-server-side defaults are populated when the call returns, whatever provided the session.
+It makes the postcondition of `save()` identical in every context: the primary key is
+populated when the call returns.
 
 It also fixes error locality. Without a flush, an `IntegrityError` surfaces wherever the
-transaction happens to commit — often in framework code far from the cause. With a flush,
-it raises at the offending line.
+transaction happens to commit, often far from the cause. With a flush, it raises at the
+offending line.
 
-The cost is a round trip per write, and SQL ordering within a transaction becomes visible
-to the caller. That is the correct trade for a repository.
+The cost is a round trip per write, and SQL ordering within a transaction becomes visible to
+the caller. That is the correct trade for a repository.
+///
+
+/// details | Why two slot functions?
+    type: tip
+
+A single function that infers sync or async from the owner class cannot be expressed in static
+typing.
 ///
 
 ## Limitations
 
-Cross-bind atomicity remains unsupported. Two-phase commit is not implemented, so a
-transaction scope covers exactly one bind — the same limitation as today, now stated in
-one place rather than implied.
+A unit of work covers exactly one bind, the same limitation as today. Writing to several
+databases atomically takes two-phase commit, which is not planned: a crash between `PREPARE` and
+`COMMIT` leaves locks held until something outside this library resolves them. When eventual
+consistency is enough, use an outbox.
+
+/// details | Could it be added later?
+    type: tip
+
+Yes, without changing slots, repositories or the type of `binds`. A model is mapped on its bind's
+registry, so a unit of work given several binds can route each model to its database:
+
+```python
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookModel)    # mapped on main
+    stats = async_repository(StatModel)    # mapped on analytics
+
+uow = AppUnitOfWork([main, analytics], two_phase=True)
+```
+
+This is why the constructor takes a list from the start. Until two-phase commit exists, more than
+one bind is refused, because the block would look atomic without being so.
+///
+
+## Delivery
+
+Each phase ends with `make check` passing and coverage at the configured 100%.
+
+1. **Unit of work core**, sync and async: lifecycle, `read_only`, savepoints, hooks, the
+   concurrency guard, exceptions, and the typed bind accessors.
+2. **Repositories** on top of it: new constructor, `_session`, `_operation()`, flush on write.
+   The session handlers and the old construction paths are deleted here.
+3. **Slots**, with typing tests.
+4. **Testing module**, with tests proving the fakes match the real classes.
+5. **User docs**: rewrite the unit of work, repository usage and life cycle pages, and remove
+   the advice to keep repositories in global variables.
+6. **V0 to V1 migration guide**, based on the table above and the final API.
+
+V1 is released only when every phase is complete. The new names are exported from
+`sqlalchemy_bind_manager.repository`.
+
+The release is done when, in addition to the semantics above:
+
+- tests show that concurrent tasks and threads using one shared unit of work never share a
+  session, and that no session is retained after its block
+- tests show that nested transactions are refused, and that overlapping tasks, reused worker threads
+  and transactions after an exception are not
+- tests show that the V0 construction paths raise the documented errors
+- mypy checks a module that uses `assert_type` to prove that `transaction()`
+  yields `AppUnitOfWork`, that `tx.books` is `SQLAlchemyAsyncRepository[BookModel]`, that
+  `await tx.books.get(1)` is `BookModel`, that a
+  custom repository resolves to its own class, and that `AppUnitOfWork` satisfies a protocol
+  with a `@property` member
