@@ -13,7 +13,7 @@ class AppUnitOfWork(AsyncUnitOfWork):
     books = async_repository(BookModel)                     # SQLAlchemyAsyncRepository[BookModel]
     orders = async_repository(OrderModel, OrderRepository)  # OrderRepository
 
-async with AppUnitOfWork(bind) as uow:
+async with AppUnitOfWork([bind]) as uow:
     book = await uow.books.get(1)                           # BookModel
     await uow.orders.save(OrderModel(book_id=book.book_id))
     uow.after_commit(publish_order_created)
@@ -172,13 +172,13 @@ the other kind. `get_bind()` stays, and is not deprecated.
 
 ```python
 class AsyncUnitOfWork:
-    def __init__(self, bind: SQLAlchemyAsyncBind, *, read_only: bool = False) -> None: ...
+    def __init__(
+        self, binds: Sequence[SQLAlchemyAsyncBind], *, read_only: bool = False
+    ) -> None: ...
 
     async def __aenter__(self) -> Self: ...
     async def __aexit__(self, exc_type, exc, tb) -> None: ...
 
-    @property
-    def bind(self) -> SQLAlchemyAsyncBind: ...
     @property
     def session(self) -> AsyncSession: ...
 
@@ -191,7 +191,10 @@ class AsyncUnitOfWork:
 `UnitOfWork` is the sync mirror: `with` instead of `async with`, and hooks are
 `Callable[[], None]`.
 
-- Entering creates a **plain** session from `bind.session_class` and begins a transaction.
+- The constructor takes a **list of binds**, which in V1 must contain exactly one. An empty
+  list, or more than one bind, raises `InvalidConfigError`. Writing to several databases needs
+  two-phase commit, see [Limitations](#limitations).
+- Entering creates a **plain** session from the bind's `session_class` and begins a transaction.
   There is no session registry.
 - An instance is **single use**. Create a new one per transaction, typically through a
   factory.
@@ -228,7 +231,6 @@ Mistakes fail as early as possible:
 | async slot on a sync unit of work, or the reverse | `TypeError` | class creation |
 | slot named like a unit of work member, such as `session` | `TypeError` | class creation |
 | `model` differs from the repository class's own `_model` | `InvalidModelError` | slot declaration |
-| model mapped on a different bind's registry | `InvalidModelError` | first access |
 
 /// details | Two implementation notes
     type: tip
@@ -284,7 +286,7 @@ not say so, ends with a `COMMIT` that has nothing in it. See
 ### Read-only units of work
 
 ```python
-async with AppUnitOfWork(bind, read_only=True) as uow:
+async with AppUnitOfWork([bind], read_only=True) as uow:
     book = await uow.books.get(1)
 ```
 
@@ -304,7 +306,8 @@ They are rolled back without an error.
 /// tip | This is not a database-level guarantee
 
 No dialect option such as `SET TRANSACTION READ ONLY` is issued. If the database itself must
-refuse writes, configure a second bind that points at a read-only role or a replica.
+refuse writes, configure a second bind that points at a read-only role or a replica, and pass
+it to the same class: `AppUnitOfWork([replica], read_only=True)`.
 ///
 
 ### After-commit hooks
@@ -370,7 +373,7 @@ Three rules follow:
 - **Partial rollback means `savepoint()`.**
 
 ```python
-async with AppUnitOfWork(bind) as uow:
+async with AppUnitOfWork([bind]) as uow:
     await uow.orders.save(order)
 
     try:
@@ -407,7 +410,7 @@ The unit of work marks itself as busy while a repository method runs, and raises
 `ConcurrentSessionError` if a second asyncio task, or a second thread, starts another:
 
 ```python
-async with AppUnitOfWork(bind) as uow:
+async with AppUnitOfWork([bind]) as uow:
     await asyncio.gather(uow.books.get(1), uow.books.get(2))   # ConcurrentSessionError
 ```
 
@@ -433,16 +436,35 @@ Direct use of `uow.session` is not guarded. Custom repository methods opt in wit
 
 ### Recommended structure
 
-Infrastructure declares one concrete unit of work, and a factory for it:
+Infrastructure declares one concrete unit of work:
 
 ```python
 class AppUnitOfWork(AsyncUnitOfWork):
     books = async_repository(BookModel)
     orders = async_repository(OrderModel, OrderRepository)
-
-def new_unit_of_work() -> AppUnitOfWork:
-    return AppUnitOfWork(sa_manager.get_async_bind())
 ```
+
+The dependency injection container provides it, and is the only place that knows about binds.
+With `dependency-injector`, for example:
+
+```python
+class Container(DeclarativeContainer):
+    bind_manager = Singleton(SQLAlchemyBindManager, config=...)
+    unit_of_work = Factory(
+        AppUnitOfWork,
+        binds=List(bind_manager.provided.get_async_bind.call()),
+    )
+    create_order = Factory(CreateOrder, new_unit_of_work=unit_of_work.provider)
+```
+
+/// warning | Inject a factory, not an instance
+
+A unit of work is single use. Registering it as a singleton fails on the second transaction
+with `UnitOfWorkAlreadyUsedError`. Give the use case a factory, as `.provider` does above, so it
+decides when each transaction starts and can open more than one.
+
+Without a container, a plain function that returns `AppUnitOfWork([bind])` does the same job.
+///
 
 The domain declares the slice it needs, and never enters it:
 
@@ -466,15 +488,19 @@ A plain attribute in a protocol means "settable". A slot is read-only, so it doe
 The application layer is the only place that opens a transaction:
 
 ```python
-async def create_order(book_id: int) -> OrderDTO:
-    quote = await pricing.get_quote(book_id)        # slow I/O, no transaction open
+class CreateOrder:
+    def __init__(self, new_unit_of_work: Callable[[], AppUnitOfWork]) -> None:
+        self._new_unit_of_work = new_unit_of_work
 
-    async with new_unit_of_work() as uow:
-        await reserve_book(uow, book_id)
-        order = await uow.orders.save(OrderModel(book_id=book_id, price=quote))
-        uow.after_commit(lambda: publisher.order_created(order.order_id))
+    async def __call__(self, book_id: int) -> OrderDTO:
+        quote = await pricing.get_quote(book_id)        # slow I/O, no transaction open
 
-    return OrderDTO.from_model(order)
+        async with self._new_unit_of_work() as uow:
+            await reserve_book(uow, book_id)
+            order = await uow.orders.save(OrderModel(book_id=book_id, price=quote))
+            uow.after_commit(lambda: publisher.order_created(order.order_id))
+
+        return OrderDTO.from_model(order)
 ```
 
 Models stay readable after the block, because binds default to `expire_on_commit=False`.
@@ -485,7 +511,7 @@ Models stay readable after the block, because binds default to `expire_on_commit
 class AppUnitOfWork(UnitOfWork):
     users = repository(UserModel)
 
-with AppUnitOfWork(sa_manager.get_sync_bind()) as uow:
+with AppUnitOfWork([sa_manager.get_sync_bind()]) as uow:
     uow.users.save(UserModel(name="Federico"))
 ```
 
@@ -496,7 +522,7 @@ connection for the whole request, including any slow I/O.
 
 ```python
 async def request_unit_of_work() -> AsyncIterator[AppUnitOfWork]:
-    async with new_unit_of_work() as uow:
+    async with AppUnitOfWork([bind]) as uow:
         yield uow
 ```
 
@@ -575,6 +601,7 @@ No public API is removed in the V1 release. The legacy entry points keep working
 |---|---|---|
 | `Repository(bind=...)` | warns; each call runs in an implicit unit of work, so it still commits per operation | removed |
 | `Repository(session=...)` | warns; the caller still owns the session | removed |
+| `UnitOfWork(bind)` / `UnitOfWork(bind=...)` | warns; treated as a list of one bind | removed |
 | `uow.transaction()` | warns; each call runs on its own session | removed |
 | `register_repository()` / `uow.repository(name)` | warns | removed |
 | `_get_session()` in subclasses | warns; behaviour depends on how the repository was built, see below | removed |
@@ -585,9 +612,12 @@ No public API is removed in the V1 release. The legacy entry points keep working
 Details that matter when implementing the shims:
 
 - **The class names do not change.** `UnitOfWork` and `AsyncUnitOfWork` carry both APIs during
-  the deprecation window. The constructor does not warn. The single-use rule applies to
+  the deprecation window. The single-use rule applies to
   `with uow:`, not to `transaction()`, which can still be called repeatedly and from several
   tasks on one shared instance.
+- **A single bind is accepted only as a deprecated form.** It is an overload marked
+  `@deprecated`, so type checkers report it as well. It does not accept `read_only`, which is
+  new in V1.
 - **Registered repositories resolve their session per call.** A reference taken before
   `transaction()` must keep working, and two tasks sharing the unit of work must not share a
   session. That takes a `ContextVar` private to the shim. The new code path has none.
@@ -600,8 +630,6 @@ Details that matter when implementing the shims:
   bind it opens the implicit unit of work, so custom methods still commit when its block
   exits, and `commit=False` still rolls back.
 - **`transaction(read_only=True)` does not raise on writes**, as today. It only rolls back.
-- **The registry check does not apply to legacy paths**, where mapping a model outside the
-  bind's registry works today.
 
 /// warning | Behaviour changes for the changelog
 
@@ -625,6 +653,22 @@ what this redesign moves away from. With an explicit object, the dependency is a
 argument, and nothing has to be looked up.
 
 Shipping both would recreate the "several ways to do it" problem described above.
+///
+
+/// details | Why does the unit of work take the binds, and not the repository?
+    type: tip
+
+The bind decides where the transaction opens, and the unit of work owns the transaction. With a
+bind on each slot, two slots could disagree, and one block would need two transactions that
+cannot commit atomically.
+
+It also keeps the database out of the class. The same unit of work can run on the main database,
+a replica or a test database, and the container can create binds at startup rather than at import
+time.
+
+For the same reason there is no check that a model is mapped on the bind's own registry: it would
+reject the replica case. A model used with the wrong database normally fails on its first query,
+because the table does not exist.
 ///
 
 /// details | Why not commit only when something was written?
@@ -683,8 +727,28 @@ do not conflict.
 
 ## Limitations
 
-Two-phase commit is not implemented, so a unit of work covers exactly one bind, the same
-limitation as today. The registry check turns an accidental cross-bind slot into an error.
+A unit of work covers exactly one bind, the same limitation as today. Writing to several
+databases atomically takes two-phase commit, which is not planned: a crash between `PREPARE` and
+`COMMIT` leaves locks held until something outside this library resolves them. When eventual
+consistency is enough, use an outbox.
+
+/// details | Could it be added later?
+    type: tip
+
+Yes, without changing slots, repositories or the type of `binds`. A model is mapped on its bind's registry, so a unit
+of work given several binds can route each model to its database:
+
+```python
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookModel)    # mapped on main
+    stats = async_repository(StatModel)    # mapped on analytics
+
+AppUnitOfWork([main, analytics], two_phase=True)
+```
+
+This is why the constructor takes a list from the start. Until two-phase commit exists, more than
+one bind is refused, because the block would look atomic without being so.
+///
 
 ## Delivery
 
