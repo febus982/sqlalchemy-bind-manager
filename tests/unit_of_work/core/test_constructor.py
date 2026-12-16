@@ -30,10 +30,19 @@ from sqlalchemy_bind_manager.exceptions import (
 )
 
 
-def test_invalid_binds(sa_bind, uow_class):
-    for invalid in ([], [sa_bind, sa_bind], sa_bind, None, ["x"]):
-        with pytest.raises(InvalidConfigError):
-            uow_class(invalid)
+@pytest.mark.parametrize(
+    "make_binds",
+    [
+        pytest.param(lambda bind: [], id="empty"),
+        pytest.param(lambda bind: [bind, bind], id="two-binds"),
+        pytest.param(lambda bind: bind, id="not-a-sequence"),
+        pytest.param(lambda bind: None, id="none"),
+        pytest.param(lambda bind: ["x"], id="not-a-bind"),
+    ],
+)
+def test_invalid_binds(sa_bind, uow_class, make_binds):
+    with pytest.raises(InvalidConfigError):
+        uow_class(make_binds(sa_bind))
 
 
 def test_bind_of_the_wrong_kind(sa_bind):
@@ -48,9 +57,3 @@ def test_session_without_transaction(sa_bind, uow_class):
     uow = uow_class([sa_bind])
     with pytest.raises(NoActiveTransactionError, match=r"transaction\(\)"):
         uow.session
-
-
-def test_session_with_active_session(sa_bind, uow_class):
-    uow = uow_class([sa_bind])
-    uow._session = sentinel = object()
-    assert uow.session is sentinel

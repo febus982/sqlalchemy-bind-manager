@@ -18,6 +18,10 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Self
+
 from sqlalchemy.orm import Session
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyBind
@@ -26,3 +30,22 @@ from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork
 
 class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session]):
     _bind_class = SQLAlchemyBind
+
+    @contextmanager
+    def transaction(self, *, read_only: bool = False) -> Iterator[Self]:
+        """
+        Runs a transaction with its own session.
+
+        Commits when the block exits without errors, unless `read_only` is set.
+        Rolls back when the block raises, when the commit fails, or when
+        `read_only` is set.
+
+        :param read_only: roll back instead of committing at the end of the block
+        :return: an object of the same class, with an active session
+        """
+        with self._bind.session_class() as session:
+            session.begin()
+            with self._activate(session) as active:
+                yield active
+            if not read_only:
+                session.commit()

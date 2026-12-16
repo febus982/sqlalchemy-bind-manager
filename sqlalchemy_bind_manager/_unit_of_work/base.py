@@ -18,9 +18,11 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+import copy
 from abc import ABC
-from collections.abc import Sequence
-from typing import ClassVar, Generic, TypeVar
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from typing import ClassVar, Generic, Self, TypeVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
@@ -79,3 +81,16 @@ class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
                 "No active transaction: use the object yielded by transaction()."
             )
         return self._session
+
+    @contextmanager
+    def _activate(self, session: SESSION) -> Iterator[Self]:
+        """
+        Yields a shallow copy holding the session, so the caller's object
+        is never mutated and the copy is inactive again after the block.
+        """
+        active = copy.copy(self)
+        active._session = session
+        try:
+            yield active
+        finally:
+            active._session = None

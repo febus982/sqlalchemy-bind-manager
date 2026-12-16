@@ -18,6 +18,10 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Self
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
@@ -26,3 +30,22 @@ from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork
 
 class AsyncUnitOfWork(BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession]):
     _bind_class = SQLAlchemyAsyncBind
+
+    @asynccontextmanager
+    async def transaction(self, *, read_only: bool = False) -> AsyncIterator[Self]:
+        """
+        Runs a transaction with its own session.
+
+        Commits when the block exits without errors, unless `read_only` is set.
+        Rolls back when the block raises, when the commit fails, when the task
+        is cancelled, or when `read_only` is set.
+
+        :param read_only: roll back instead of committing at the end of the block
+        :return: an object of the same class, with an active session
+        """
+        async with self._bind.session_class() as session:
+            await session.begin()
+            with self._activate(session) as active:
+                yield active
+            if not read_only:
+                await session.commit()
