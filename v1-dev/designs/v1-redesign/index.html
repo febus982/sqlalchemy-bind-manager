@@ -2010,12 +2010,14 @@ validation consumes a generator, so nothing is saved or deleted and no error is 
 </tr>
 <tr>
 <td>clean exit while another task or thread is using the transaction</td>
-<td><code>ROLLBACK</code>, <code>ConcurrentSessionError</code></td>
+<td><code>ROLLBACK</code> when that operation ends, <code>ConcurrentSessionError</code> at once</td>
 <td>do not run</td>
 </tr>
 </tbody>
 </table>
-<p>The session is closed in every case, before any hook runs.</p>
+<p>The session is closed in every case, before any hook runs. The exception is a block that ends, cleanly
+or not, while another task or thread is using the transaction: there, the operation still running
+closes the session when it ends. See <a href="#concurrency">Concurrency</a>.</p>
 <details class="tip">
 <summary>Roll back with <code>session.close()</code>, not <code>session.rollback()</code></summary>
 <p>Closing the session rolls back the database transaction and leaves loaded models readable.
@@ -2123,11 +2125,13 @@ transaction.</p>
 </code></pre></div>
 <p>Catch the exception outside the <code>savepoint()</code> block. If a failed flush is swallowed inside it,
 the exit of the block raises <code>PendingRollbackError</code>.</p>
-<p>The outer transaction stays usable after a failed savepoint, with two exceptions. Entering the
+<p>The outer transaction stays usable after a failed savepoint, with three exceptions. Entering the
 block flushes the changes already pending: if that flush fails, the outer transaction is lost,
-even when the error is caught outside the block. And cancelling a task, or a timeout, while a
+even when the error is caught outside the block. Cancelling a task, or a timeout, while a
 statement is running invalidates the connection: the outer block raises <code>PendingRollbackError</code>
-when it exits, its rows are lost and its hooks do not run. Cancelling between statements is safe.</p>
+when it exits, its rows are lost and its hooks do not run. Cancelling between statements is safe.
+The last one is a savepoint that ends while another task or thread is using the transaction, see
+<a href="#concurrency">Concurrency</a>.</p>
 <p>A model changed inside a savepoint that rolls back is expired. Reading it in async code raises
 <code>MissingGreenlet</code>. A model not changed inside the savepoint stays readable.</p>
 <div class="admonition warning">
@@ -2184,12 +2188,66 @@ its own session.</p>
 re-entrant. The guard applies to the sync unit of work too, because an explicit object can be
 handed to a <code>ThreadPoolExecutor</code> worker.</p>
 <p>The same mark is checked when the block exits. If a repository method is still running in a child
-task or another thread, a clean exit rolls back and raises <code>ConcurrentSessionError</code>. Committing
-there would succeed silently, with no certainty about what was included. If the block is already
-failing, its own exception propagates instead, for example when one of several <code>gather()</code> calls
-fails. Errors raised while cleaning up never replace either exception.</p>
+task or another thread, the block raises <code>ConcurrentSessionError</code> at once. Committing there would
+succeed silently, with no certainty about what was included. If the block is already failing, its
+own exception propagates instead, for example when one of several <code>gather()</code> calls fails. An
+operation held by the task that leaves the block, such as a suspended generator, is not concurrent
+use, and the block commits.</p>
+<p>The block never waits, and it never touches a session that is in use. The operation still running
+closes the session when it ends, and closing rolls back. Until then the transaction keeps its
+connection and its locks, but nothing can commit it. Any new operation raises
+<code>NoActiveTransactionError</code>. If an operation ends after its block, it does not raise an error because
+of that.</p>
+<details class="tip">
+<summary>Why the block does not close the session itself</summary>
+<p>Database drivers do not support closing a connection while a statement is running on it. Some
+raise an error, and <code>sqlite3</code> used from two threads can crash the interpreter. Waiting for the
+operation is not safe either, because a stuck task would block the exit forever.</p>
+</details>
+<p>The session is closed for good after every block, so an operation left running cannot open a new
+transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, which is the minimum
+version of v1. If closing the session fails while an exception is already propagating, the error
+is added to that exception as a note, so it never replaces it. Without one, the error propagates.</p>
 <p>Direct use of <code>tx.session</code> is not guarded. Custom repository methods opt in with
 <code>self._operation()</code>.</p>
+<p>Starting and ending a <code>savepoint()</code> are guarded like two short operations. The code inside the block is
+not, so child tasks can use the transaction there, one at a time. If another task or thread is running
+an operation:</p>
+<table>
+<thead>
+<tr>
+<th>Moment</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the savepoint starts</td>
+<td><code>ConcurrentSessionError</code>, and the transaction stays usable</td>
+</tr>
+<tr>
+<td>the savepoint ends cleanly</td>
+<td><code>ConcurrentSessionError</code>, and the whole transaction is over</td>
+</tr>
+<tr>
+<td>the savepoint block raises</td>
+<td>its own exception, and the whole transaction is over</td>
+</tr>
+</tbody>
+</table>
+<p>The whole transaction is over because the savepoint cannot be rolled back while its connection is in
+use. Going on could commit the changes it should undo. Catching the exception does not change this:</p>
+<ul>
+<li><code>tx</code> raises <code>NoActiveTransactionError</code> from then on.</li>
+<li>The enclosing savepoints and the transaction block raise <code>ConcurrentSessionError</code> when they end,
+  even if the other operation has finished. If they are already failing, their own exception
+  propagates.</li>
+<li>No hook runs, and the last operation to end closes the session.</li>
+</ul>
+<p>Wait for child tasks before leaving the transaction block: a savepoint they still have open is
+committed with it, if no operation is running. Leaving that savepoint cleanly afterwards raises
+<code>NoActiveTransactionError</code>. If its block raises, its own exception propagates, but the changes are
+already committed.</p>
 <h2 id="new-exceptions">New exceptions</h2>
 <table>
 <thead>
@@ -2209,7 +2267,7 @@ fails. Errors raised while cleaning up never replace either exception.</p>
 </tr>
 <tr>
 <td><code>ConcurrentSessionError</code></td>
-<td>two tasks or threads operate on one transaction simultaneously, or a block exits while one still does</td>
+<td>two tasks or threads operate on one transaction simultaneously, or a transaction or savepoint block exits while another task or thread still runs an operation</td>
 </tr>
 <tr>
 <td><code>ReadOnlyTransactionError</code></td>

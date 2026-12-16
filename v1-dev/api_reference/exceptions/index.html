@@ -942,6 +942,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.ConcurrentSessionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConcurrentSessionError
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1198,6 +1209,17 @@
     <span class="md-ellipsis">
       
         AfterCommitHookError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.ConcurrentSessionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConcurrentSessionError
       
     </span>
   </a>
@@ -1775,6 +1797,50 @@ its data is saved, so the transaction must not be retried.</p>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Raised when an after-commit hook fails. The transaction was committed and</span>
 <span class="sd">    its data is saved, so the transaction must not be retried.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.ConcurrentSessionError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.ConcurrentSessionError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when two tasks or threads use the same transaction at the same time.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">123</span>
+<span class="normal">124</span>
+<span class="normal">125</span>
+<span class="normal">126</span>
+<span class="normal">127</span>
+<span class="normal">128</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ConcurrentSessionError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when two tasks or threads use the same transaction at the same time.</span>
 <span class="sd">    """</span>
 
     <span class="k">pass</span>
