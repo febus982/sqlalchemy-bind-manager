@@ -1,4 +1,10 @@
 # SQLAlchemy bind manager
+
+> **🚧 Version 1 is in development.** Bugs in v0 are no longer being fixed. All work now goes into v1,
+> which brings a redesigned unit of work and includes breaking changes. Read the
+> [design document](https://github.com/febus982/sqlalchemy-bind-manager/blob/main/docs/designs/v1-redesign.md)
+> or follow the [progress](https://github.com/febus982/sqlalchemy-bind-manager/issues?q=label%3Av1-redesign). Stay tuned!
+
 ![Static Badge](https://img.shields.io/badge/Python-3.11_%7C_3.12_%7C_3.13_%7C_3.14-blue?logo=python&logoColor=white)
 [![Stable Version](https://img.shields.io/pypi/v/sqlalchemy-bind-manager?color=blue)](https://pypi.org/project/sqlalchemy-bind-manager/)
 [![stability-beta](https://img.shields.io/badge/stability-beta-33bbff.svg)](https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta)
@@ -53,11 +59,11 @@ config = SQLAlchemyConfig(
 sa_manager = SQLAlchemyBindManager(config)
 ```
 
-🚨 NOTE: Using global variables is not thread-safe, please read the [Documentation](https://febus982.github.io/sqlalchemy-bind-manager/manager/session/#note-on-multithreaded-applications) if your application uses multi-threading.
+🚨 NOTE: Using global variables is not thread-safe, please read the [Documentation](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/session/#note-on-multithreaded-applications) if your application uses multi-threading.
 
-The `engine_url` and `engine_options` dictionaries accept the same parameters as SQLAlchemy [create_engine()](https://docs.sqlalchemy.org/en/14/core/engines.html#sqlalchemy.create_engine)
+The `engine_url` and `engine_options` dictionaries accept the same parameters as SQLAlchemy [create_engine()](https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine)
 
-The `session_options` dictionary accepts the same parameters as SQLALchemy [sessionmaker()](https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker)
+The `session_options` dictionary accepts the same parameters as SQLALchemy [sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker)
 
 The `SQLAlchemyBindManager` provides some helper methods for common operations:
 
@@ -83,7 +89,7 @@ with sa_manager.get_session() as session:
     session.commit()
 ```
 
-[Imperative model declaration](https://febus982.github.io/sqlalchemy-bind-manager/manager/models/) is also supported.
+[Imperative model declaration](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/) is also supported.
 
 ### Multiple database binds
 
