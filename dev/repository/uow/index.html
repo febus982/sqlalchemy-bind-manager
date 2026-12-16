@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -872,7 +872,7 @@
   <span class="md-ellipsis">
     
   
-    V1 redesign: transaction lifecycle
+    V1 redesign: typed, explicit unit of work
   
 
     
@@ -961,18 +961,18 @@ be used for repository operations.</p>
 
 <span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
 <span class="n">uow</span> <span class="o">=</span> <span class="n">UnitOfWork</span><span class="p">(</span><span class="n">bind</span><span class="p">)</span>
-<span class="n">uow</span><span class="o">.</span><span class="n">register_repository</span><span class="p">(</span><span class="s2">&quot;repo_a&quot;</span><span class="p">,</span> <span class="n">MyRepo</span><span class="p">)</span>
+<span class="n">uow</span><span class="o">.</span><span class="n">register_repository</span><span class="p">(</span><span class="s2">"repo_a"</span><span class="p">,</span> <span class="n">MyRepo</span><span class="p">)</span>
 <span class="c1"># args and kwargs are forwarded so we can also use directly `SQLAlchemyRepository` class</span>
-<span class="n">uow</span><span class="o">.</span><span class="n">register_repository</span><span class="p">(</span><span class="s2">&quot;repo_b&quot;</span><span class="p">,</span> <span class="n">SQLAlchemyRepository</span><span class="p">,</span> <span class="n">MyOtherModel</span><span class="p">)</span>
+<span class="n">uow</span><span class="o">.</span><span class="n">register_repository</span><span class="p">(</span><span class="s2">"repo_b"</span><span class="p">,</span> <span class="n">SQLAlchemyRepository</span><span class="p">,</span> <span class="n">MyOtherModel</span><span class="p">)</span>
 
 <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">():</span>
-    <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">&quot;repo_a&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">some_model</span><span class="p">)</span>
-    <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">&quot;repo_b&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">some_other_model</span><span class="p">)</span>
+    <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">"repo_a"</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">some_model</span><span class="p">)</span>
+    <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">"repo_b"</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">some_other_model</span><span class="p">)</span>
 
 <span class="c1"># Optionally disable the commit/rollback handling</span>
 <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">model1</span> <span class="o">=</span> <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">&quot;repo_a&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">model2</span> <span class="o">=</span> <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">&quot;repo_b&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">model1</span> <span class="o">=</span> <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">"repo_a"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">model2</span> <span class="o">=</span> <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">"repo_b"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
 </code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">The unit of work implementation is limited to repositories using the same bind.</p>
@@ -1064,10 +1064,10 @@ on our application requirements (e.g. one unit of work per http request, per dom
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.expand", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "stable", "provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.expand", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "stable", "provider": "mike"}}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

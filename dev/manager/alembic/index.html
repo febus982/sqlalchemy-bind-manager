@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -905,7 +905,7 @@
   <span class="md-ellipsis">
     
   
-    V1 redesign: transaction lifecycle
+    V1 redesign: typed, explicit unit of work
   
 
     
@@ -1066,14 +1066,14 @@ prepend_sys_path = .
 # timezone =
 
 # max length of characters to apply to the
-# &quot;slug&quot; field
+# "slug" field
 # truncate_slug_length = 40
 
-# set to &#39;true&#39; to run the environment during
-# the &#39;revision&#39; command, regardless of autogenerate
+# set to 'true' to run the environment during
+# the 'revision' command, regardless of autogenerate
 # revision_environment = false
 
-# set to &#39;true&#39; to allow .pyc and .pyo files without
+# set to 'true' to allow .pyc and .pyo files without
 # a source .py file to be detected as revisions in the
 # versions/ directory
 # sourceless = false
@@ -1081,11 +1081,11 @@ prepend_sys_path = .
 # version location specification; This defaults
 # to alembic/versions.  When using multiple version
 # directories, initial revisions must be specified with --version-path.
-# The path separator used here should be the separator specified by &quot;version_path_separator&quot; below.
+# The path separator used here should be the separator specified by "version_path_separator" below.
 # version_locations = %(here)s/bar:%(here)s/bat:alembic/versions
 
 # version path separator; As mentioned above, this is the character used to split
-# version_locations. The default within new alembic.ini files is &quot;os&quot;, which uses os.pathsep.
+# version_locations. The default within new alembic.ini files is "os", which uses os.pathsep.
 # If this key is omitted entirely, it falls back to the legacy behavior of splitting on spaces and/or commas.
 # Valid values for version_path_separator are:
 #
@@ -1112,7 +1112,7 @@ version_path_separator = os  # Use os.pathsep. Default configuration used for ne
 # on newly generated revision scripts.  See the documentation for further
 # detail and examples
 
-# format using &quot;black&quot; - use the console_scripts runner, against the &quot;black&quot; entrypoint
+# format using "black" - use the console_scripts runner, against the "black" entrypoint
 # hooks = black
 # black.type = console_scripts
 # black.entrypoint = black
@@ -1137,11 +1137,11 @@ version_path_separator = os  # Use os.pathsep. Default configuration used for ne
 <span class="c1">## implemented in an application. This is only an example!    ##</span>
 <span class="c1">################################################################</span>
 <span class="n">bind_config</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="s2">&quot;default&quot;</span><span class="p">:</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
-        <span class="n">engine_url</span><span class="o">=</span><span class="sa">f</span><span class="s2">&quot;sqlite+aiosqlite:///</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">))</span><span class="si">}</span><span class="s2">/sqlite.db&quot;</span><span class="p">,</span>
+    <span class="s2">"default"</span><span class="p">:</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
+        <span class="n">engine_url</span><span class="o">=</span><span class="sa">f</span><span class="s2">"sqlite+aiosqlite:///</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">))</span><span class="si">}</span><span class="s2">/sqlite.db"</span><span class="p">,</span>
         <span class="n">engine_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span>
             <span class="n">connect_args</span><span class="o">=</span><span class="p">{</span>
-                <span class="s2">&quot;check_same_thread&quot;</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+                <span class="s2">"check_same_thread"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
             <span class="p">},</span>
             <span class="n">echo</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
             <span class="n">future</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
@@ -1167,43 +1167,43 @@ version_path_separator = os  # Use os.pathsep. Default configuration used for ne
 <span class="c1"># access to the values within the .ini file in use.</span>
 <span class="n">config</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">config</span>
 
-<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">&quot;alembic.env&quot;</span><span class="p">)</span>
+<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"alembic.env"</span><span class="p">)</span>
 <span class="n">target_metadata</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind_mappers_metadata</span><span class="p">()</span>
 <span class="n">db_names</span> <span class="o">=</span> <span class="n">target_metadata</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span>
-<span class="n">config</span><span class="o">.</span><span class="n">set_main_option</span><span class="p">(</span><span class="s2">&quot;databases&quot;</span><span class="p">,</span> <span class="s2">&quot;,&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">db_names</span><span class="p">))</span>
+<span class="n">config</span><span class="o">.</span><span class="n">set_main_option</span><span class="p">(</span><span class="s2">"databases"</span><span class="p">,</span> <span class="s2">","</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">db_names</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">run_migrations_offline</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Run migrations in &#39;offline&#39; mode.</span>
+<span class="w">    </span><span class="sd">"""Run migrations in 'offline' mode.</span>
 
 <span class="sd">    This configures the context with just a URL</span>
 <span class="sd">    and not an Engine, though an Engine is acceptable</span>
 <span class="sd">    here as well.  By skipping the Engine creation</span>
-<span class="sd">    we don&#39;t even need a DBAPI to be available.</span>
+<span class="sd">    we don't even need a DBAPI to be available.</span>
 
 <span class="sd">    Calls to context.execute() here emit the given string to the</span>
 <span class="sd">    script output.</span>
 
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="c1"># for the --sql use case, run migrations for each URL into</span>
     <span class="c1"># individual files.</span>
 
     <span class="n">engines</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">db_names</span><span class="p">:</span>
         <span class="n">engines</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="n">engines</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s2">&quot;url&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">engine</span><span class="o">.</span><span class="n">url</span>
+        <span class="n">engines</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s2">"url"</span><span class="p">]</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">engine</span><span class="o">.</span><span class="n">url</span>
 
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">rec</span> <span class="ow">in</span> <span class="n">engines</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Migrating database </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-        <span class="n">file_</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.sql&quot;</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Writing output to </span><span class="si">{</span><span class="n">file_</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">file_</span><span class="p">,</span> <span class="s2">&quot;w&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">buffer</span><span class="p">:</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Migrating database </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">file_</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.sql"</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Writing output to </span><span class="si">{</span><span class="n">file_</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">file_</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">buffer</span><span class="p">:</span>
             <span class="n">context</span><span class="o">.</span><span class="n">configure</span><span class="p">(</span>
-                <span class="n">url</span><span class="o">=</span><span class="n">rec</span><span class="p">[</span><span class="s2">&quot;url&quot;</span><span class="p">],</span>
+                <span class="n">url</span><span class="o">=</span><span class="n">rec</span><span class="p">[</span><span class="s2">"url"</span><span class="p">],</span>
                 <span class="n">output_buffer</span><span class="o">=</span><span class="n">buffer</span><span class="p">,</span>
                 <span class="n">target_metadata</span><span class="o">=</span><span class="n">target_metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">),</span>
                 <span class="n">literal_binds</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-                <span class="n">dialect_opts</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;paramstyle&quot;</span><span class="p">:</span> <span class="s2">&quot;named&quot;</span><span class="p">},</span>
+                <span class="n">dialect_opts</span><span class="o">=</span><span class="p">{</span><span class="s2">"paramstyle"</span><span class="p">:</span> <span class="s2">"named"</span><span class="p">},</span>
             <span class="p">)</span>
             <span class="k">with</span> <span class="n">context</span><span class="o">.</span><span class="n">begin_transaction</span><span class="p">():</span>
                 <span class="n">context</span><span class="o">.</span><span class="n">run_migrations</span><span class="p">(</span><span class="n">engine_name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
@@ -1212,19 +1212,19 @@ version_path_separator = os  # Use os.pathsep. Default configuration used for ne
 <span class="k">def</span><span class="w"> </span><span class="nf">do_run_migration</span><span class="p">(</span><span class="n">conn</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
     <span class="n">context</span><span class="o">.</span><span class="n">configure</span><span class="p">(</span>
         <span class="n">connection</span><span class="o">=</span><span class="n">conn</span><span class="p">,</span>
-        <span class="n">upgrade_token</span><span class="o">=</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_upgrades&quot;</span><span class="p">,</span>
-        <span class="n">downgrade_token</span><span class="o">=</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_downgrades&quot;</span><span class="p">,</span>
+        <span class="n">upgrade_token</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_upgrades"</span><span class="p">,</span>
+        <span class="n">downgrade_token</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_downgrades"</span><span class="p">,</span>
         <span class="n">target_metadata</span><span class="o">=</span><span class="n">target_metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">),</span>
     <span class="p">)</span>
     <span class="n">context</span><span class="o">.</span><span class="n">run_migrations</span><span class="p">(</span><span class="n">engine_name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
 
 
 <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">run_migrations_online</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Run migrations in &#39;online&#39; mode.</span>
+<span class="w">    </span><span class="sd">"""Run migrations in 'online' mode.</span>
 
 <span class="sd">    In this scenario we need to create an Engine</span>
 <span class="sd">    and associate a connection with the context.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="c1"># for the direct-to-DB use case, start a transaction on all</span>
     <span class="c1"># engines, then run all migrations, then commit all transactions.</span>
@@ -1232,62 +1232,62 @@ version_path_separator = os  # Use os.pathsep. Default configuration used for ne
     <span class="n">engines</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">db_names</span><span class="p">:</span>
         <span class="n">engines</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="n">engines</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s2">&quot;engine&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">engine</span>
+        <span class="n">engines</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s2">"engine"</span><span class="p">]</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">engine</span>
 
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">rec</span> <span class="ow">in</span> <span class="n">engines</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">engine</span> <span class="o">=</span> <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;engine&quot;</span><span class="p">]</span>
+        <span class="n">engine</span> <span class="o">=</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"engine"</span><span class="p">]</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">engine</span><span class="p">,</span> <span class="n">AsyncEngine</span><span class="p">):</span>
-            <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;connection&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">conn</span> <span class="o">=</span> <span class="k">await</span> <span class="n">engine</span><span class="o">.</span><span class="n">connect</span><span class="p">()</span>
+            <span class="n">rec</span><span class="p">[</span><span class="s2">"connection"</span><span class="p">]</span> <span class="o">=</span> <span class="n">conn</span> <span class="o">=</span> <span class="k">await</span> <span class="n">engine</span><span class="o">.</span><span class="n">connect</span><span class="p">()</span>
 
             <span class="k">if</span> <span class="n">USE_TWOPHASE</span><span class="p">:</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="k">await</span> <span class="n">conn</span><span class="o">.</span><span class="n">begin_twophase</span><span class="p">()</span>
+                <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span> <span class="o">=</span> <span class="k">await</span> <span class="n">conn</span><span class="o">.</span><span class="n">begin_twophase</span><span class="p">()</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="k">await</span> <span class="n">conn</span><span class="o">.</span><span class="n">begin</span><span class="p">()</span>
+                <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span> <span class="o">=</span> <span class="k">await</span> <span class="n">conn</span><span class="o">.</span><span class="n">begin</span><span class="p">()</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;connection&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">conn</span> <span class="o">=</span> <span class="n">engine</span><span class="o">.</span><span class="n">connect</span><span class="p">()</span>
+            <span class="n">rec</span><span class="p">[</span><span class="s2">"connection"</span><span class="p">]</span> <span class="o">=</span> <span class="n">conn</span> <span class="o">=</span> <span class="n">engine</span><span class="o">.</span><span class="n">connect</span><span class="p">()</span>
 
             <span class="k">if</span> <span class="n">USE_TWOPHASE</span><span class="p">:</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">conn</span><span class="o">.</span><span class="n">begin_twophase</span><span class="p">()</span>
+                <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span> <span class="o">=</span> <span class="n">conn</span><span class="o">.</span><span class="n">begin_twophase</span><span class="p">()</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">conn</span><span class="o">.</span><span class="n">begin</span><span class="p">()</span>
+                <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span> <span class="o">=</span> <span class="n">conn</span><span class="o">.</span><span class="n">begin</span><span class="p">()</span>
 
     <span class="k">try</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">rec</span> <span class="ow">in</span> <span class="n">engines</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Migrating database </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">&quot;engine&quot;</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Migrating database </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">"engine"</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
 
                 <span class="k">def</span><span class="w"> </span><span class="nf">migration_callable</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
                     <span class="k">return</span> <span class="n">do_run_migration</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 
-                <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;connection&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">run_sync</span><span class="p">(</span><span class="n">migration_callable</span><span class="p">)</span>
+                <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"connection"</span><span class="p">]</span><span class="o">.</span><span class="n">run_sync</span><span class="p">(</span><span class="n">migration_callable</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">do_run_migration</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">rec</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="n">USE_TWOPHASE</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">rec</span> <span class="ow">in</span> <span class="n">engines</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">&quot;engine&quot;</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
-                    <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">prepare</span><span class="p">()</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">"engine"</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
+                    <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span><span class="o">.</span><span class="n">prepare</span><span class="p">()</span>
                 <span class="k">else</span><span class="p">:</span>
-                    <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">prepare</span><span class="p">()</span>
+                    <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span><span class="o">.</span><span class="n">prepare</span><span class="p">()</span>
 
         <span class="k">for</span> <span class="n">rec</span> <span class="ow">in</span> <span class="n">engines</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">&quot;engine&quot;</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
-                <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">"engine"</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
+                <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
+                <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
     <span class="k">except</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">rec</span> <span class="ow">in</span> <span class="n">engines</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">&quot;engine&quot;</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
-                <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">rollback</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">"engine"</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
+                <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span><span class="o">.</span><span class="n">rollback</span><span class="p">()</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;transaction&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">rollback</span><span class="p">()</span>
+                <span class="n">rec</span><span class="p">[</span><span class="s2">"transaction"</span><span class="p">]</span><span class="o">.</span><span class="n">rollback</span><span class="p">()</span>
         <span class="k">raise</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">rec</span> <span class="ow">in</span> <span class="n">engines</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">&quot;engine&quot;</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
-                <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;connection&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">"engine"</span><span class="p">],</span> <span class="n">AsyncEngine</span><span class="p">):</span>
+                <span class="k">await</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"connection"</span><span class="p">]</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">&quot;connection&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+                <span class="n">rec</span><span class="p">[</span><span class="s2">"connection"</span><span class="p">]</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="n">context</span><span class="o">.</span><span class="n">is_offline_mode</span><span class="p">():</span>
@@ -1306,16 +1306,16 @@ version_path_separator = os  # Use os.pathsep. Default configuration used for ne
 <div class="highlight"><pre><span></span><code><span class="o">&lt;%</span><span class="err">!</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 
-<span class="o">%&gt;</span><span class="s2">&quot;&quot;&quot;$</span><span class="si">{message}</span>
+<span class="o">%&gt;</span><span class="s2">"""$</span><span class="si">{message}</span>
 
 <span class="s2">Revision ID: $</span><span class="si">{up_revision}</span>
 <span class="s2">Revises: ${down_revision | comma,n}</span>
 <span class="s2">Create Date: $</span><span class="si">{create_date}</span>
 
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">alembic</span><span class="w"> </span><span class="kn">import</span> <span class="n">op</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sa</span>
-<span class="err">$</span><span class="p">{</span><span class="n">imports</span> <span class="k">if</span> <span class="n">imports</span> <span class="k">else</span> <span class="s2">&quot;&quot;</span><span class="p">}</span>
+<span class="err">$</span><span class="p">{</span><span class="n">imports</span> <span class="k">if</span> <span class="n">imports</span> <span class="k">else</span> <span class="s2">""</span><span class="p">}</span>
 
 <span class="c1"># revision identifiers, used by Alembic.</span>
 <span class="n">revision</span> <span class="o">=</span> <span class="err">$</span><span class="p">{</span><span class="nb">repr</span><span class="p">(</span><span class="n">up_revision</span><span class="p">)}</span>
@@ -1325,27 +1325,27 @@ version_path_separator = os  # Use os.pathsep. Default configuration used for ne
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">upgrade</span><span class="p">(</span><span class="n">engine_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="nb">globals</span><span class="p">()[</span><span class="sa">f</span><span class="s2">&quot;upgrade_</span><span class="si">{</span><span class="n">engine_name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">]()</span>
+    <span class="nb">globals</span><span class="p">()[</span><span class="sa">f</span><span class="s2">"upgrade_</span><span class="si">{</span><span class="n">engine_name</span><span class="si">}</span><span class="s2">"</span><span class="p">]()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">downgrade</span><span class="p">(</span><span class="n">engine_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="nb">globals</span><span class="p">()[</span><span class="sa">f</span><span class="s2">&quot;downgrade_</span><span class="si">{</span><span class="n">engine_name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">]()</span>
+    <span class="nb">globals</span><span class="p">()[</span><span class="sa">f</span><span class="s2">"downgrade_</span><span class="si">{</span><span class="n">engine_name</span><span class="si">}</span><span class="s2">"</span><span class="p">]()</span>
 
 <span class="o">&lt;%</span>
-    <span class="n">db_names</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">get_main_option</span><span class="p">(</span><span class="s2">&quot;databases&quot;</span><span class="p">)</span>
+    <span class="n">db_names</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">get_main_option</span><span class="p">(</span><span class="s2">"databases"</span><span class="p">)</span>
 <span class="o">%&gt;</span>
 
-<span class="c1">## generate an &quot;upgrade_&lt;xyz&gt;() / downgrade_&lt;xyz&gt;()&quot; function</span>
+<span class="c1">## generate an "upgrade_&lt;xyz&gt;() / downgrade_&lt;xyz&gt;()" function</span>
 <span class="c1">## for each database name in the ini file.</span>
 
-<span class="o">%</span> <span class="k">for</span> <span class="n">db_name</span> <span class="ow">in</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;,\s*&#39;</span><span class="p">,</span> <span class="n">db_names</span><span class="p">):</span>
+<span class="o">%</span> <span class="k">for</span> <span class="n">db_name</span> <span class="ow">in</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s1">',\s*'</span><span class="p">,</span> <span class="n">db_names</span><span class="p">):</span>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">upgrade_</span><span class="err">$</span><span class="p">{</span><span class="n">db_name</span><span class="p">}()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="err">$</span><span class="p">{</span><span class="n">context</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">db_name</span><span class="si">}</span><span class="s2">_upgrades&quot;</span><span class="p">,</span> <span class="s2">&quot;pass&quot;</span><span class="p">)}</span>
+    <span class="err">$</span><span class="p">{</span><span class="n">context</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">db_name</span><span class="si">}</span><span class="s2">_upgrades"</span><span class="p">,</span> <span class="s2">"pass"</span><span class="p">)}</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">downgrade_</span><span class="err">$</span><span class="p">{</span><span class="n">db_name</span><span class="p">}()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="err">$</span><span class="p">{</span><span class="n">context</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">db_name</span><span class="si">}</span><span class="s2">_downgrades&quot;</span><span class="p">,</span> <span class="s2">&quot;pass&quot;</span><span class="p">)}</span>
+    <span class="err">$</span><span class="p">{</span><span class="n">context</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">db_name</span><span class="si">}</span><span class="s2">_downgrades"</span><span class="p">,</span> <span class="s2">"pass"</span><span class="p">)}</span>
 
 <span class="o">%</span> <span class="n">endfor</span>
 </code></pre></div>
@@ -1432,10 +1432,10 @@ version_path_separator = os  # Use os.pathsep. Default configuration used for ne
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.expand", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "stable", "provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.expand", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "stable", "provider": "mike"}}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

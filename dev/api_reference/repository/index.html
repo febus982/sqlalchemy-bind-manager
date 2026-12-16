@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1154,7 +1154,7 @@
   <span class="md-ellipsis">
     
   
-    V1 redesign: transaction lifecycle
+    V1 redesign: typed, explicit unit of work
   
 
     
@@ -1812,31 +1812,31 @@
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">model_class</span><span class="o">=</span><span class="n">model_class</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">bind</span><span class="p">)</span> <span class="o">^</span> <span class="nb">bool</span><span class="p">(</span><span class="n">session</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="n">InvalidConfigError</span><span class="p">(</span>
-                <span class="s2">&quot;Either `bind` or `session` have to be used, not both&quot;</span>
+                <span class="s2">"Either `bind` or `session` have to be used, not both"</span>
             <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_external_session</span> <span class="o">=</span> <span class="n">session</span>
         <span class="k">if</span> <span class="n">bind</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_session_handler</span> <span class="o">=</span> <span class="n">SessionHandler</span><span class="p">(</span><span class="n">bind</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">PRIMARY_KEY</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Get a model by primary key.</span>
+<span class="w">        </span><span class="sd">"""Get a model by primary key.</span>
 
 <span class="sd">        :param identifier: The primary key</span>
 <span class="sd">        :return: A model instance</span>
 <span class="sd">        :raises ModelNotFoundError: No model has been found using the primary key</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">model</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">,</span> <span class="n">identifier</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">model</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ModelNotFoundError</span><span class="p">(</span><span class="s2">&quot;No rows found for provided primary key.&quot;</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="n">ModelNotFoundError</span><span class="p">(</span><span class="s2">"No rows found for provided primary key."</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">model</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifiers</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">PRIMARY_KEY</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Get a list of models by primary keys.</span>
+<span class="w">        </span><span class="sd">"""Get a list of models by primary keys.</span>
 
 <span class="sd">        :param identifiers: A list of primary keys</span>
 <span class="sd">        :return: A list of models</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">stmt</span> <span class="o">=</span> <span class="n">select</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">)</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
             <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_model_pk</span><span class="p">())</span><span class="o">.</span><span class="n">in_</span><span class="p">(</span><span class="n">identifiers</span><span class="p">)</span>
         <span class="p">)</span>
@@ -1845,41 +1845,41 @@
             <span class="k">return</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">)</span><span class="o">.</span><span class="n">scalars</span><span class="p">()]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Persist a model.</span>
+<span class="w">        </span><span class="sd">"""Persist a model.</span>
 
 <span class="sd">        :param instance: A mapped object instance to be persisted</span>
 <span class="sd">        :return: The model instance after being persisted</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">instance</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Persist many models in a single database get_session.</span>
+<span class="w">        </span><span class="sd">"""Persist many models in a single database get_session.</span>
 
 <span class="sd">        :param instances: A list of mapped objects to be persisted</span>
 <span class="sd">        :return: The model instances after being persisted</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">session</span><span class="o">.</span><span class="n">add_all</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">instances</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Deletes a model.</span>
+<span class="w">        </span><span class="sd">"""Deletes a model.</span>
 
 <span class="sd">        :param instance: The model instance</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">session</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">delete_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Deletes a collection of models in a single transaction.</span>
+<span class="w">        </span><span class="sd">"""Deletes a collection of models in a single transaction.</span>
 
 <span class="sd">        :param instances: The model instances</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">:</span>
@@ -1888,25 +1888,25 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Find models using filters.</span>
+<span class="w">        </span><span class="sd">"""Find models using filters.</span>
 
 <span class="sd">        E.g.</span>
 
 <span class="sd">            # find all models with name = John</span>
-<span class="sd">            find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            find(search_params={"name":"John"})</span>
 
 <span class="sd">            # find all models ordered by `name` column</span>
-<span class="sd">            find(order_by=[&quot;name&quot;])</span>
+<span class="sd">            find(order_by=["name"])</span>
 
 <span class="sd">            # find all models with reversed order by `name` column</span>
-<span class="sd">            find(order_by=[(&quot;name&quot;, &quot;desc&quot;)])</span>
+<span class="sd">            find(order_by=[("name", "desc")])</span>
 
 <span class="sd">        :param search_params: A mapping containing equality filters</span>
 <span class="sd">        :param order_by:</span>
 <span class="sd">        :return: A collection of models</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">)</span>
 
         <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
@@ -1918,34 +1918,34 @@
         <span class="n">items_per_page</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
         <span class="n">page</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
         <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PaginatedResult</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Find models using filters and limit/offset pagination. Returned results</span>
+<span class="w">        </span><span class="sd">"""Find models using filters and limit/offset pagination. Returned results</span>
 <span class="sd">        do include pagination metadata.</span>
 
 <span class="sd">        E.g.</span>
 
 <span class="sd">            # find all models with name = John</span>
-<span class="sd">            paginated_find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            paginated_find(search_params={"name":"John"})</span>
 
 <span class="sd">            # find first 50 models with name = John</span>
-<span class="sd">            paginated_find(50, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            paginated_find(50, search_params={"name":"John"})</span>
 
 <span class="sd">            # find 50 models with name = John, skipping 2 pages (100)</span>
-<span class="sd">            paginated_find(50, 3, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            paginated_find(50, 3, search_params={"name":"John"})</span>
 
 <span class="sd">            # find all models ordered by `name` column</span>
-<span class="sd">            paginated_find(order_by=[&quot;name&quot;])</span>
+<span class="sd">            paginated_find(order_by=["name"])</span>
 
 <span class="sd">            # find all models with reversed order by `name` column</span>
-<span class="sd">            paginated_find(order_by=[(&quot;name&quot;, &quot;desc&quot;)])</span>
+<span class="sd">            paginated_find(order_by=[("name", "desc")])</span>
 
 <span class="sd">        :param items_per_page: Number of models to retrieve</span>
 <span class="sd">        :param page: Page to retrieve</span>
 <span class="sd">        :param search_params: A mapping containing equality filters</span>
 <span class="sd">        :param order_by:</span>
 <span class="sd">        :return: A collection of models</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">find_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">)</span>
         <span class="n">paginated_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_paginate_query_by_page</span><span class="p">(</span><span class="n">find_stmt</span><span class="p">,</span> <span class="n">page</span><span class="p">,</span> <span class="n">items_per_page</span><span class="p">)</span>
 
@@ -1969,22 +1969,22 @@
         <span class="n">is_before_cursor</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CursorPaginatedResult</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Find models using filters and cursor based pagination. Returned results</span>
+<span class="w">        </span><span class="sd">"""Find models using filters and cursor based pagination. Returned results</span>
 <span class="sd">        do include pagination metadata.</span>
 
 <span class="sd">        E.g.</span>
 
 <span class="sd">            # finds all models with name = John</span>
-<span class="sd">            cursor_paginated_find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            cursor_paginated_find(search_params={"name":"John"})</span>
 
 <span class="sd">            # finds first 50 models with name = John</span>
-<span class="sd">            cursor_paginated_find(50, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            cursor_paginated_find(50, search_params={"name":"John"})</span>
 
-<span class="sd">            # finds first 50 models after the one with &quot;id&quot; 123</span>
-<span class="sd">            cursor_paginated_find(50, CursorReference(column=&quot;id&quot;, value=123))</span>
+<span class="sd">            # finds first 50 models after the one with "id" 123</span>
+<span class="sd">            cursor_paginated_find(50, CursorReference(column="id", value=123))</span>
 
-<span class="sd">            # finds last 50 models before the one with &quot;id&quot; 123</span>
-<span class="sd">            cursor_paginated_find(50, CursorReference(column=&quot;id&quot;, value=123), True)</span>
+<span class="sd">            # finds last 50 models before the one with "id" 123</span>
+<span class="sd">            cursor_paginated_find(50, CursorReference(column="id", value=123), True)</span>
 
 <span class="sd">        :param items_per_page: Number of models to retrieve</span>
 <span class="sd">        :param cursor_reference: A cursor reference containing ordering column</span>
@@ -1993,7 +1993,7 @@
 <span class="sd">            otherwise items after</span>
 <span class="sd">        :param search_params: A mapping containing equality filters</span>
 <span class="sd">        :return: A collection of models</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">find_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">)</span>
 
         <span class="n">paginated_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cursor_paginated_query</span><span class="p">(</span>
@@ -2147,16 +2147,16 @@
 <span class="normal">79</span>
 <span class="normal">80</span>
 <span class="normal">81</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">PRIMARY_KEY</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Get a model by primary key.</span>
+<span class="w">    </span><span class="sd">"""Get a model by primary key.</span>
 
 <span class="sd">    :param identifier: The primary key</span>
 <span class="sd">    :return: A model instance</span>
 <span class="sd">    :raises ModelNotFoundError: No model has been found using the primary key</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="n">model</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">,</span> <span class="n">identifier</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">model</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">ModelNotFoundError</span><span class="p">(</span><span class="s2">&quot;No rows found for provided primary key.&quot;</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">ModelNotFoundError</span><span class="p">(</span><span class="s2">"No rows found for provided primary key."</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">model</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -2248,11 +2248,11 @@
 <span class="normal">92</span>
 <span class="normal">93</span>
 <span class="normal">94</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifiers</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">PRIMARY_KEY</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Get a list of models by primary keys.</span>
+<span class="w">    </span><span class="sd">"""Get a list of models by primary keys.</span>
 
 <span class="sd">    :param identifiers: A list of primary keys</span>
 <span class="sd">    :return: A list of models</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">stmt</span> <span class="o">=</span> <span class="n">select</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">)</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
         <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_model_pk</span><span class="p">())</span><span class="o">.</span><span class="n">in_</span><span class="p">(</span><span class="n">identifiers</span><span class="p">)</span>
     <span class="p">)</span>
@@ -2347,11 +2347,11 @@
 <span class="normal">103</span>
 <span class="normal">104</span>
 <span class="normal">105</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Persist a model.</span>
+<span class="w">    </span><span class="sd">"""Persist a model.</span>
 
 <span class="sd">    :param instance: A mapped object instance to be persisted</span>
 <span class="sd">    :return: The model instance after being persisted</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
@@ -2444,11 +2444,11 @@
 <span class="normal">114</span>
 <span class="normal">115</span>
 <span class="normal">116</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Persist many models in a single database get_session.</span>
+<span class="w">    </span><span class="sd">"""Persist many models in a single database get_session.</span>
 
 <span class="sd">    :param instances: A list of mapped objects to be persisted</span>
 <span class="sd">    :return: The model instances after being persisted</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="n">session</span><span class="o">.</span><span class="n">add_all</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
@@ -2516,10 +2516,10 @@
 <span class="normal">123</span>
 <span class="normal">124</span>
 <span class="normal">125</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Deletes a model.</span>
+<span class="w">    </span><span class="sd">"""Deletes a model.</span>
 
 <span class="sd">    :param instance: The model instance</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="n">session</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
@@ -2587,10 +2587,10 @@
 <span class="normal">133</span>
 <span class="normal">134</span>
 <span class="normal">135</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Deletes a collection of models in a single transaction.</span>
+<span class="w">    </span><span class="sd">"""Deletes a collection of models in a single transaction.</span>
 
 <span class="sd">    :param instances: The model instances</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">:</span>
@@ -2612,7 +2612,7 @@
 <div class="doc-signature highlight"><pre><span></span><code><span class="nf">find</span><span class="p">(</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n"><span title="collections.abc.Mapping">Mapping</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">order_by</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span>
-        <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Literal">Literal</span></span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]</span>
+        <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Literal">Literal</span></span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]</span>
     <span class="p">]</span>
     <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
@@ -2734,25 +2734,25 @@ find(order_by=[("name", "desc")])
 <span class="normal">163</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Find models using filters.</span>
+<span class="w">    </span><span class="sd">"""Find models using filters.</span>
 
 <span class="sd">    E.g.</span>
 
 <span class="sd">        # find all models with name = John</span>
-<span class="sd">        find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        find(search_params={"name":"John"})</span>
 
 <span class="sd">        # find all models ordered by `name` column</span>
-<span class="sd">        find(order_by=[&quot;name&quot;])</span>
+<span class="sd">        find(order_by=["name"])</span>
 
 <span class="sd">        # find all models with reversed order by `name` column</span>
-<span class="sd">        find(order_by=[(&quot;name&quot;, &quot;desc&quot;)])</span>
+<span class="sd">        find(order_by=[("name", "desc")])</span>
 
 <span class="sd">    :param search_params: A mapping containing equality filters</span>
 <span class="sd">    :param order_by:</span>
 <span class="sd">    :return: A collection of models</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">)</span>
 
     <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
@@ -2777,7 +2777,7 @@ find(order_by=[("name", "desc")])
     <span class="n">page</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n"><span title="collections.abc.Mapping">Mapping</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">order_by</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span>
-        <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Literal">Literal</span></span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]</span>
+        <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Literal">Literal</span></span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]</span>
     <span class="p">]</span>
     <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="sqlalchemy_bind_manager.repository.PaginatedResult (sqlalchemy_bind_manager._repository.common.PaginatedResult)" href="#sqlalchemy_bind_manager.repository.PaginatedResult">PaginatedResult</a></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
@@ -2961,34 +2961,34 @@ paginated_find(order_by=[("name", "desc")])
     <span class="n">items_per_page</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">page</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PaginatedResult</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Find models using filters and limit/offset pagination. Returned results</span>
+<span class="w">    </span><span class="sd">"""Find models using filters and limit/offset pagination. Returned results</span>
 <span class="sd">    do include pagination metadata.</span>
 
 <span class="sd">    E.g.</span>
 
 <span class="sd">        # find all models with name = John</span>
-<span class="sd">        paginated_find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        paginated_find(search_params={"name":"John"})</span>
 
 <span class="sd">        # find first 50 models with name = John</span>
-<span class="sd">        paginated_find(50, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        paginated_find(50, search_params={"name":"John"})</span>
 
 <span class="sd">        # find 50 models with name = John, skipping 2 pages (100)</span>
-<span class="sd">        paginated_find(50, 3, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        paginated_find(50, 3, search_params={"name":"John"})</span>
 
 <span class="sd">        # find all models ordered by `name` column</span>
-<span class="sd">        paginated_find(order_by=[&quot;name&quot;])</span>
+<span class="sd">        paginated_find(order_by=["name"])</span>
 
 <span class="sd">        # find all models with reversed order by `name` column</span>
-<span class="sd">        paginated_find(order_by=[(&quot;name&quot;, &quot;desc&quot;)])</span>
+<span class="sd">        paginated_find(order_by=[("name", "desc")])</span>
 
 <span class="sd">    :param items_per_page: Number of models to retrieve</span>
 <span class="sd">    :param page: Page to retrieve</span>
 <span class="sd">    :param search_params: A mapping containing equality filters</span>
 <span class="sd">    :param order_by:</span>
 <span class="sd">    :return: A collection of models</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">find_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">)</span>
     <span class="n">paginated_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_paginate_query_by_page</span><span class="p">(</span><span class="n">find_stmt</span><span class="p">,</span> <span class="n">page</span><span class="p">,</span> <span class="n">items_per_page</span><span class="p">)</span>
 
@@ -3211,22 +3211,22 @@ otherwise items after</p>
     <span class="n">is_before_cursor</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CursorPaginatedResult</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Find models using filters and cursor based pagination. Returned results</span>
+<span class="w">    </span><span class="sd">"""Find models using filters and cursor based pagination. Returned results</span>
 <span class="sd">    do include pagination metadata.</span>
 
 <span class="sd">    E.g.</span>
 
 <span class="sd">        # finds all models with name = John</span>
-<span class="sd">        cursor_paginated_find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        cursor_paginated_find(search_params={"name":"John"})</span>
 
 <span class="sd">        # finds first 50 models with name = John</span>
-<span class="sd">        cursor_paginated_find(50, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        cursor_paginated_find(50, search_params={"name":"John"})</span>
 
-<span class="sd">        # finds first 50 models after the one with &quot;id&quot; 123</span>
-<span class="sd">        cursor_paginated_find(50, CursorReference(column=&quot;id&quot;, value=123))</span>
+<span class="sd">        # finds first 50 models after the one with "id" 123</span>
+<span class="sd">        cursor_paginated_find(50, CursorReference(column="id", value=123))</span>
 
-<span class="sd">        # finds last 50 models before the one with &quot;id&quot; 123</span>
-<span class="sd">        cursor_paginated_find(50, CursorReference(column=&quot;id&quot;, value=123), True)</span>
+<span class="sd">        # finds last 50 models before the one with "id" 123</span>
+<span class="sd">        cursor_paginated_find(50, CursorReference(column="id", value=123), True)</span>
 
 <span class="sd">    :param items_per_page: Number of models to retrieve</span>
 <span class="sd">    :param cursor_reference: A cursor reference containing ordering column</span>
@@ -3235,7 +3235,7 @@ otherwise items after</p>
 <span class="sd">        otherwise items after</span>
 <span class="sd">    :param search_params: A mapping containing equality filters</span>
 <span class="sd">    :return: A collection of models</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">find_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">)</span>
 
     <span class="n">paginated_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cursor_paginated_query</span><span class="p">(</span>
@@ -3545,31 +3545,31 @@ otherwise items after</p>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">model_class</span><span class="o">=</span><span class="n">model_class</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">bind</span><span class="p">)</span> <span class="o">^</span> <span class="nb">bool</span><span class="p">(</span><span class="n">session</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="n">InvalidConfigError</span><span class="p">(</span>
-                <span class="s2">&quot;Either `bind` or `session` have to be used, not both&quot;</span>
+                <span class="s2">"Either `bind` or `session` have to be used, not both"</span>
             <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_external_session</span> <span class="o">=</span> <span class="n">session</span>
         <span class="k">if</span> <span class="n">bind</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_session_handler</span> <span class="o">=</span> <span class="n">AsyncSessionHandler</span><span class="p">(</span><span class="n">bind</span><span class="p">)</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">PRIMARY_KEY</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Get a model by primary key.</span>
+<span class="w">        </span><span class="sd">"""Get a model by primary key.</span>
 
 <span class="sd">        :param identifier: The primary key</span>
 <span class="sd">        :return: A model instance</span>
 <span class="sd">        :raises ModelNotFoundError: No model has been found using the primary key</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">model</span> <span class="o">=</span> <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">,</span> <span class="n">identifier</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">model</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ModelNotFoundError</span><span class="p">(</span><span class="s2">&quot;No rows found for provided primary key.&quot;</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="n">ModelNotFoundError</span><span class="p">(</span><span class="s2">"No rows found for provided primary key."</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">model</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifiers</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">PRIMARY_KEY</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Get a list of models by primary keys.</span>
+<span class="w">        </span><span class="sd">"""Get a list of models by primary keys.</span>
 
 <span class="sd">        :param identifiers: A list of primary keys</span>
 <span class="sd">        :return: A list of models</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">stmt</span> <span class="o">=</span> <span class="n">select</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">)</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
             <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_model_pk</span><span class="p">())</span><span class="o">.</span><span class="n">in_</span><span class="p">(</span><span class="n">identifiers</span><span class="p">)</span>
         <span class="p">)</span>
@@ -3578,11 +3578,11 @@ otherwise items after</p>
             <span class="k">return</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="p">(</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalars</span><span class="p">()]</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Persist a model.</span>
+<span class="w">        </span><span class="sd">"""Persist a model.</span>
 
 <span class="sd">        :param instance: A mapped object instance to be persisted</span>
 <span class="sd">        :return: The model instance after being persisted</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
@@ -3592,30 +3592,30 @@ otherwise items after</p>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Persist many models in a single database get_session.</span>
+<span class="w">        </span><span class="sd">"""Persist many models in a single database get_session.</span>
 
 <span class="sd">        :param instances: A list of mapped objects to be persisted</span>
 <span class="sd">        :return: The model instances after being persisted</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">session</span><span class="o">.</span><span class="n">add_all</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">instances</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Deletes a model.</span>
+<span class="w">        </span><span class="sd">"""Deletes a model.</span>
 
 <span class="sd">        :param instance: The model instance</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Deletes a collection of models in a single transaction.</span>
+<span class="w">        </span><span class="sd">"""Deletes a collection of models in a single transaction.</span>
 
 <span class="sd">        :param instances: The model instances</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">instance</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">:</span>
@@ -3624,25 +3624,25 @@ otherwise items after</p>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Find models using filters.</span>
+<span class="w">        </span><span class="sd">"""Find models using filters.</span>
 
 <span class="sd">        E.g.</span>
 
 <span class="sd">            # find all models with name = John</span>
-<span class="sd">            find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            find(search_params={"name":"John"})</span>
 
 <span class="sd">            # find all models ordered by `name` column</span>
-<span class="sd">            find(order_by=[&quot;name&quot;])</span>
+<span class="sd">            find(order_by=["name"])</span>
 
 <span class="sd">            # find all models with reversed order by `name` column</span>
-<span class="sd">            find(order_by=[(&quot;name&quot;, &quot;desc&quot;)])</span>
+<span class="sd">            find(order_by=[("name", "desc")])</span>
 
 <span class="sd">        :param search_params: A mapping containing equality filters</span>
 <span class="sd">        :param order_by:</span>
 <span class="sd">        :return: A collection of models</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">)</span>
 
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
@@ -3654,34 +3654,34 @@ otherwise items after</p>
         <span class="n">items_per_page</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
         <span class="n">page</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
         <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PaginatedResult</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Find models using filters and limit/offset pagination. Returned results</span>
+<span class="w">        </span><span class="sd">"""Find models using filters and limit/offset pagination. Returned results</span>
 <span class="sd">        do include pagination metadata.</span>
 
 <span class="sd">        E.g.</span>
 
 <span class="sd">            # find all models with name = John</span>
-<span class="sd">            paginated_find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            paginated_find(search_params={"name":"John"})</span>
 
 <span class="sd">            # find first 50 models with name = John</span>
-<span class="sd">            paginated_find(50, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            paginated_find(50, search_params={"name":"John"})</span>
 
 <span class="sd">            # find 50 models with name = John, skipping 2 pages (100)</span>
-<span class="sd">            paginated_find(50, 3, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            paginated_find(50, 3, search_params={"name":"John"})</span>
 
 <span class="sd">            # find all models ordered by `name` column</span>
-<span class="sd">            paginated_find(order_by=[&quot;name&quot;])</span>
+<span class="sd">            paginated_find(order_by=["name"])</span>
 
 <span class="sd">            # find all models with reversed order by `name` column</span>
-<span class="sd">            paginated_find(order_by=[(&quot;name&quot;, &quot;desc&quot;)])</span>
+<span class="sd">            paginated_find(order_by=[("name", "desc")])</span>
 
 <span class="sd">        :param items_per_page: Number of models to retrieve</span>
 <span class="sd">        :param page: Page to retrieve</span>
 <span class="sd">        :param search_params: A mapping containing equality filters</span>
 <span class="sd">        :param order_by:</span>
 <span class="sd">        :return: A collection of models</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">find_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">)</span>
         <span class="n">paginated_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_paginate_query_by_page</span><span class="p">(</span><span class="n">find_stmt</span><span class="p">,</span> <span class="n">page</span><span class="p">,</span> <span class="n">items_per_page</span><span class="p">)</span>
 
@@ -3707,22 +3707,22 @@ otherwise items after</p>
         <span class="n">is_before_cursor</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CursorPaginatedResult</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Find models using filters and cursor based pagination. Returned results</span>
+<span class="w">        </span><span class="sd">"""Find models using filters and cursor based pagination. Returned results</span>
 <span class="sd">        do include pagination metadata.</span>
 
 <span class="sd">        E.g.</span>
 
 <span class="sd">            # finds all models with name = John</span>
-<span class="sd">            cursor_paginated_find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            cursor_paginated_find(search_params={"name":"John"})</span>
 
 <span class="sd">            # finds first 50 models with name = John</span>
-<span class="sd">            cursor_paginated_find(50, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">            cursor_paginated_find(50, search_params={"name":"John"})</span>
 
-<span class="sd">            # finds first 50 models after the one with &quot;id&quot; 123</span>
-<span class="sd">            cursor_paginated_find(50, CursorReference(column=&quot;id&quot;, value=123))</span>
+<span class="sd">            # finds first 50 models after the one with "id" 123</span>
+<span class="sd">            cursor_paginated_find(50, CursorReference(column="id", value=123))</span>
 
-<span class="sd">            # finds last 50 models before the one with &quot;id&quot; 123</span>
-<span class="sd">            cursor_paginated_find(50, CursorReference(column=&quot;id&quot;, value=123), True)</span>
+<span class="sd">            # finds last 50 models before the one with "id" 123</span>
+<span class="sd">            cursor_paginated_find(50, CursorReference(column="id", value=123), True)</span>
 
 <span class="sd">        :param items_per_page: Number of models to retrieve</span>
 <span class="sd">        :param cursor_reference: A cursor reference containing ordering column</span>
@@ -3731,7 +3731,7 @@ otherwise items after</p>
 <span class="sd">            otherwise items after</span>
 <span class="sd">        :param search_params: A mapping containing equality filters</span>
 <span class="sd">        :return: A collection of models</span>
-<span class="sd">        &quot;&quot;&quot;</span>
+<span class="sd">        """</span>
         <span class="n">find_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">)</span>
         <span class="n">paginated_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cursor_paginated_query</span><span class="p">(</span>
             <span class="n">find_stmt</span><span class="p">,</span>
@@ -3890,16 +3890,16 @@ otherwise items after</p>
 <span class="normal">79</span>
 <span class="normal">80</span>
 <span class="normal">81</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">PRIMARY_KEY</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Get a model by primary key.</span>
+<span class="w">    </span><span class="sd">"""Get a model by primary key.</span>
 
 <span class="sd">    :param identifier: The primary key</span>
 <span class="sd">    :return: A model instance</span>
 <span class="sd">    :raises ModelNotFoundError: No model has been found using the primary key</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="n">model</span> <span class="o">=</span> <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">,</span> <span class="n">identifier</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">model</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">ModelNotFoundError</span><span class="p">(</span><span class="s2">&quot;No rows found for provided primary key.&quot;</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">ModelNotFoundError</span><span class="p">(</span><span class="s2">"No rows found for provided primary key."</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">model</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -3995,11 +3995,11 @@ otherwise items after</p>
 <span class="normal">92</span>
 <span class="normal">93</span>
 <span class="normal">94</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifiers</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">PRIMARY_KEY</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Get a list of models by primary keys.</span>
+<span class="w">    </span><span class="sd">"""Get a list of models by primary keys.</span>
 
 <span class="sd">    :param identifiers: A list of primary keys</span>
 <span class="sd">    :return: A list of models</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">stmt</span> <span class="o">=</span> <span class="n">select</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">)</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
         <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_model</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_model_pk</span><span class="p">())</span><span class="o">.</span><span class="n">in_</span><span class="p">(</span><span class="n">identifiers</span><span class="p">)</span>
     <span class="p">)</span>
@@ -4098,11 +4098,11 @@ otherwise items after</p>
 <span class="normal">103</span>
 <span class="normal">104</span>
 <span class="normal">105</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Persist a model.</span>
+<span class="w">    </span><span class="sd">"""Persist a model.</span>
 
 <span class="sd">    :param instance: A mapped object instance to be persisted</span>
 <span class="sd">    :return: The model instance after being persisted</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
     <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
@@ -4205,11 +4205,11 @@ otherwise items after</p>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Persist many models in a single database get_session.</span>
+<span class="w">    </span><span class="sd">"""Persist many models in a single database get_session.</span>
 
 <span class="sd">    :param instances: A list of mapped objects to be persisted</span>
 <span class="sd">    :return: The model instances after being persisted</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="n">session</span><span class="o">.</span><span class="n">add_all</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
@@ -4281,10 +4281,10 @@ otherwise items after</p>
 <span class="normal">126</span>
 <span class="normal">127</span>
 <span class="normal">128</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Deletes a model.</span>
+<span class="w">    </span><span class="sd">"""Deletes a model.</span>
 
 <span class="sd">    :param instance: The model instance</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
     <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
@@ -4356,10 +4356,10 @@ otherwise items after</p>
 <span class="normal">136</span>
 <span class="normal">137</span>
 <span class="normal">138</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Deletes a collection of models in a single transaction.</span>
+<span class="w">    </span><span class="sd">"""Deletes a collection of models in a single transaction.</span>
 
 <span class="sd">    :param instances: The model instances</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>
     <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">instance</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">:</span>
@@ -4385,7 +4385,7 @@ otherwise items after</p>
 <div class="doc-signature highlight"><pre><span></span><code><span class="nf">find</span><span class="p">(</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n"><span title="collections.abc.Mapping">Mapping</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">order_by</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span>
-        <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Literal">Literal</span></span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]</span>
+        <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Literal">Literal</span></span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]</span>
     <span class="p">]</span>
     <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
@@ -4507,25 +4507,25 @@ find(order_by=[("name", "desc")])
 <span class="normal">166</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Find models using filters.</span>
+<span class="w">    </span><span class="sd">"""Find models using filters.</span>
 
 <span class="sd">    E.g.</span>
 
 <span class="sd">        # find all models with name = John</span>
-<span class="sd">        find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        find(search_params={"name":"John"})</span>
 
 <span class="sd">        # find all models ordered by `name` column</span>
-<span class="sd">        find(order_by=[&quot;name&quot;])</span>
+<span class="sd">        find(order_by=["name"])</span>
 
 <span class="sd">        # find all models with reversed order by `name` column</span>
-<span class="sd">        find(order_by=[(&quot;name&quot;, &quot;desc&quot;)])</span>
+<span class="sd">        find(order_by=[("name", "desc")])</span>
 
 <span class="sd">    :param search_params: A mapping containing equality filters</span>
 <span class="sd">    :param order_by:</span>
 <span class="sd">    :return: A collection of models</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">)</span>
 
     <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
@@ -4554,7 +4554,7 @@ find(order_by=[("name", "desc")])
     <span class="n">page</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n"><span title="collections.abc.Mapping">Mapping</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">order_by</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span>
-        <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Literal">Literal</span></span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]</span>
+        <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Literal">Literal</span></span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]</span>
     <span class="p">]</span>
     <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="sqlalchemy_bind_manager.repository.PaginatedResult (sqlalchemy_bind_manager._repository.common.PaginatedResult)" href="#sqlalchemy_bind_manager.repository.PaginatedResult">PaginatedResult</a></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
@@ -4740,34 +4740,34 @@ paginated_find(order_by=[("name", "desc")])
     <span class="n">items_per_page</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">page</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;asc&quot;</span><span class="p">,</span> <span class="s2">&quot;desc&quot;</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PaginatedResult</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Find models using filters and limit/offset pagination. Returned results</span>
+<span class="w">    </span><span class="sd">"""Find models using filters and limit/offset pagination. Returned results</span>
 <span class="sd">    do include pagination metadata.</span>
 
 <span class="sd">    E.g.</span>
 
 <span class="sd">        # find all models with name = John</span>
-<span class="sd">        paginated_find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        paginated_find(search_params={"name":"John"})</span>
 
 <span class="sd">        # find first 50 models with name = John</span>
-<span class="sd">        paginated_find(50, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        paginated_find(50, search_params={"name":"John"})</span>
 
 <span class="sd">        # find 50 models with name = John, skipping 2 pages (100)</span>
-<span class="sd">        paginated_find(50, 3, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        paginated_find(50, 3, search_params={"name":"John"})</span>
 
 <span class="sd">        # find all models ordered by `name` column</span>
-<span class="sd">        paginated_find(order_by=[&quot;name&quot;])</span>
+<span class="sd">        paginated_find(order_by=["name"])</span>
 
 <span class="sd">        # find all models with reversed order by `name` column</span>
-<span class="sd">        paginated_find(order_by=[(&quot;name&quot;, &quot;desc&quot;)])</span>
+<span class="sd">        paginated_find(order_by=[("name", "desc")])</span>
 
 <span class="sd">    :param items_per_page: Number of models to retrieve</span>
 <span class="sd">    :param page: Page to retrieve</span>
 <span class="sd">    :param search_params: A mapping containing equality filters</span>
 <span class="sd">    :param order_by:</span>
 <span class="sd">    :return: A collection of models</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">find_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">)</span>
     <span class="n">paginated_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_paginate_query_by_page</span><span class="p">(</span><span class="n">find_stmt</span><span class="p">,</span> <span class="n">page</span><span class="p">,</span> <span class="n">items_per_page</span><span class="p">)</span>
 
@@ -4997,22 +4997,22 @@ otherwise items after</p>
     <span class="n">is_before_cursor</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CursorPaginatedResult</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Find models using filters and cursor based pagination. Returned results</span>
+<span class="w">    </span><span class="sd">"""Find models using filters and cursor based pagination. Returned results</span>
 <span class="sd">    do include pagination metadata.</span>
 
 <span class="sd">    E.g.</span>
 
 <span class="sd">        # finds all models with name = John</span>
-<span class="sd">        cursor_paginated_find(search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        cursor_paginated_find(search_params={"name":"John"})</span>
 
 <span class="sd">        # finds first 50 models with name = John</span>
-<span class="sd">        cursor_paginated_find(50, search_params={&quot;name&quot;:&quot;John&quot;})</span>
+<span class="sd">        cursor_paginated_find(50, search_params={"name":"John"})</span>
 
-<span class="sd">        # finds first 50 models after the one with &quot;id&quot; 123</span>
-<span class="sd">        cursor_paginated_find(50, CursorReference(column=&quot;id&quot;, value=123))</span>
+<span class="sd">        # finds first 50 models after the one with "id" 123</span>
+<span class="sd">        cursor_paginated_find(50, CursorReference(column="id", value=123))</span>
 
-<span class="sd">        # finds last 50 models before the one with &quot;id&quot; 123</span>
-<span class="sd">        cursor_paginated_find(50, CursorReference(column=&quot;id&quot;, value=123), True)</span>
+<span class="sd">        # finds last 50 models before the one with "id" 123</span>
+<span class="sd">        cursor_paginated_find(50, CursorReference(column="id", value=123), True)</span>
 
 <span class="sd">    :param items_per_page: Number of models to retrieve</span>
 <span class="sd">    :param cursor_reference: A cursor reference containing ordering column</span>
@@ -5021,7 +5021,7 @@ otherwise items after</p>
 <span class="sd">        otherwise items after</span>
 <span class="sd">    :param search_params: A mapping containing equality filters</span>
 <span class="sd">    :return: A collection of models</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">find_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">(</span><span class="n">search_params</span><span class="p">)</span>
     <span class="n">paginated_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cursor_paginated_query</span><span class="p">(</span>
         <span class="n">find_stmt</span><span class="p">,</span>
@@ -5144,14 +5144,14 @@ otherwise items after</p>
 <span class="normal">86</span>
 <span class="normal">87</span>
 <span class="normal">88</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PaginatedResult</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">,</span> <span class="n">Generic</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    The result of a paginated query.</span>
 
 <span class="sd">    :param items: The models returned by the query</span>
 <span class="sd">    :type items: list[MODEL]</span>
 <span class="sd">    :param page_info: The pagination metadata</span>
 <span class="sd">    :type page_info: PageInfo</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]</span>
     <span class="n">page_info</span><span class="p">:</span> <span class="n">PageInfo</span>
@@ -5340,7 +5340,7 @@ otherwise items after</p>
 <span class="normal">72</span>
 <span class="normal">73</span>
 <span class="normal">74</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PageInfo</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Paginated query metadata.</span>
 
 <span class="sd">    :param page: The current page number</span>
@@ -5355,7 +5355,7 @@ otherwise items after</p>
 <span class="sd">    :type has_next_page: bool</span>
 <span class="sd">    :param has_previous_page: True if there is a previous page.</span>
 <span class="sd">    :type has_previous_page: bool</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="n">page</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">items_per_page</span><span class="p">:</span> <span class="nb">int</span>
@@ -5472,14 +5472,14 @@ otherwise items after</p>
 <span class="normal">142</span>
 <span class="normal">143</span>
 <span class="normal">144</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CursorPaginatedResult</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">,</span> <span class="n">Generic</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    The result of a cursor paginated query.</span>
 
 <span class="sd">    :param items: The models returned by the query</span>
 <span class="sd">    :type items: list[MODEL]</span>
 <span class="sd">    :param page_info: The pagination metadata</span>
 <span class="sd">    :type page_info: CursorPageInfo</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]</span>
     <span class="n">page_info</span><span class="p">:</span> <span class="n">CursorPageInfo</span>
@@ -5672,7 +5672,7 @@ if at least one item is returned.</p>
 <span class="normal">128</span>
 <span class="normal">129</span>
 <span class="normal">130</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CursorPageInfo</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Cursor-paginated query metadata.</span>
 
 <span class="sd">    :param items_per_page: The maximum number of items in a page.</span>
@@ -5689,7 +5689,7 @@ if at least one item is returned.</p>
 <span class="sd">    :param end_cursor: The cursor pointing to the last item in the page,</span>
 <span class="sd">    if at least one item is returned.</span>
 <span class="sd">    :type end_cursor: CursorReference | None</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="n">items_per_page</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">total_items</span><span class="p">:</span> <span class="nb">int</span>
@@ -5811,10 +5811,10 @@ if at least one item is returned.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.expand", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "stable", "provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.expand", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "stable", "provider": "mike"}}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
