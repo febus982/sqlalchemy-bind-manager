@@ -461,6 +461,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Bind engines lifecycle">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fastapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FastAPI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#without-a-context-manager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Without a context manager
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1019,6 +1047,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Bind engines lifecycle">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fastapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FastAPI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#without-a-context-manager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Without a context manager
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1117,20 +1173,93 @@ The dictionary keys are used as a reference name for each bind.</p>
 <p>Note that async implementation has several differences from the sync one, make sure
 to check <a href="https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html">SQLAlchemy asyncio documentation</a></p>
 <h2 id="bind-engines-lifecycle">Bind engines lifecycle</h2>
-<p>Engine disposal is handled automatically by <code>SQLAlchemyBindManager</code>. Engines are disposed when:</p>
+<p>Use the manager as a context manager to dispose the engines, and close their pooled connections, when your
+application stops:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Only synchronous engines</span>
+<span class="k">with</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span> <span class="k">as</span> <span class="n">sa_manager</span><span class="p">:</span>
+    <span class="o">...</span>
+
+<span class="c1"># Asynchronous engines, or both kinds</span>
+<span class="k">async</span> <span class="k">with</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span> <span class="k">as</span> <span class="n">sa_manager</span><span class="p">:</span>
+    <span class="o">...</span>
+</code></pre></div>
+<p>The engines are disposed also when the block raises an exception, and the exception is propagated.</p>
+<table>
+<thead>
+<tr>
+<th>Binds in the manager</th>
+<th><code>with</code></th>
+<th><code>async with</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Only synchronous</td>
+<td>Supported</td>
+<td>Supported</td>
+</tr>
+<tr>
+<td>Only asynchronous, or both kinds</td>
+<td>Raises <code>UnsupportedBindError</code></td>
+<td>Supported</td>
+</tr>
+</tbody>
+</table>
+<p>Close the sessions you use before leaving the block: disposing an engine doesn't close the connections
+that are still in use.</p>
+<p>The same manager can be entered again, because SQLAlchemy engines open new connections when they are used
+after disposal. This allows a global manager to be used by an application that restarts in the same process,
+for example in tests.</p>
+<h3 id="fastapi">FastAPI</h3>
+<p>Enter the manager in the <a href="https://fastapi.tiangolo.com/advanced/events/">lifespan</a> of the application:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">asynccontextmanager</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyBindManager</span><span class="p">,</span> <span class="n">SQLAlchemyConfig</span>
+
+<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span>
+    <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
+        <span class="n">engine_url</span><span class="o">=</span><span class="s2">"postgresql+asyncpg://scott:tiger@localhost/test"</span><span class="p">,</span>
+        <span class="n">async_engine</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+
+
+<span class="nd">@asynccontextmanager</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lifespan</span><span class="p">(</span><span class="n">app</span><span class="p">:</span> <span class="n">FastAPI</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">sa_manager</span><span class="p">:</span>
+        <span class="k">yield</span>
+
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span><span class="n">lifespan</span><span class="o">=</span><span class="n">lifespan</span><span class="p">)</span>
+</code></pre></div>
+<h3 id="without-a-context-manager">Without a context manager</h3>
+<p>If the application never enters the manager, the engines are still disposed when:</p>
 <ul>
 <li>The manager instance is garbage collected</li>
 <li>The Python interpreter shuts down (via an <code>atexit</code> handler)</li>
 </ul>
-<p>In some scenarios, such as automated tests, you may need to manually dispose engines to release database connections between tests. The <code>dispose_engines()</code> method is available for this purpose:</p>
-<div class="highlight"><pre><span></span><code><span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
+<p>This is only a safety net. If you can't use a <code>with</code> block, for example because startup and shutdown are
+separate functions, use <a href="https://docs.python.org/3/library/contextlib.html#contextlib.AsyncExitStack"><code>ExitStack</code> or <code>AsyncExitStack</code></a>
+from the standard library:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncExitStack</span>
 
-<span class="c1"># ... use the manager ...</span>
+<span class="n">stack</span> <span class="o">=</span> <span class="n">AsyncExitStack</span><span class="p">()</span>
 
-<span class="c1"># Manually dispose all engines</span>
-<span class="n">sa_manager</span><span class="o">.</span><span class="n">dispose_engines</span><span class="p">()</span>
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">on_startup</span><span class="p">():</span>
+    <span class="k">await</span> <span class="n">stack</span><span class="o">.</span><span class="n">enter_async_context</span><span class="p">(</span><span class="n">sa_manager</span><span class="p">)</span>
+
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">on_shutdown</span><span class="p">():</span>
+    <span class="k">await</span> <span class="n">stack</span><span class="o">.</span><span class="n">aclose</span><span class="p">()</span>
 </code></pre></div>
-<p>This method disposes all engines synchronously, including async engines (using their underlying sync engine).</p>
+<div class="admonition warning">
+<p class="admonition-title">The safety net can't close the connections of asynchronous engines</p>
+<p>Closing an asynchronous connection must be awaited, and the safety net runs synchronously. The pooled connections are
+discarded without being closed, and SQLAlchemy can log a <code>MissingGreenlet</code> error. Use <code>async with</code> if you have
+asynchronous engines.</p>
+</div>
 
 
 

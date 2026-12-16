@@ -1087,6 +1087,8 @@ startup and be globally accessible.</p>
 <p>The Engine is intended to normally be a permanent fixture established up-front
 and maintained throughout the lifespan of an application.</p>
 </blockquote>
+<p>Use it as a context manager around the execution of your application, to
+<a href="../manager/config/#bind-engines-lifecycle">close the connections on shutdown</a>.</p>
 <h3 id="models">Models</h3>
 <p>Models are mapped once per process, usually when their module is imported, and don't depend on the
 bind manager. If you need to create the manager again, for example in each test or when an
