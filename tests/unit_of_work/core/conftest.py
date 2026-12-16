@@ -103,40 +103,38 @@ async def hold_operation(request):
     release_thread = threading.Event()
 
     async def start_in_task(tx) -> None:
-        started = asyncio.Event()
+        entered = asyncio.Event()
 
         async def hold() -> None:
-            try:
-                with tx._operation():
-                    started.set()
-                    await release_task.wait()
-            finally:
-                started.set()
+            with tx._operation():
+                entered.set()
+                await release_task.wait()
 
         task = asyncio.create_task(hold())
         running.append(task)
+        waiter = asyncio.create_task(entered.wait())
         async with asyncio.timeout(TIMEOUT):
-            await started.wait()
-        if task.done():
-            task.result()
+            await asyncio.wait([task, waiter], return_when=asyncio.FIRST_COMPLETED)
+        waiter.cancel()
+        if not entered.is_set():
+            await task  # Raises the error that stopped it
 
     async def start_in_thread(tx) -> None:
-        started = threading.Event()
+        entered = threading.Event()
 
         def hold() -> None:
-            try:
-                with tx._operation():
-                    started.set()
-                    release_thread.wait(TIMEOUT)
-            finally:
-                started.set()
+            with tx._operation():
+                entered.set()
+                release_thread.wait(TIMEOUT)
 
         future = executor.submit(hold)
         running.append(asyncio.wrap_future(future))
+        # A failure ends the future before `entered` is set
         async with asyncio.timeout(TIMEOUT):
-            await asyncio.to_thread(started.wait)
-        if future.done():
-            future.result()
+            while not entered.is_set() and not future.done():
+                await asyncio.sleep(0.001)
+        if not entered.is_set():
+            future.result(TIMEOUT)  # Raises the error that stopped it
 
     with ThreadPoolExecutor() as executor:
         yield start_in_task if request.param == "task" else start_in_thread

@@ -16,15 +16,20 @@
 #  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 #  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+#  DEALINGS IN THE SOFTWARE.
 
 import asyncio
+import threading
 
 import pytest
 
+from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
 from sqlalchemy_bind_manager.exceptions import (
     ConcurrentSessionError,
     NoActiveTransactionError,
 )
+
+from .helpers import TIMEOUT
 
 
 @pytest.fixture
@@ -88,7 +93,8 @@ async def test_cancelled_operation_releases_the_guard(uow, sync_async_cm_wrapper
 
     async with sync_async_cm_wrapper(uow.transaction()) as tx:
         task = asyncio.create_task(child(tx))
-        await started.wait()
+        async with asyncio.timeout(TIMEOUT):
+            await started.wait()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -120,3 +126,20 @@ async def test_close_records_no_running_operation(uow, sync_async_cm_wrapper):
         with tx._operation():
             pass
     assert not tx._guard.in_use
+
+
+def test_leaving_an_operation_while_the_lock_is_held_by_the_same_thread():
+    # Allocating the error can finalise an abandoned generator suspended in
+    # an operation of this guard, which leaves it while the lock is held.
+    guard = OperationGuard()
+
+    def leave_with_the_lock_held() -> None:
+        operation = guard.operation()
+        operation.__enter__()
+        with guard._lock:
+            operation.__exit__(None, None, None)
+
+    thread = threading.Thread(target=leave_with_the_lock_held, daemon=True)
+    thread.start()
+    thread.join(TIMEOUT)
+    assert not thread.is_alive()

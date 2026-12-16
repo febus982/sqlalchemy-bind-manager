@@ -50,7 +50,9 @@ class OperationGuard:
 
     def __init__(self) -> None:
         # Held only while the fields change, never during an operation
-        self._lock = threading.Lock()
+        # Reentrant: leaving an operation can run while this thread holds it,
+        # when a garbage collection finalises an abandoned operation.
+        self._lock = threading.RLock()
         self._owner: object | None = None
         self._depth = 0
         self._closed = False
@@ -92,4 +94,4 @@ class OperationGuard:
         owner = current_owner()
         with self._lock:
             self._closed = True
-            self.in_use = bool(self._depth) and self._owner is not owner
+            self.in_use = self._depth > 0 and self._owner is not owner
