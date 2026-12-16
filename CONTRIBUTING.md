@@ -25,6 +25,23 @@ Here are a few things you can do that will increase the likelihood of your pull 
 - Keep your change as focused as possible. If there are multiple changes you would like to make that are not dependent upon each other, consider submitting them as separate pull requests.
 - Write a [good commit message](http://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html).
 
+## Releasing (maintainers)
+
+Publishing a GitHub release builds the package from the release tag and uploads it to PyPI.
+Any other tag format, or a pre-release flag that doesn't match the tag, stops the release before the build.
+
+| Stage | Tag | PyPI version | "Set as a pre-release" |
+|---|---|---|---|
+| API still changing | `v1.0.0-alpha.1` | `1.0.0a1` | Yes |
+| API settling | `v1.0.0-beta.1` | `1.0.0b1` | Yes |
+| Final unless bugs appear | `v1.0.0-rc.1` | `1.0.0rc1` | Yes |
+| Final | `v1.0.0` | `1.0.0` | No |
+
+- Increase the last number for each new pre-release of the same stage. PyPI versions can't be reused.
+- The final version needs its own new release. Removing the flag from a pre-release publishes nothing.
+- Pre-releases don't update the documentation site.
+- To install the latest pre-release: `pip install --pre sqlalchemy-bind-manager`.
+
 ## Resources
 
 - [How to Contribute to Open Source](https://opensource.guide/how-to-contribute/)
