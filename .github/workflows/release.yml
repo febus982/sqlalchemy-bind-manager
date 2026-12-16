@@ -7,7 +7,30 @@ on:
     types: [ published ]
 
 jobs:
+  # GitHub can't filter release events by tag, so every other job depends on this one.
+  validate:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check release tag and pre-release flag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
+          if [[ ! $TAG =~ $pattern ]]; then
+            echo "::error::Invalid tag '$TAG', use vX.Y.Z or vX.Y.Z-(alpha|beta|rc).N"
+            exit 1
+          fi
+          expected=false
+          if [[ $TAG == *-* ]]; then expected=true; fi
+          if [[ $PRERELEASE != "$expected" ]]; then
+            echo "::error::Tag '$TAG' needs the GitHub pre-release flag to be $expected, it is $PRERELEASE"
+            exit 1
+          fi
+
   build:
+    needs: validate
     outputs:
       version: ${{ steps.docs-version-step.outputs.version }}
     runs-on: ubuntu-latest
@@ -31,6 +54,11 @@ jobs:
       - name: Build package
         run: |
           uv build
+
+      - name: Check built version matches the tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: uv run python scripts/check_release_version.py
 
       - name: Archive the dist folder
         uses: actions/upload-artifact@v7
@@ -78,6 +106,8 @@ jobs:
 
   site:
     needs: build
+    # Pre-releases must not replace the stable documentation
+    if: ${{ !github.event.release.prerelease }}
     uses: ./.github/workflows/reusable-github-pages.yml
     permissions:
       contents: write
