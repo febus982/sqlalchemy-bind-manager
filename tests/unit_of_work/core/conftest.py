@@ -20,6 +20,7 @@
 
 import pytest
 
+from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
 from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
@@ -28,3 +29,24 @@ from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
 @pytest.fixture
 def uow_class(sa_bind):
     return AsyncUnitOfWork if isinstance(sa_bind, SQLAlchemyAsyncBind) else UnitOfWork
+
+
+@pytest.fixture
+async def sa_manager(sa_manager):
+    """Disposes the engines at the end of each test, as applications should."""
+    async with sa_manager:
+        yield sa_manager
+
+
+@pytest.fixture(params=["sync", "async"])
+async def file_bind(request, tmp_path):
+    """A bind on a SQLite file, for tests needing several connections."""
+    if request.param == "async":
+        config = SQLAlchemyConfig(
+            engine_url=f"sqlite+aiosqlite:///{tmp_path}/test.db", async_engine=True
+        )
+    else:
+        config = SQLAlchemyConfig(engine_url=f"sqlite:///{tmp_path}/test.db")
+    manager = SQLAlchemyBindManager({"default": config})
+    async with manager:
+        yield manager.get_binds()["default"]

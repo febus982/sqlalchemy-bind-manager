@@ -24,9 +24,11 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
+from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
+from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
 from sqlalchemy_bind_manager.exceptions import NoActiveTransactionError
 
 
@@ -225,3 +227,51 @@ async def test_subclass_constructor_is_not_called_again(
         assert tx.clock is clock
 
     assert len(calls) == 1
+
+
+class _Base(DeclarativeBase):
+    pass
+
+
+class _Item(_Base):
+    __tablename__ = "item"
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
+@pytest.mark.parametrize("failure", ["exception", "failed_commit", "cancellation"])
+async def test_connection_returns_to_the_pool(
+    file_bind, failure, sync_async_cm_wrapper, sync_async_wrapper
+):
+    is_async = isinstance(file_bind, SQLAlchemyAsyncBind)
+    if failure == "cancellation" and not is_async:
+        pytest.skip("Only asynchronous tasks can be cancelled")
+
+    uow = (AsyncUnitOfWork if is_async else UnitOfWork)([file_bind])
+    pool = file_bind.engine.sync_engine.pool if is_async else file_bind.engine.pool
+    async with sync_async_cm_wrapper(uow.transaction()) as tx:
+        await sync_async_wrapper(
+            tx.session.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY)"))
+        )
+
+    async def block():
+        async with sync_async_cm_wrapper(uow.transaction()) as tx:
+            tx.session.add(_Item(id=1))
+            if failure == "exception":
+                raise ValueError
+            if failure == "failed_commit":
+                tx.session.add(_Item(id=1))
+            if failure == "cancellation":
+                await sync_async_wrapper(tx.session.flush())
+                await asyncio.Event().wait()
+
+    if failure == "cancellation":
+        running = asyncio.create_task(block())
+        await asyncio.sleep(0.1)
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+    else:
+        with pytest.raises(ValueError if failure == "exception" else IntegrityError):
+            await block()
+
+    assert pool.checkedout() == 0
