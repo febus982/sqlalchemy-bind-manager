@@ -12,7 +12,7 @@ with sa_manager.get_session() as session:
 
 # We can also get the `session_class` property of the bind,
 # but this is not recommended.
-with sa_manager.get_bind().session_class()() as session:
+with sa_manager.get_sync_bind().session_class()() as session:
     session.add(o)
     session.commit()
 ```
@@ -79,7 +79,7 @@ you'll need to use a scoped session like this:
 ```python
 from sqlalchemy.orm import scoped_session
 
-session = scoped_session(sa_manager.get_bind().session_class())
+session = scoped_session(sa_manager.get_sync_bind().session_class())
 ```
 
 Handling the life cycle of scoped sessions is not supported by this documentations.

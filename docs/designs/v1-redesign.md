@@ -163,16 +163,17 @@ The sync and async APIs mirror each other. Examples are async unless stated othe
 
 ### Bind manager
 
-Unchanged in role. It gains two typed accessors:
+Unchanged in role. Two typed accessors replace `get_bind()`:
 
 ```python
 bind = sa_manager.get_sync_bind()               # SQLAlchemyBind
 bind = sa_manager.get_async_bind("analytics")   # SQLAlchemyAsyncBind
 ```
 
-`get_bind()` returns a union of the two bind types, so passing its result to a unit of work
-does not type check. The new methods raise `UnsupportedBindError` if the named bind is of
-the other kind. `get_bind()` stays.
+`get_bind()` returned a union of the two bind types, so passing its result to a unit of work
+did not type check. The new methods raise `UnsupportedBindError` if the named bind is of
+the other kind. `get_bind()` is removed from the public API. Code that handles both kinds, such as an
+Alembic environment, uses `get_binds()`.
 
 ### Unit of work
 
@@ -712,6 +713,7 @@ removes.
 
 | V0 | V1 |
 |---|---|
+| `sa_manager.get_bind()` | `sa_manager.get_sync_bind()` or `sa_manager.get_async_bind()` |
 | `Repository(bind=...)`, committing per operation | a slot on a unit of work, which commits on exit |
 | `Repository(session=...)` | a slot on a unit of work |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
@@ -736,7 +738,8 @@ against `__init__`, so it reports the old keywords too. A bind or session passed
 rejected in `__init__`.
 ///
 
-A V0 to V1 migration guide will be written after the implementation, when the final API is known.
+The [V0 to V1 migration guide](../migration-v1.md) is updated by every pull request that changes what
+an application has to do to upgrade.
 
 ## Design decisions
 
@@ -904,7 +907,8 @@ Each phase is one or more pull requests into the `v1` branch, tracked by issues 
 4. **Testing module**: the fakes, built on the real unit of work code, and automatic repository mocks.
 5. **User docs**: rewrite the unit of work, repository usage and life cycle pages, and remove
    the advice to keep repositories in global variables.
-6. **V0 to V1 migration guide**, based on the table above and the final API.
+6. **V0 to V1 migration guide**: a final review of the page built up by the previous phases, against
+   the table above and the final API.
 
 V1 is released only when every phase is complete. The new names are exported from
 `sqlalchemy_bind_manager.repository`.

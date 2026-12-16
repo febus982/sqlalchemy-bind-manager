@@ -11,7 +11,7 @@ be used for repository operations.
 class MyRepo(SQLAlchemyRepository):
     _model = MyModel
 
-bind = sa_manager.get_bind()
+bind = sa_manager.get_sync_bind()
 uow = UnitOfWork(bind)
 uow.register_repository("repo_a", MyRepo)
 # args and kwargs are forwarded so we can also use directly `SQLAlchemyRepository` class

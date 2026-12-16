@@ -38,6 +38,7 @@ from sqlalchemy.orm.decl_api import DeclarativeMeta, registry
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
     NotInitializedBindError,
+    UnsupportedBindError,
 )
 
 
@@ -177,7 +178,7 @@ class SQLAlchemyBindManager:
         """
         return {k: b.registry_mapper.metadata for k, b in self.__binds.items()}
 
-    def get_bind(
+    def __get_bind(
         self, bind_name: str = DEFAULT_BIND_NAME
     ) -> SQLAlchemyBind | SQLAlchemyAsyncBind:
         """
@@ -190,6 +191,38 @@ class SQLAlchemyBindManager:
             return self.__binds[bind_name]
         except KeyError:
             raise NotInitializedBindError("Bind not initialized")
+
+    def get_sync_bind(self, bind_name: str = DEFAULT_BIND_NAME) -> SQLAlchemyBind:
+        """
+        Returns a synchronous bind object by name.
+
+        :param bind_name: A registered bind name
+        :return: a synchronous bind object
+        :raises NotInitializedBindError: if the bind does not exist
+        :raises UnsupportedBindError: if the bind is asynchronous
+        """
+        bind = self.__get_bind(bind_name)
+        if not isinstance(bind, SQLAlchemyBind):
+            raise UnsupportedBindError(
+                f"Bind `{bind_name}` is not an instance of SQLAlchemyBind"
+            )
+        return bind
+
+    def get_async_bind(self, bind_name: str = DEFAULT_BIND_NAME) -> SQLAlchemyAsyncBind:
+        """
+        Returns an asynchronous bind object by name.
+
+        :param bind_name: A registered bind name
+        :return: an asynchronous bind object
+        :raises NotInitializedBindError: if the bind does not exist
+        :raises UnsupportedBindError: if the bind is synchronous
+        """
+        bind = self.__get_bind(bind_name)
+        if not isinstance(bind, SQLAlchemyAsyncBind):
+            raise UnsupportedBindError(
+                f"Bind `{bind_name}` is not an instance of SQLAlchemyAsyncBind"
+            )
+        return bind
 
     def get_binds(self) -> Mapping[str, SQLAlchemyBind | SQLAlchemyAsyncBind]:
         """
@@ -206,7 +239,7 @@ class SQLAlchemyBindManager:
         :param bind_name: A registered bind name
         :return: the registered registry_mapper
         """
-        return self.get_bind(bind_name).registry_mapper
+        return self.__get_bind(bind_name).registry_mapper
 
     def get_session(self, bind_name: str = DEFAULT_BIND_NAME) -> Session | AsyncSession:
         """
@@ -216,7 +249,7 @@ class SQLAlchemyBindManager:
         :param bind_name: A registered bind name
         :return: The SQLAlchemy Session object
         """
-        return self.get_bind(bind_name).session_class()
+        return self.__get_bind(bind_name).session_class()
 
 
 @atexit.register

@@ -16,7 +16,9 @@ def test_repository_fails_if_not_correct_bind(
     wrong_bind = "sync" if repository_class is SQLAlchemyAsyncRepository else "async"
 
     with pytest.raises(UnsupportedBindError):
-        repository_class(bind=sa_manager.get_bind(wrong_bind), model_class=model_class)
+        repository_class(
+            bind=sa_manager.get_binds()[wrong_bind], model_class=model_class
+        )
 
 
 def test_repository_fails_if_both_bind_and_session(repository_class, model_class):

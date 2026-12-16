@@ -11,7 +11,7 @@ class MyModel(declarative_base):
 
 # Direct usage
 repo_instance = SQLAlchemyRepository(
-    sa_manager.get_bind(),
+    sa_manager.get_sync_bind(),
     model_class=MyModel
 )
 
@@ -22,7 +22,7 @@ class ModelRepository(SQLAlchemyRepository[MyModel]):
     def _some_custom_method_implemented(self):
         ...
 
-repo_instance_2 = ModelRepository(sa_manager.get_bind())
+repo_instance_2 = ModelRepository(sa_manager.get_sync_bind())
 ```
 
 The classes provide some common use methods:

@@ -29,9 +29,10 @@ class NotInitializedBindError(Exception):
 
 class UnsupportedBindError(Exception):
     """
-    Raised when the internal session handler is given an unsupported bind object.
+    Raised when a bind object is not of the required kind.
     Usually it happens when Async and Sync implementation are mixed up
-    (i.e. initializing an `AsyncUnitOfWork` instance with a Sync bind)
+    (i.e. initializing an `AsyncUnitOfWork` instance with a Sync bind,
+    or requesting an async bind using `get_sync_bind()`)
     """
 
     pass

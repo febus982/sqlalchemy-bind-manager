@@ -28,7 +28,7 @@ bind_config = {
 
 sa_manager = SQLAlchemyBindManager(config=bind_config)
 
-class BookModel(sa_manager.get_bind().declarative_base):
+class BookModel(sa_manager.get_async_bind().declarative_base):
     id = Column(Integer)
     title = Column(String)
 ################################################################
@@ -67,7 +67,7 @@ def run_migrations_offline() -> None:
     engines = {}
     for name in db_names:
         engines[name] = {}
-        engines[name]["url"] = sa_manager.get_bind(name).engine.url
+        engines[name]["url"] = sa_manager.get_binds()[name].engine.url
 
     for name, rec in engines.items():
         logger.info(f"Migrating database {name}")
@@ -108,7 +108,7 @@ async def run_migrations_online() -> None:
     engines = {}
     for name in db_names:
         engines[name] = {}
-        engines[name]["engine"] = sa_manager.get_bind(name).engine
+        engines[name]["engine"] = sa_manager.get_binds()[name].engine
 
     for name, rec in engines.items():
         engine = rec["engine"]
