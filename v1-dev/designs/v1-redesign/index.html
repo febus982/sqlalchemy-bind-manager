@@ -2073,6 +2073,8 @@ itself, and without every caller having to pass events back up:</p>
   remaining hooks do not run. It tells "committed, but a side effect failed" apart from "the
   transaction failed". <strong>Do not retry the transaction on this error.</strong></li>
 <li>Hooks registered inside a <code>savepoint()</code> that rolls back are discarded with it.</li>
+<li>Cancellation and other <code>BaseException</code>s propagate unchanged, and the remaining hooks do not
+  run.</li>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title">Hooks are not durable</p>
@@ -2119,6 +2121,22 @@ transaction.</p>
     <span class="k">except</span> <span class="n">IntegrityError</span><span class="p">:</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"audit entry skipped"</span><span class="p">)</span>
 </code></pre></div>
+<p>Catch the exception outside the <code>savepoint()</code> block. If a failed flush is swallowed inside it,
+the exit of the block raises <code>PendingRollbackError</code>.</p>
+<p>The outer transaction stays usable after a failed savepoint, with two exceptions. Entering the
+block flushes the changes already pending: if that flush fails, the outer transaction is lost,
+even when the error is caught outside the block. And cancelling a task, or a timeout, while a
+statement is running invalidates the connection: the outer block raises <code>PendingRollbackError</code>
+when it exits, its rows are lost and its hooks do not run. Cancelling between statements is safe.</p>
+<p>A model changed inside a savepoint that rolls back is expired. Reading it in async code raises
+<code>MissingGreenlet</code>. A model not changed inside the savepoint stays readable.</p>
+<div class="admonition warning">
+<p class="admonition-title">SQLite with <code>pysqlite</code> and <code>aiosqlite</code></p>
+<p>By default these drivers do not send <code>BEGIN</code> until the first write. A savepoint opened before any
+write therefore survives a rollback of the outer transaction, and a textual <code>INSERT</code> in it
+persists even after a <code>read_only=True</code> block. Write first, or see
+<a href="https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#sqlite-transactions">SQLAlchemy's notes on SQLite transactions</a>.</p>
+</div>
 <details class="tip">
 <summary>How nesting is detected, and what is not caught</summary>
 <p>The unit of work keeps a marker in a <code>ContextVar</code>: an identifier of the unit of work, and the task
