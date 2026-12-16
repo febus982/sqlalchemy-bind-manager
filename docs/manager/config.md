@@ -108,9 +108,9 @@ This will make sure we initialise a `SQLAlchemyAsyncBind` object, containing `As
 The interfaces are exactly the same, however you'll need to `await` the relevant functions in SQLAlchemy. E.g.:
 
 ```python
-async with sa_manager.get_session() as session:
+async with sa_manager.get_session() as session, session.begin():
     session.add(o)
-    await session.commit()
+    await session.flush()  # `o` has its primary key now
 ```
 
 Note that async implementation has several differences from the sync one, make sure
