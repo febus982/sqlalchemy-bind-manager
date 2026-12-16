@@ -34,6 +34,30 @@ The `SQLAlchemyBind` class has the following attributes:
 
 The `SQLAlchemyBindManager` provides the `get_session` helper method to get a `Session` object without using the `SQLAlchemyBind`.
 
+### Using models after a commit
+
+SQLAlchemy expires models after a commit by default: the next time you read an attribute, it is loaded again from
+the database. That fails once the session is closed, and repositories and units of work close it right after the commit.
+
+For this reason the bind manager sets `expire_on_commit=False`, unless you provide a value in `session_options`:
+
+| `expire_on_commit` | Reading a model after its transaction is committed and closed |
+|---|---|
+| `False`, the default of the bind manager | Works, and returns the values the model had at the commit |
+| `True`, the default of SQLAlchemy | Raises `DetachedInstanceError` |
+
+Both are valid choices. Use `True` if you want to prevent models from being used outside their transaction, and read
+the values you need before it ends:
+
+```python
+config = SQLAlchemyConfig(
+    engine_url="sqlite:///./sqlite.db",
+    session_options=dict(expire_on_commit=True),
+)
+```
+
+With `False`, remember that the values are not updated if the database changes later.
+
 ## Multiple databases configuration
 
 `SQLAlchemyBindManager` accepts also multiple databases configuration, provided as a dictionary.

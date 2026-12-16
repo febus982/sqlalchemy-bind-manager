@@ -616,7 +616,24 @@ class CreateOrder:
         return OrderDTO.from_model(order)
 ```
 
-Models stay readable after the block, because binds default to `expire_on_commit=False`.
+Both `order.order_id` in the hook and `OrderDTO.from_model(order)` read the model after the commit, when
+the session is already closed. This works because binds default to `expire_on_commit=False`.
+
+/// note | Applications can choose `expire_on_commit=True`
+
+The unit of work respects the `session_options` of the bind, and does not enforce a value. With `True`,
+SQLAlchemy expires the models when it commits, and they can't be loaded again because the session is closed:
+
+| Reading a model | `False` (default) | `True` |
+|---|---|---|
+| inside the block | works | works |
+| in an `after_commit()` hook | works | `DetachedInstanceError` |
+| after the block | works | `DetachedInstanceError` |
+| after a `read_only=True` block | works | works, because nothing is committed |
+
+`True` prevents models from being used outside their transaction. The application then reads what it needs
+inside the block, for example `order_id = order.order_id` before registering the hook.
+///
 
 /// note | Columns computed by the database on update
 
