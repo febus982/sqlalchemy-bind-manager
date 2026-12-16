@@ -77,18 +77,23 @@ class OperationGuard:
 
     def enter_or_close(self) -> bool:
         """
-        Starts an operation if possible, and closes the guard otherwise. The
-        other owner can't leave in between, so it still closes the session.
+        Starts an operation, or closes the guard if another task or thread is
+        inside: `in_use` is then True, so its last operation closes the session.
 
         :return: False if the guard is closed: the caller must not touch the
             session
         """
+        owner = current_owner()
         with self._lock:
-            try:
-                self.enter()
-            except (ConcurrentSessionError, NoActiveTransactionError):
-                self.close()
+            if self._closed:
                 return False
+            # Creating an object here, even an exception, can trigger a garbage
+            # collection that finalises the other operation before `in_use` is set.
+            if self._depth and self._owner is not owner:
+                self._closed = self.in_use = True
+                return False
+            self._owner = owner
+            self._depth += 1
             return True
 
     def leave(self) -> bool:

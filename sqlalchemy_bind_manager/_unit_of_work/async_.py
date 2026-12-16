@@ -156,6 +156,10 @@ class AsyncUnitOfWork(
         transaction is over: `tx` can't be used any more, and nothing is
         committed, even if the caller catches the exception.
 
+        Wait for child tasks before leaving the transaction block: a
+        savepoint they still have open is committed with it, and is not rolled
+        back if its block raises afterwards.
+
         Savepoints can be nested, and are allowed in read-only transactions.
 
         :raises NoActiveTransactionError: outside of a transaction, or if the
@@ -163,7 +167,8 @@ class AsyncUnitOfWork(
         :raises ConcurrentSessionError: if the block starts or ends while
             another task is running an operation of this transaction
         """
-        # Exiting it exits `session.begin_nested()`, but only when told to
+        # Holds `session.begin_nested()`, so that its exit can be skipped when the
+        # session is in use
         savepoint = AsyncExitStack()
         with self._discard_hooks_on_failure():
             session, guard = self._enter_operation()

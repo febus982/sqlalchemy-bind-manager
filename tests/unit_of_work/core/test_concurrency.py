@@ -22,6 +22,7 @@
 import asyncio
 import inspect
 import threading
+from contextlib import suppress
 
 import pytest
 from sqlalchemy import event, text
@@ -30,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
+from sqlalchemy_bind_manager._unit_of_work import guard as guard_module
 from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
 from sqlalchemy_bind_manager.exceptions import (
     ConcurrentSessionError,
@@ -682,6 +684,7 @@ async def test_transaction_is_over_after_a_savepoint_left_in_use(
             tx.after_commit(lambda: calls.append("hook"))
             with pytest.raises(type(error) if error else ConcurrentSessionError):
                 async with sync_async_cm_wrapper(tx.savepoint()):
+                    tx.after_commit(lambda: calls.append("inner"))
                     await hold_operation(tx)
                     if error:
                         raise error
@@ -747,6 +750,48 @@ async def test_enclosing_savepoint_after_a_savepoint_left_in_use(
     assert closed.count(session) == 1
     assert pool.checkedout() == 0
     assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 0
+
+
+async def test_abandoned_operation_finalised_when_a_savepoint_ends(
+    file_bind, pool, closed, monkeypatch, sync_async_cm_wrapper, sync_async_wrapper
+):
+    if isinstance(file_bind, SQLAlchemyAsyncBind):
+        pytest.skip("The event loop finalises async generators, not the collector")
+
+    uow = new_uow(file_bind)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
+    error = ValueError("savepoint")
+
+    class CollectingError(ConcurrentSessionError):
+        """Creating it finalises the operation, as a garbage collection can."""
+
+        def __init__(self, *args) -> None:
+            super().__init__(*args)
+            operation.gen.close()
+
+    async def abandon() -> None:
+        operation.__enter__()
+
+    # The rows tell whether the block ended the transaction
+    with suppress(ConcurrentSessionError):
+        with uow.transaction() as tx:
+            session = tx.session
+            operation = tx._operation()
+            with pytest.raises(ValueError) as raised:
+                with tx.savepoint():
+                    session.execute(INSERT)
+                    await asyncio.create_task(abandon())
+                    monkeypatch.setattr(
+                        guard_module, "ConcurrentSessionError", CollectingError
+                    )
+                    raise error
+            assert raised.value is error
+
+    # Does nothing if the operation was already finalised
+    operation.gen.close()
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == 0
+    assert closed.count(session) == 1
+    assert pool.checkedout() == 0
 
 
 async def test_gather_in_a_savepoint(

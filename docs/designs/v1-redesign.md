@@ -603,6 +603,11 @@ use. Going on could commit the changes it should undo. Catching the exception do
   propagates.
 - No hook runs, and the last operation to end closes the session.
 
+Wait for child tasks before leaving the transaction block: a savepoint they still have open is
+committed with it, if no operation is running. Leaving that savepoint cleanly afterwards raises
+`NoActiveTransactionError`. If its block raises, its own exception propagates, but the changes are
+already committed.
+
 ## New exceptions
 
 | Exception | Raised when |
