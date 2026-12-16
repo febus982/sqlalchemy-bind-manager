@@ -42,5 +42,10 @@
     "version": "0.9",
     "title": "0.9",
     "aliases": []
+  },
+  {
+    "version": "v1-dev",
+    "title": "v1-dev",
+    "aliases": []
   }
 ]
