@@ -57,3 +57,8 @@ def test_session_without_transaction(sa_bind, uow_class):
     uow = uow_class([sa_bind])
     with pytest.raises(NoActiveTransactionError, match=r"transaction\(\)"):
         uow.session
+
+
+async def test_several_binds_mention_two_phase_commit(sa_bind, uow_class):
+    with pytest.raises(InvalidConfigError, match="two-phase commit"):
+        uow_class([sa_bind, sa_bind])

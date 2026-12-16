@@ -139,9 +139,14 @@ class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
         :raises InvalidConfigError: if `binds` is not a sequence with exactly one bind
         :raises UnsupportedBindError: if the bind is of the wrong kind (sync/async)
         """
-        if not isinstance(binds, Sequence) or len(binds) != 1:
+        if not isinstance(binds, Sequence) or not binds:
             raise InvalidConfigError(
                 "Pass a sequence containing exactly one bind, e.g. [bind]."
+            )
+        if len(binds) > 1:
+            raise InvalidConfigError(
+                "Several binds can't be committed atomically, because two-phase commit "
+                "is not supported yet. Create a unit of work for each bind."
             )
         bind = binds[0]
         if not isinstance(bind, SQLAlchemyBind | SQLAlchemyAsyncBind):
