@@ -1,7 +1,8 @@
 # V1 redesign: typed, explicit unit of work
 
 This document describes the planned redesign of session and transaction management
-for the V1 release.
+for the V1 release. V1 is a new major version and a clean break: the current session, unit of
+work and repository construction APIs are replaced, not deprecated.
 
 The short version: **the repository stops deciding when to commit.** A unit of work is a
 short-lived, single-use object that owns one session and one transaction. You declare the
@@ -166,7 +167,7 @@ bind = sa_manager.get_async_bind("analytics")   # SQLAlchemyAsyncBind
 
 `get_bind()` returns a union of the two bind types, so passing its result to a unit of work
 does not type check. The new methods raise `UnsupportedBindError` if the named bind is of
-the other kind. `get_bind()` stays, and is not deprecated.
+the other kind. `get_bind()` stays.
 
 ### Unit of work
 
@@ -192,7 +193,7 @@ class AsyncUnitOfWork:
 `Callable[[], None]`.
 
 - The constructor takes a **list of binds**, which in V1 must contain exactly one. An empty
-  list, or more than one bind, raises `InvalidConfigError`. Writing to several databases needs
+  list, more than one bind, or a bare bind raises `InvalidConfigError`. Writing to several databases needs
   two-phase commit, see [Limitations](#limitations).
 - Entering creates a **plain** session from the bind's `session_class` and begins a transaction.
   There is no session registry.
@@ -592,52 +593,29 @@ Everything else is internal and may change without notice. A subclass that overr
 `__init__` must accept the unit of work and pass it to `super().__init__()` before it can be
 used in a slot.
 
-## Migration
+## Breaking changes
 
-No public API is removed in the V1 release. The legacy entry points keep working and emit
-`DeprecationWarning`.
+V1 has no compatibility layer and no deprecation period. Supporting both models would mean
+keeping a session registry and two meanings of the same classes, which is what this redesign
+removes.
 
-| Today | V1 | Next major |
-|---|---|---|
-| `Repository(bind=...)` | warns; each call runs in an implicit unit of work, so it still commits per operation | removed |
-| `Repository(session=...)` | warns; the caller still owns the session | removed |
-| `UnitOfWork(bind)` / `UnitOfWork(bind=...)` | warns; treated as a list of one bind | removed |
-| `uow.transaction()` | warns; each call runs on its own session | removed |
-| `register_repository()` / `uow.repository(name)` | warns | removed |
-| `_get_session()` in subclasses | warns; behaviour depends on how the repository was built, see below | removed |
-| `RepositoryNotFoundError` | kept while `register_repository()` lives | removed |
-| `SessionHandler` / `AsyncSessionHandler` | private, removed | |
-| `_external_session` / `_session_handler` | private, removed | |
+| V0 | V1 |
+|---|---|
+| `Repository(bind=...)`, committing per operation | a slot on a unit of work, which commits on exit |
+| `Repository(session=...)` | a slot on a unit of work |
+| `UnitOfWork(bind)` | `UnitOfWork([bind])` |
+| `with uow.transaction():` on a shared instance | `with AppUnitOfWork([bind]) as uow:`, a new instance each time |
+| `uow.transaction(read_only=True)` | `AppUnitOfWork([bind], read_only=True)`, which also raises on detected writes |
+| `register_repository()` / `uow.repository(name)` | `repository()` / `async_repository()` slots |
+| `self._get_session()` in subclasses | `self._session` and `self._operation()` |
+| `RepositoryNotFoundError` | removed, a missing slot is an `AttributeError` |
+| `SessionHandler` / `AsyncSessionHandler` (private) | removed |
 
-Details that matter when implementing the shims:
+Old code must fail loudly rather than behave differently. In particular, constructing a
+repository from a bind or a session raises `InvalidConfigError`, with a message that points to the
+unit of work.
 
-- **The class names do not change.** `UnitOfWork` and `AsyncUnitOfWork` carry both APIs during
-  the deprecation window. The single-use rule applies to
-  `with uow:`, not to `transaction()`, which can still be called repeatedly and from several
-  tasks on one shared instance.
-- **A single bind is accepted only as a deprecated form.** It is an overload marked
-  `@deprecated`, so type checkers report it as well. It does not accept `read_only`, which is
-  new in V1.
-- **Registered repositories resolve their session per call.** A reference taken before
-  `transaction()` must keep working, and two tasks sharing the unit of work must not share a
-  session. That takes a `ContextVar` private to the shim. The new code path has none.
-- **Constructors stay compatible.** The first positional argument of a repository used to be a
-  bind and is now a unit of work, so it is dispatched on its runtime type. The `bind=` and
-  `session=` keywords keep working, and `register_repository()` still passes `session=` to
-  custom constructors.
-- **`_get_session()` follows the repository's owner.** In a unit of work it yields
-  `self._session` and leaves the commit to the boundary. On a repository constructed from a
-  bind it opens the implicit unit of work, so custom methods still commit when its block
-  exits, and `commit=False` still rolls back.
-- **`transaction(read_only=True)` does not raise on writes**, as today. It only rolls back.
-
-/// warning | Behaviour changes for the changelog
-
-- Writes always flush, including with `Repository(session=...)`. Primary keys are populated
-  and integrity errors raise earlier than before.
-- Reads no longer commit. This already shipped in
-  [#94](https://github.com/febus982/sqlalchemy-bind-manager/pull/94).
-///
+A V0 to V1 migration guide will be written after the implementation, when the final API is known.
 
 ## Design decisions
 
@@ -720,9 +698,7 @@ the caller. That is the correct trade for a repository.
     type: tip
 
 A single function that infers sync or async from the owner class cannot be expressed in static
-typing. During the deprecation window `repository()` shares its name with the deprecated
-`uow.repository(name)` method. One is a module-level function and the other a method, so they
-do not conflict.
+typing.
 ///
 
 ## Limitations
@@ -735,8 +711,8 @@ consistency is enough, use an outbox.
 /// details | Could it be added later?
     type: tip
 
-Yes, without changing slots, repositories or the type of `binds`. A model is mapped on its bind's registry, so a unit
-of work given several binds can route each model to its database:
+Yes, without changing slots, repositories or the type of `binds`. A model is mapped on its bind's
+registry, so a unit of work given several binds can route each model to its database:
 
 ```python
 class AppUnitOfWork(AsyncUnitOfWork):
@@ -757,19 +733,21 @@ Each phase ends with `make check` passing and coverage at the configured 100%.
 1. **Unit of work core**, sync and async: lifecycle, `read_only`, savepoints, hooks, the
    concurrency guard, exceptions, and the typed bind accessors.
 2. **Repositories** on top of it: new constructor, `_session`, `_operation()`, flush on write.
-   The legacy shims land in the same phase, so no intermediate state breaks existing users.
+   The session handlers and the old construction paths are deleted here.
 3. **Slots**, with typing tests.
 4. **Testing module**, with tests proving the fakes match the real classes.
 5. **User docs**: rewrite the unit of work, repository usage and life cycle pages, and remove
    the advice to keep repositories in global variables.
+6. **V0 to V1 migration guide**, based on the table above and the final API.
 
-The new names are exported from `sqlalchemy_bind_manager.repository`, next to the existing
-ones.
+V1 is released only when every phase is complete. The new names are exported from
+`sqlalchemy_bind_manager.repository`.
 
 The release is done when, in addition to the semantics above:
 
-- every deprecation path has a test for its warning and its preserved behaviour
-- there are regression tests for the cross-task session mismatch and the registry growth
+- tests show that concurrent tasks and threads, each with its own unit of work, never share a
+  session, and that no session is retained after its block
+- tests show that the V0 construction paths raise the documented errors
 - mypy checks a module that uses `assert_type` to prove that `uow.books` is
   `SQLAlchemyAsyncRepository[BookModel]`, that `await uow.books.get(1)` is `BookModel`, that a
   custom repository resolves to its own class, and that `AppUnitOfWork` satisfies a protocol
