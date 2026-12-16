@@ -1994,6 +1994,11 @@ validation consumes a generator, so nothing is saved or deleted and no error is 
 <td>none can be registered</td>
 </tr>
 <tr>
+<td>clean exit, <code>read_only=True</code>, with unflushed changes</td>
+<td><code>ROLLBACK</code>, <code>ReadOnlyTransactionError</code></td>
+<td>none can be registered</td>
+</tr>
+<tr>
 <td>exception in the block</td>
 <td><code>ROLLBACK</code>, exception propagates</td>
 <td>do not run</td>
@@ -2016,6 +2021,9 @@ validation consumes a generator, so nothing is saved or deleted and no error is 
 <p>Closing the session rolls back the database transaction and leaves loaded models readable.
 <code>session.rollback()</code> also expires every model, whatever <code>expire_on_commit</code> says, so reading
 <code>book.title</code> after a read-only block would raise <code>DetachedInstanceError</code>.</p>
+<p>The exception is a failed flush, in the block or at the start of the commit: SQLAlchemy then rolls
+back by itself and expires the loaded models, also with <code>expire_on_commit=False</code>. When the flush
+succeeds and the database refuses the <code>COMMIT</code>, such as for a deferred constraint, they stay readable.</p>
 </details>
 <p>There is no attempt to guess whether anything was written. A block that only reads, and does
 not say so, ends with a <code>COMMIT</code> that has nothing in it. See
@@ -2026,11 +2034,15 @@ not say so, ends with a <code>COMMIT</code> that has nothing in it. See
 </code></pre></div>
 <p><code>read_only=True</code> replaces the final commit with a rollback. Nothing persists, whatever ran
 inside the block. Models loaded inside it stay readable afterwards.</p>
+<p>The unit of work owns the commit and the rollback, so code in any block must not call
+<code>commit()</code> or <code>rollback()</code> on <code>tx.session</code>. In a read-only block, such a commit would persist
+textual SQL.</p>
 <p>So that a mistaken write is an error rather than a silent rollback, these raise
 <code>ReadOnlyTransactionError</code>:</p>
 <ul>
 <li>a flush with pending changes, which covers every repository write (<code>before_flush</code>)</li>
 <li><code>session.execute()</code> with an <code>insert()</code>, <code>update()</code> or <code>delete()</code> (<code>do_orm_execute</code>)</li>
+<li>leaving the block with changes that were never flushed, such as a modified model</li>
 <li>registering an <code>after_commit()</code> hook, since there will be no commit</li>
 </ul>
 <p>Textual SQL, <code>session.connection()</code> and the <code>bulk_*</code> methods do not trigger those events.
@@ -2109,12 +2121,12 @@ transaction.</p>
 </code></pre></div>
 <details class="tip">
 <summary>How nesting is detected, and what is not caught</summary>
-<p>The unit of work keeps a marker in a <code>ContextVar</code>: the active <code>tx</code>, and the task or thread that
-opened it. <code>transaction()</code> refuses when the marker is active and has the same owner. The marker is
-only used to refuse, never to find a session, so a missed case opens an independent transaction
-rather than using the wrong session.</p>
-<p>On exit, mark <code>tx</code> as inactive instead of relying on a <code>ContextVar</code> reset token. A framework can
-run the exit in a different context, where resetting the token fails.</p>
+<p>The unit of work keeps a marker in a <code>ContextVar</code>: an identifier of the unit of work, and the task
+or thread that opened the transaction. <code>transaction()</code> refuses when the marker is active and has
+the same owner. The marker is only used to refuse, never to find a session, so a missed case
+opens an independent transaction rather than using the wrong session.</p>
+<p>On exit, make the marker inactive instead of relying on a <code>ContextVar</code> reset token. A framework
+can run the exit in a different context, where resetting the token fails.</p>
 <p>These cases are not caught:</p>
 <ul>
 <li><strong>A child task or another thread</strong>, when the block is still open. A background job may open its
@@ -2242,7 +2254,46 @@ domain completely, type the member with your own repository protocol.</p>
 
         <span class="k">return</span> <span class="n">OrderDTO</span><span class="o">.</span><span class="n">from_model</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 </code></pre></div>
-<p>Models stay readable after the block, because binds default to <code>expire_on_commit=False</code>.</p>
+<p>Both <code>order.order_id</code> in the hook and <code>OrderDTO.from_model(order)</code> read the model after the commit, when
+the session is already closed. This works because binds default to <code>expire_on_commit=False</code>.</p>
+<div class="admonition note">
+<p class="admonition-title">Applications can choose <code>expire_on_commit=True</code></p>
+<p>The unit of work respects the <code>session_options</code> of the bind, and does not enforce a value. With <code>True</code>,
+SQLAlchemy expires the models when it commits, and they can't be loaded again because the session is closed:</p>
+<table>
+<thead>
+<tr>
+<th>Reading a model</th>
+<th><code>False</code> (default)</th>
+<th><code>True</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>inside the block</td>
+<td>works</td>
+<td>works</td>
+</tr>
+<tr>
+<td>in an <code>after_commit()</code> hook</td>
+<td>works</td>
+<td><code>DetachedInstanceError</code></td>
+</tr>
+<tr>
+<td>after the block</td>
+<td>works</td>
+<td><code>DetachedInstanceError</code></td>
+</tr>
+<tr>
+<td>after a <code>read_only=True</code> block</td>
+<td>works</td>
+<td>works, because nothing is committed</td>
+</tr>
+</tbody>
+</table>
+<p><code>True</code> prevents models from being used outside their transaction. The application then reads what it needs
+inside the block, for example <code>order_id = order.order_id</code> before registering the hook.</p>
+</div>
 <div class="admonition note">
 <p class="admonition-title">Columns computed by the database on update</p>
 <p>After an <code>UPDATE</code>, SQLAlchemy does not read back a column with a server-side <code>onupdate</code>, such as

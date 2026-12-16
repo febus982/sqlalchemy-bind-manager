@@ -898,6 +898,39 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.NoActiveTransactionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NoActiveTransactionError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.TransactionAlreadyActiveError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TransactionAlreadyActiveError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.ReadOnlyTransactionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ReadOnlyTransactionError
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1110,6 +1143,39 @@
     <span class="md-ellipsis">
       
         RepositoryNotFoundError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.NoActiveTransactionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NoActiveTransactionError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.TransactionAlreadyActiveError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TransactionAlreadyActiveError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.ReadOnlyTransactionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ReadOnlyTransactionError
       
     </span>
   </a>
@@ -1505,6 +1571,141 @@ with the unit of work instance.</p>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Raised when trying to use a repository that has not been registered</span>
 <span class="sd">    with the unit of work instance.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.NoActiveTransactionError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.NoActiveTransactionError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when the session of a unit of work is requested outside of a transaction.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">89</span>
+<span class="normal">90</span>
+<span class="normal">91</span>
+<span class="normal">92</span>
+<span class="normal">93</span>
+<span class="normal">94</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">NoActiveTransactionError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when the session of a unit of work is requested outside of a transaction.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.TransactionAlreadyActiveError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.TransactionAlreadyActiveError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when a transaction is started on a unit of work that already has one active
+in the same task or thread.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 97</span>
+<span class="normal"> 98</span>
+<span class="normal"> 99</span>
+<span class="normal">100</span>
+<span class="normal">101</span>
+<span class="normal">102</span>
+<span class="normal">103</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">TransactionAlreadyActiveError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when a transaction is started on a unit of work that already has one active</span>
+<span class="sd">    in the same task or thread.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.ReadOnlyTransactionError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.ReadOnlyTransactionError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when a write is detected in a read-only transaction.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">106</span>
+<span class="normal">107</span>
+<span class="normal">108</span>
+<span class="normal">109</span>
+<span class="normal">110</span>
+<span class="normal">111</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ReadOnlyTransactionError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when a write is detected in a read-only transaction.</span>
 <span class="sd">    """</span>
 
     <span class="k">pass</span>

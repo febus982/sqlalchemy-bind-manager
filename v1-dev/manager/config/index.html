@@ -428,6 +428,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Single database configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#using-models-after-a-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Using models after a commit
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1014,6 +1031,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Single database configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#using-models-after-a-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Using models after a commit
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1127,6 +1161,36 @@ kinds: it returns all the binds in a dictionary, by name.</p>
 <li><code>metadata</code>: The <code>MetaData</code> provided to the manager for this bind, or <code>None</code>. See <a href="../models/">models setup</a></li>
 </ul>
 <p>The <code>SQLAlchemyBindManager</code> provides the <code>get_session</code> helper method to get a <code>Session</code> object without using the <code>SQLAlchemyBind</code>.</p>
+<h3 id="using-models-after-a-commit">Using models after a commit</h3>
+<p>SQLAlchemy expires models after a commit by default: the next time you read an attribute, it is loaded again from
+the database. That fails once the session is closed, and repositories and units of work close it right after the commit.</p>
+<p>For this reason the bind manager sets <code>expire_on_commit=False</code>, unless you provide a value in <code>session_options</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>expire_on_commit</code></th>
+<th>Reading a model after its transaction is committed and closed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>False</code>, the default of the bind manager</td>
+<td>Works, and returns the values the model had at the commit</td>
+</tr>
+<tr>
+<td><code>True</code>, the default of SQLAlchemy</td>
+<td>Raises <code>DetachedInstanceError</code></td>
+</tr>
+</tbody>
+</table>
+<p>Both are valid choices. Use <code>True</code> if you want to prevent models from being used outside their transaction, and read
+the values you need before it ends:</p>
+<div class="highlight"><pre><span></span><code><span class="n">config</span> <span class="o">=</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
+    <span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./sqlite.db"</span><span class="p">,</span>
+    <span class="n">session_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">expire_on_commit</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>With <code>False</code>, remember that the values are not updated if the database changes later.</p>
 <h2 id="multiple-databases-configuration">Multiple databases configuration</h2>
 <p><code>SQLAlchemyBindManager</code> accepts also multiple databases configuration, provided as a dictionary.
 The dictionary keys are used as a reference name for each bind.</p>
@@ -1166,9 +1230,9 @@ The dictionary keys are used as a reference name for each bind.</p>
 </code></pre></div>
 <p>This will make sure we initialise a <code>SQLAlchemyAsyncBind</code> object, containing <code>AsyncEngine</code> and <code>AsyncSession</code>.</p>
 <p>The interfaces are exactly the same, however you'll need to <code>await</code> the relevant functions in SQLAlchemy. E.g.:</p>
-<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">,</span> <span class="n">session</span><span class="o">.</span><span class="n">begin</span><span class="p">():</span>
     <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
-    <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
+    <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>  <span class="c1"># `o` has its primary key now</span>
 </code></pre></div>
 <p>Note that async implementation has several differences from the sync one, make sure
 to check <a href="https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html">SQLAlchemy asyncio documentation</a></p>
