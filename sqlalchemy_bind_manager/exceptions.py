@@ -96,7 +96,8 @@ class NoActiveTransactionError(Exception):
 
 class TransactionAlreadyActiveError(Exception):
     """
-    Raised when a transaction is started on a unit of work that already has one active.
+    Raised when a transaction is started on a unit of work that already has one active
+    in the same task or thread.
     """
 
     pass
@@ -104,7 +105,7 @@ class TransactionAlreadyActiveError(Exception):
 
 class ReadOnlyTransactionError(Exception):
     """
-    Raised when a read-only transaction has pending changes at exit.
+    Raised when a write is detected in a read-only transaction.
     """
 
     pass

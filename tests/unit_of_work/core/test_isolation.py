@@ -27,7 +27,7 @@ from sqlalchemy import text
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 
-from .test_nesting import TIMEOUT, new_uow
+from .helpers import TIMEOUT, new_uow
 
 BLOCKS = 5
 

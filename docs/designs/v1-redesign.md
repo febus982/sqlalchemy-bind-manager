@@ -344,6 +344,9 @@ The session is closed in every case, before any hook runs.
 Closing the session rolls back the database transaction and leaves loaded models readable.
 `session.rollback()` also expires every model, whatever `expire_on_commit` says, so reading
 `book.title` after a read-only block would raise `DetachedInstanceError`.
+
+After a failed commit, models loaded before it are not readable, because SQLAlchemy itself rolls
+back and expires them.
 ///
 
 There is no attempt to guess whether anything was written. A block that only reads, and does
@@ -359,6 +362,10 @@ async with uow.transaction(read_only=True) as tx:
 
 `read_only=True` replaces the final commit with a rollback. Nothing persists, whatever ran
 inside the block. Models loaded inside it stay readable afterwards.
+
+The unit of work owns the commit and the rollback, so code in any block must not call
+`commit()` or `rollback()` on `tx.session`. In a read-only block, such a commit would persist
+textual SQL.
 
 So that a mistaken write is an error rather than a silent rollback, these raise
 `ReadOnlyTransactionError`:
@@ -464,12 +471,12 @@ async with uow.transaction() as tx:
     type: tip
 
 The unit of work keeps a marker in a `ContextVar`: an identifier of the unit of work, and the task
-or thread that opened the transaction. `transaction()` refuses when the marker is active and has the
-same owner. The marker is only used to refuse, never to find a session, so a missed case opens an independent transaction
-rather than using the wrong session.
+or thread that opened the transaction. `transaction()` refuses when the marker is active and has
+the same owner. The marker is only used to refuse, never to find a session, so a missed case
+opens an independent transaction rather than using the wrong session.
 
-On exit, mark `tx` as inactive instead of relying on a `ContextVar` reset token. A framework can
-run the exit in a different context, where resetting the token fails.
+On exit, make the marker inactive instead of relying on a `ContextVar` reset token. A framework
+can run the exit in a different context, where resetting the token fails.
 
 These cases are not caught:
 

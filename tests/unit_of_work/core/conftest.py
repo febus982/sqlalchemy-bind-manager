@@ -25,6 +25,8 @@ from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
 from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
 
+from .helpers import count_rows as _count_rows
+
 
 @pytest.fixture
 def uow_class(sa_bind):
@@ -50,3 +52,13 @@ async def file_bind(request, tmp_path):
     manager = SQLAlchemyBindManager({"default": config})
     async with manager:
         yield manager.get_binds()["default"]
+
+
+@pytest.fixture
+def count_rows(sa_bind, model_class, sync_async_cm_wrapper, sync_async_wrapper):
+    async def count() -> int:
+        return await _count_rows(
+            sa_bind, model_class, sync_async_cm_wrapper, sync_async_wrapper
+        )
+
+    return count

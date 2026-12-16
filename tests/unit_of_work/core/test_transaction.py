@@ -21,28 +21,15 @@
 import asyncio
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
-from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
-from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
 from sqlalchemy_bind_manager.exceptions import NoActiveTransactionError
 
-
-@pytest.fixture
-def count_rows(
-    sa_bind, uow_class, model_class, sync_async_wrapper, sync_async_cm_wrapper
-):
-    async def count() -> int:
-        async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-            return await sync_async_wrapper(
-                tx.session.scalar(select(func.count()).select_from(model_class))
-            )
-
-    return count
+from .helpers import new_uow
 
 
 async def test_yields_a_new_object_of_the_same_class(
@@ -68,7 +55,6 @@ async def test_clean_exit_commits(
     model_class,
     count_rows,
     sync_async_cm_wrapper,
-    sync_async_wrapper,
 ):
     async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
         tx.session.add(model_class(name="a"))
@@ -118,8 +104,8 @@ async def test_models_stay_readable(
     sa_bind, uow_class, model_class, how, sync_async_cm_wrapper, sync_async_wrapper
 ):
     uow = uow_class([sa_bind])
-    if how == "read_only":
-        # Writes are refused in read-only transactions: load a committed model
+    if how != "commit":
+        # Load a committed model: new objects are not expired by a rollback
         async with sync_async_cm_wrapper(uow.transaction()) as tx:
             tx.session.add(model_class(name="a"))
     model = model_class(name="a")
@@ -127,7 +113,7 @@ async def test_models_stay_readable(
         async with sync_async_cm_wrapper(
             uow.transaction(read_only=how == "read_only")
         ) as tx:
-            if how == "read_only":
+            if how != "commit":
                 model = await sync_async_wrapper(tx.session.scalar(select(model_class)))
             else:
                 tx.session.add(model)
@@ -254,7 +240,7 @@ async def test_connection_returns_to_the_pool(
     if failure == "cancellation" and not is_async:
         pytest.skip("Only asynchronous tasks can be cancelled")
 
-    uow = (AsyncUnitOfWork if is_async else UnitOfWork)([file_bind])
+    uow = new_uow(file_bind)
     pool = file_bind.engine.sync_engine.pool if is_async else file_bind.engine.pool
     async with sync_async_cm_wrapper(uow.transaction()) as tx:
         await sync_async_wrapper(

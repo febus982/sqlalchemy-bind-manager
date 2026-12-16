@@ -25,33 +25,11 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 
 import pytest
-from sqlalchemy import func, select
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
-from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
-from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
 from sqlalchemy_bind_manager.exceptions import TransactionAlreadyActiveError
 
-TIMEOUT = 5
-
-
-def new_uow(bind):
-    return (AsyncUnitOfWork if isinstance(bind, SQLAlchemyAsyncBind) else UnitOfWork)(
-        [bind]
-    )
-
-
-@pytest.fixture
-def count_rows(
-    sa_bind, uow_class, model_class, sync_async_wrapper, sync_async_cm_wrapper
-):
-    async def count() -> int:
-        async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-            return await sync_async_wrapper(
-                tx.session.scalar(select(func.count()).select_from(model_class))
-            )
-
-    return count
+from .helpers import TIMEOUT, new_uow
 
 
 @pytest.mark.parametrize("on_tx", [False, True], ids=["on_uow", "on_tx"])
