@@ -703,6 +703,33 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../migration-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -714,10 +741,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
@@ -735,8 +762,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -854,10 +881,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -875,8 +902,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1011,12 +1038,12 @@
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyRepository</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">declarative_base</span><span class="p">):</span>
-    <span class="k">pass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
+    <span class="o">...</span>
 
 <span class="c1"># Direct usage</span>
 <span class="n">repo_instance</span> <span class="o">=</span> <span class="n">SQLAlchemyRepository</span><span class="p">(</span>
-    <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">(),</span>
+    <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">(),</span>
     <span class="n">model_class</span><span class="o">=</span><span class="n">MyModel</span>
 <span class="p">)</span>
 
@@ -1027,7 +1054,7 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">_some_custom_method_implemented</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="o">...</span>
 
-<span class="n">repo_instance_2</span> <span class="o">=</span> <span class="n">ModelRepository</span><span class="p">(</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">())</span>
+<span class="n">repo_instance_2</span> <span class="o">=</span> <span class="n">ModelRepository</span><span class="p">(</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">())</span>
 </code></pre></div>
 <p>The classes provide some common use methods:</p>
 <ul>

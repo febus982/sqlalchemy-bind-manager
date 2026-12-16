@@ -619,6 +619,33 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../migration-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -630,10 +657,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
@@ -651,8 +678,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -770,10 +797,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -791,8 +818,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -982,6 +1009,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Bind manager">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#models-and-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models and metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -1379,6 +1423,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Bind manager">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#models-and-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models and metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1759,13 +1820,36 @@ SQLAlchemyAsyncRepository never begins, commits or closes
 </code></pre></div>
 <p>The sync and async APIs mirror each other. Examples are async unless stated otherwise.</p>
 <h3 id="bind-manager">Bind manager</h3>
-<p>Unchanged in role. It gains two typed accessors:</p>
+<p>The manager owns engines and sessions, and no longer takes part in mapping the models. Two typed
+accessors replace <code>get_bind()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()</span>               <span class="c1"># SQLAlchemyBind</span>
 <span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">(</span><span class="s2">"analytics"</span><span class="p">)</span>   <span class="c1"># SQLAlchemyAsyncBind</span>
 </code></pre></div>
-<p><code>get_bind()</code> returns a union of the two bind types, so passing its result to a unit of work
-does not type check. The new methods raise <code>UnsupportedBindError</code> if the named bind is of
-the other kind. <code>get_bind()</code> stays.</p>
+<p><code>get_bind()</code> returned a union of the two bind types, so passing its result to a unit of work
+did not type check. The new methods raise <code>UnsupportedBindError</code> if the named bind is of
+the other kind. <code>get_bind()</code> is removed from the public API. Code that handles both kinds, such as an
+Alembic environment, uses <code>get_binds()</code>.</p>
+<h4 id="models-and-metadata">Models and metadata</h4>
+<p>Models are plain SQLAlchemy, mapped by the application, usually at module level. The manager receives
+their metadata, and only uses it to answer <code>get_bind_mappers_metadata()</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Base</span><span class="p">(</span><span class="n">DeclarativeBase</span><span class="p">):</span> <span class="o">...</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">BookModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span> <span class="o">...</span>
+
+<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">)</span>
+</code></pre></div>
+<ul>
+<li>With several binds, <code>metadata</code> is a dictionary by bind name, like <code>config</code>. Several binds can share
+  the same metadata, for example a main database and a replica.</li>
+<li><code>metadata</code> is optional, and engines and sessions work without it. <code>get_bind_mappers_metadata()</code>
+  raises <code>InvalidConfigError</code> if a configured bind has none, so Alembic never sees a database without
+  tables by mistake.</li>
+<li>Metadata for a bind that is not configured is ignored, so an application can always pass its
+  metadata, even in tests that configure no database.</li>
+<li>The binds expose it as <code>bind.metadata</code>. <code>bind.declarative_base</code>, <code>bind.registry_mapper</code> and
+  <code>get_mapper()</code> are removed.</li>
+</ul>
+<p>See <a href="#design-decisions">Why does the application own the mapping?</a></p>
 <h3 id="unit-of-work">Unit of work</h3>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AsyncUnitOfWork</span><span class="p">:</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">binds</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">SQLAlchemyAsyncBind</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
@@ -2117,7 +2201,11 @@ fails. Errors raised while cleaning up never replace either exception.</p>
 <p>The dependency injection container provides it, and is the only place that knows about binds.
 With <code>dependency-injector</code>, for example:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Container</span><span class="p">(</span><span class="n">DeclarativeContainer</span><span class="p">):</span>
-    <span class="n">bind_manager</span> <span class="o">=</span> <span class="n">Singleton</span><span class="p">(</span><span class="n">SQLAlchemyBindManager</span><span class="p">,</span> <span class="n">config</span><span class="o">=...</span><span class="p">)</span>
+    <span class="n">bind_manager</span> <span class="o">=</span> <span class="n">Singleton</span><span class="p">(</span>
+        <span class="n">SQLAlchemyBindManager</span><span class="p">,</span>
+        <span class="n">config</span><span class="o">=...</span><span class="p">,</span>
+        <span class="n">metadata</span><span class="o">=</span><span class="n">Object</span><span class="p">(</span><span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">),</span>
+    <span class="p">)</span>
     <span class="n">unit_of_work</span> <span class="o">=</span> <span class="n">Singleton</span><span class="p">(</span>
         <span class="n">AppUnitOfWork</span><span class="p">,</span>
         <span class="n">binds</span><span class="o">=</span><span class="n">List</span><span class="p">(</span><span class="n">bind_manager</span><span class="o">.</span><span class="n">provided</span><span class="o">.</span><span class="n">get_async_bind</span><span class="o">.</span><span class="n">call</span><span class="p">()),</span>
@@ -2327,6 +2415,22 @@ removes.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>sa_manager.get_bind()</code></td>
+<td><code>sa_manager.get_sync_bind()</code> or <code>sa_manager.get_async_bind()</code></td>
+</tr>
+<tr>
+<td><code>bind.declarative_base</code></td>
+<td>the application's own <code>DeclarativeBase</code> class</td>
+</tr>
+<tr>
+<td><code>bind.registry_mapper</code>, <code>sa_manager.get_mapper()</code></td>
+<td>the application's own <code>registry()</code></td>
+</tr>
+<tr>
+<td><code>bind.registry_mapper.metadata</code></td>
+<td><code>bind.metadata</code>, passed to the manager with <code>metadata=...</code></td>
+</tr>
+<tr>
 <td><code>Repository(bind=...)</code>, committing per operation</td>
 <td>a slot on a unit of work, which commits on exit</td>
 </tr>
@@ -2375,8 +2479,44 @@ signature is applied and also covers subclasses with their own <code>__init__</c
 against <code>__init__</code>, so it reports the old keywords too. A bind or session passed by position is
 rejected in <code>__init__</code>.</p>
 </details>
-<p>A V0 to V1 migration guide will be written after the implementation, when the final API is known.</p>
+<p>The <a href="../../migration-v1/">V0 to V1 migration guide</a> is updated by every pull request that changes what
+an application has to do to upgrade.</p>
 <h2 id="design-decisions">Design decisions</h2>
+<details class="tip">
+<summary>Why does the application own the mapping?</summary>
+<p>Mapping a model changes the class itself, and SQLAlchemy allows it once per process. Engines and
+sessions can be created and disposed many times. In V0 every manager created its own registry, so a
+second manager in the same process, such as a restarted container or the next test, either failed to
+map the models again or silently had no tables to give to Alembic.</p>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An optional registry in the config, created by the manager if missing</td>
+<td>It keeps two ways to declare models, and the default one still has the defect</td>
+</tr>
+<tr>
+<td>A registry shared inside the package, by bind name</td>
+<td>Renaming a bind loses the tables, and unrelated managers using the same name share them</td>
+</tr>
+<tr>
+<td>A registry shared inside the package, by database URL</td>
+<td>A mapping describes models, not a database: a replica or a test database gets an empty registry</td>
+</tr>
+<tr>
+<td>Helpers on the manager that map a model only once</td>
+<td>They hide conflicting mappings, and models depend on a manager again</td>
+</tr>
+</tbody>
+</table>
+<p>The metadata is an argument of the manager, and not a field of <code>SQLAlchemyConfig</code>, because the
+configuration is often loaded from environment variables, which cannot contain Python objects.</p>
+</details>
 <details class="tip">
 <summary>Why not an ambient transaction scope?</summary>
 <p>The previous version of this design kept repositories as application-lifetime singletons that
@@ -2406,8 +2546,8 @@ cannot commit atomically.</p>
 <p>It also keeps the database out of the class. The same unit of work can run on the main database,
 a replica or a test database, and the container can create binds at startup rather than at import
 time.</p>
-<p>For the same reason there is no check that a model is mapped on the bind's own registry: it would
-reject the replica case. A model used with the wrong database normally fails on its first query,
+<p>For the same reason there is no check that a model belongs to the bind's metadata: it would
+reject a replica configured without it. A model used with the wrong database normally fails on its first query,
 because the table does not exist.</p>
 </details>
 <details class="tip">
@@ -2502,11 +2642,11 @@ databases atomically takes two-phase commit, which is not planned: a crash betwe
 consistency is enough, use an outbox.</p>
 <details class="tip">
 <summary>Could it be added later?</summary>
-<p>Yes, without changing slots, repositories or the type of <code>binds</code>. A model is mapped on its bind's
-registry, so a unit of work given several binds can route each model to its database:</p>
+<p>Yes, without changing slots, repositories or the type of <code>binds</code>. The table of a model belongs to
+its bind's metadata, so a unit of work given several binds can route each model to its database:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
-    <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">)</span>    <span class="c1"># mapped on main</span>
-    <span class="n">stats</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">StatModel</span><span class="p">)</span>    <span class="c1"># mapped on analytics</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">)</span>    <span class="c1"># in the metadata of main</span>
+    <span class="n">stats</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">StatModel</span><span class="p">)</span>    <span class="c1"># in the metadata of analytics</span>
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">main</span><span class="p">,</span> <span class="n">analytics</span><span class="p">],</span> <span class="n">two_phase</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
@@ -2528,7 +2668,8 @@ one bind is refused, because the block would look atomic without being so.</p>
 <li><strong>Testing module</strong>: the fakes, built on the real unit of work code, and automatic repository mocks.</li>
 <li><strong>User docs</strong>: rewrite the unit of work, repository usage and life cycle pages, and remove
    the advice to keep repositories in global variables.</li>
-<li><strong>V0 to V1 migration guide</strong>, based on the table above and the final API.</li>
+<li><strong>V0 to V1 migration guide</strong>: a final review of the page built up by the previous phases, against
+   the table above and the final API.</li>
 </ol>
 <p>V1 is released only when every phase is complete. The new names are exported from
 <code>sqlalchemy_bind_manager.repository</code>.</p>

@@ -766,6 +766,33 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="migration-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -777,10 +804,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
@@ -798,8 +825,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -917,10 +944,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -938,8 +965,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1177,29 +1204,38 @@ without depending on frameworks.</p>
 
 <span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
 </code></pre></div>
-<p>🚨 NOTE: Using global variables is not thread-safe, please read the <a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/session/#note-on-multithreaded-applications">Documentation</a> if your application uses multi-threading.</p>
+<p>The bind manager can be stored in a global variable and shared between threads. A <code>Session</code> cannot: get a new one for each operation, as explained in the <a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/session/#note-on-multithreaded-applications">documentation</a>.</p>
 <p>The <code>engine_url</code> and <code>engine_options</code> dictionaries accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine">create_engine()</a></p>
 <p>The <code>session_options</code> dictionary accepts the same parameters as SQLALchemy <a href="https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></p>
 <p>The <code>SQLAlchemyBindManager</code> provides some helper methods for common operations:</p>
 <ul>
-<li><code>get_bind</code>: returns a <code>SQLAlchemyBind</code> or <code>SQLAlchemyAsyncBind</code> object</li>
+<li><code>get_sync_bind</code>: returns a <code>SQLAlchemyBind</code> object</li>
+<li><code>get_async_bind</code>: returns a <code>SQLAlchemyAsyncBind</code> object</li>
 <li><code>get_session</code>: returns a <code>Session</code> object, which works also as a context manager</li>
-<li><code>get_mapper</code>: returns the mapper associated with the bind</li>
 </ul>
 <p>Example:</p>
-<div class="highlight"><pre><span></span><code><span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeclarativeBase</span><span class="p">,</span> <span class="n">Mapped</span><span class="p">,</span> <span class="n">mapped_column</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">bind</span><span class="o">.</span><span class="n">declarative_base</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Base</span><span class="p">(</span><span class="n">DeclarativeBase</span><span class="p">):</span>
     <span class="k">pass</span>
 
+
+<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
+    <span class="n">__tablename__</span> <span class="o">=</span> <span class="s2">"my_model"</span>
+
+    <span class="nb">id</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">mapped_column</span><span class="p">(</span><span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+
+
+<span class="c1"># The metadata is optional, it's used to integrate Alembic</span>
+<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">)</span>
 
 <span class="c1"># Persist an object</span>
 <span class="n">o</span> <span class="o">=</span> <span class="n">MyModel</span><span class="p">()</span>
 <span class="n">o</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="s2">"John"</span>
-<span class="k">with</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+<span class="k">with</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">,</span> <span class="n">session</span><span class="o">.</span><span class="n">begin</span><span class="p">():</span>
     <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
-    <span class="n">session</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
 </code></pre></div>
 <p><a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/">Imperative model declaration</a> is also supported.</p>
 <h3 id="multiple-database-binds">Multiple database binds</h3>
@@ -1223,9 +1259,9 @@ without depending on frameworks.</p>
 </code></pre></div>
 <p>All the <code>SQLAlchemyBindManager</code> helper methods accept the <code>bind_name</code> optional parameter:</p>
 <ul>
-<li><code>get_bind(bind_name="default")</code>: returns a <code>SQLAlchemyBind</code> or <code>SQLAlchemyAsyncBind</code> object</li>
+<li><code>get_sync_bind(bind_name="default")</code>: returns a <code>SQLAlchemyBind</code> object</li>
+<li><code>get_async_bind(bind_name="default")</code>: returns a <code>SQLAlchemyAsyncBind</code> object</li>
 <li><code>get_session(bind_name="default")</code>: returns a <code>Session</code> or <code>AsyncSession</code> object, which works also as a context manager</li>
-<li><code>get_mapper(bind_name="default")</code>: returns the mapper associated with the bind</li>
 </ul>
 <h3 id="asynchronous-database-binds">Asynchronous database binds</h3>
 <p>Is it possible to supply configurations for asyncio supported engines.</p>
@@ -1245,11 +1281,11 @@ to check <a href="https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html"
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyRepository</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">declarative_base</span><span class="p">):</span>
-    <span class="k">pass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
+    <span class="o">...</span>
 
 <span class="c1"># Direct usage</span>
-<span class="n">repo_instance</span> <span class="o">=</span> <span class="n">SQLAlchemyRepository</span><span class="p">(</span><span class="n">sqlalchemy_bind_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">(),</span> <span class="n">model_class</span><span class="o">=</span><span class="n">MyModel</span><span class="p">)</span>
+<span class="n">repo_instance</span> <span class="o">=</span> <span class="n">SQLAlchemyRepository</span><span class="p">(</span><span class="n">sqlalchemy_bind_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">(),</span> <span class="n">model_class</span><span class="o">=</span><span class="n">MyModel</span><span class="p">)</span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ModelRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">MyModel</span><span class="p">]):</span>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">MyModel</span>
@@ -1258,7 +1294,7 @@ to check <a href="https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html"
         <span class="o">...</span>
 
 <span class="c1"># Extended class usage</span>
-<span class="n">extended_repo_instance</span> <span class="o">=</span> <span class="n">ModelRepository</span><span class="p">(</span><span class="n">sqlalchemy_bind_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">())</span>
+<span class="n">extended_repo_instance</span> <span class="o">=</span> <span class="n">ModelRepository</span><span class="p">(</span><span class="n">sqlalchemy_bind_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">())</span>
 </code></pre></div>
 <p>The repository classes provides methods for  common use case:</p>
 <ul>
@@ -1279,7 +1315,7 @@ be used for repository operations, <strong>assumed the same bind is used for all
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MyRepo</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">):</span>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">MyModel</span>
 
-<span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
+<span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()</span>
 <span class="n">uow</span> <span class="o">=</span> <span class="n">UnitOfWork</span><span class="p">(</span><span class="n">bind</span><span class="p">)</span>
 <span class="n">uow</span><span class="o">.</span><span class="n">register_repository</span><span class="p">(</span><span class="s2">"repo_a"</span><span class="p">,</span> <span class="n">MyRepo</span><span class="p">)</span>
 <span class="n">uow</span><span class="o">.</span><span class="n">register_repository</span><span class="p">(</span><span class="s2">"repo_b"</span><span class="p">,</span> <span class="n">SQLAlchemyRepository</span><span class="p">,</span> <span class="n">MyOtherModel</span><span class="p">)</span>

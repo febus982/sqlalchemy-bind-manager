@@ -458,6 +458,39 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#imperative-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Imperative mapping
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multiple-databases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiple databases
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#models-without-a-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models without a database
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -675,6 +708,33 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../migration-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -686,10 +746,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
@@ -707,8 +767,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -826,10 +886,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -847,8 +907,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -928,6 +988,39 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#imperative-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Imperative mapping
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multiple-databases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiple databases
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#models-without-a-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models without a database
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -951,39 +1044,104 @@
   <h1>Models setup</h1>
 
 <h2 id="models-configuration">Models configuration</h2>
-<p>Creating models is exactly the same as SQLAlchemy documentation. </p>
-<p>Using declarative approach:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapped</span><span class="p">,</span> <span class="n">mapped_column</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
+<p>Models are plain <a href="https://docs.sqlalchemy.org/en/20/orm/mapping_styles.html">SQLAlchemy models</a>, and
+don't depend on the bind manager. Map them at module level, and pass their metadata to the manager:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeclarativeBase</span><span class="p">,</span> <span class="n">Mapped</span><span class="p">,</span> <span class="n">mapped_column</span>
 
-<span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyBindManager</span><span class="p">,</span> <span class="n">SQLAlchemyConfig</span>
 
-<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">bind</span><span class="o">.</span><span class="n">declarative_base</span><span class="p">):</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Base</span><span class="p">(</span><span class="n">DeclarativeBase</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
+    <span class="n">__tablename__</span> <span class="o">=</span> <span class="s2">"my_model"</span>
+
     <span class="nb">id</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">mapped_column</span><span class="p">(</span><span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">mapped_column</span><span class="p">(</span><span class="n">String</span><span class="p">(</span><span class="mi">30</span><span class="p">))</span>
+
+
+<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span>
+    <span class="n">SQLAlchemyConfig</span><span class="p">(</span><span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./sqlite.db"</span><span class="p">),</span>
+    <span class="n">metadata</span><span class="o">=</span><span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">,</span>
+<span class="p">)</span>
 </code></pre></div>
-<p>Or using the imperative approach:</p>
+<p>The <code>metadata</code> is only used by <code>get_bind_mappers_metadata()</code>, for example to
+<a href="../alembic/">integrate Alembic</a>. You can omit it if you don't use that method: engines, sessions and
+repositories work without it.</p>
+<h2 id="imperative-mapping">Imperative mapping</h2>
+<p>Create your own <code>registry</code>, and pass its metadata to the manager:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Table</span><span class="p">,</span> <span class="n">Column</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Column</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Table</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">registry</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyBindManager</span><span class="p">,</span> <span class="n">SQLAlchemyConfig</span>
+
 
 <span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">:</span>
-    <span class="nb">id</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
-<span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
 
-<span class="n">imperative_table</span> <span class="o">=</span> <span class="n">Table</span><span class="p">(</span>
-    <span class="s2">"imperative"</span><span class="p">,</span>
-    <span class="n">bind</span><span class="o">.</span><span class="n">registry_mapper</span><span class="o">.</span><span class="n">metadata</span><span class="p">,</span>
+<span class="n">mapper_registry</span> <span class="o">=</span> <span class="n">registry</span><span class="p">()</span>
+
+<span class="n">my_model_table</span> <span class="o">=</span> <span class="n">Table</span><span class="p">(</span>
+    <span class="s2">"my_model"</span><span class="p">,</span>
+    <span class="n">mapper_registry</span><span class="o">.</span><span class="n">metadata</span><span class="p">,</span>
     <span class="n">Column</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-    <span class="n">Column</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">Column</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="n">String</span><span class="p">(</span><span class="mi">30</span><span class="p">)),</span>
 <span class="p">)</span>
 
-<span class="n">bind</span><span class="o">.</span><span class="n">registry_mapper</span><span class="o">.</span><span class="n">map_imperatively</span><span class="p">(</span><span class="n">MyModel</span><span class="p">,</span> <span class="n">imperative_table</span><span class="p">)</span>
+<span class="n">mapper_registry</span><span class="o">.</span><span class="n">map_imperatively</span><span class="p">(</span><span class="n">MyModel</span><span class="p">,</span> <span class="n">my_model_table</span><span class="p">)</span>
 
-<span class="c1"># or using the get_mapper() helper method</span>
-<span class="n">sa_manager</span><span class="o">.</span><span class="n">get_mapper</span><span class="p">()</span><span class="o">.</span><span class="n">map_imperatively</span><span class="p">(</span><span class="n">MyModel</span><span class="p">,</span> <span class="n">imperative_table</span><span class="p">)</span>
+<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span>
+    <span class="n">SQLAlchemyConfig</span><span class="p">(</span><span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./sqlite.db"</span><span class="p">),</span>
+    <span class="n">metadata</span><span class="o">=</span><span class="n">mapper_registry</span><span class="o">.</span><span class="n">metadata</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Map each class only once</p>
+<p>SQLAlchemy raises an error if a class is mapped twice in the same process. Python runs a module only
+once, so mapping at module level is enough to avoid it. If you prefer to map in a function, decorate it
+with <a href="https://docs.python.org/3/library/functools.html#functools.cache"><code>functools.cache</code></a>, so that
+calling it again has no effect.</p>
+</div>
+<p>To use both styles together, map on the registry of the declarative base:</p>
+<div class="highlight"><pre><span></span><code><span class="n">tags_table</span> <span class="o">=</span> <span class="n">Table</span><span class="p">(</span><span class="s2">"tags"</span><span class="p">,</span> <span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">,</span> <span class="n">Column</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+
+<span class="n">Base</span><span class="o">.</span><span class="n">registry</span><span class="o">.</span><span class="n">map_imperatively</span><span class="p">(</span><span class="n">Tag</span><span class="p">,</span> <span class="n">tags_table</span><span class="p">)</span>
+</code></pre></div>
+<h2 id="multiple-databases">Multiple databases</h2>
+<p>Use a separate declarative base, or registry, for each group of models, and pass the metadata by bind name:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Base</span><span class="p">(</span><span class="n">DeclarativeBase</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">AnalyticsBase</span><span class="p">(</span><span class="n">DeclarativeBase</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span>
+    <span class="n">config</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"default"</span><span class="p">:</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span><span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./sqlite.db"</span><span class="p">),</span>
+        <span class="s2">"analytics"</span><span class="p">:</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span><span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./analytics.db"</span><span class="p">),</span>
+    <span class="p">},</span>
+    <span class="n">metadata</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"default"</span><span class="p">:</span> <span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">,</span>
+        <span class="s2">"analytics"</span><span class="p">:</span> <span class="n">AnalyticsBase</span><span class="o">.</span><span class="n">metadata</span><span class="p">,</span>
+    <span class="p">},</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>Binds can also share the same metadata, for example a main database and a replica.</p>
+<h2 id="models-without-a-database">Models without a database</h2>
+<p>Mapping the models and creating a manager don't connect to the database, and don't create any table.
+In tests that don't need a database you can use an empty configuration. Metadata for a bind that is
+not configured is ignored:</p>
+<div class="highlight"><pre><span></span><code><span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="p">{},</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"default"</span><span class="p">:</span> <span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">})</span>
 </code></pre></div>
 
 

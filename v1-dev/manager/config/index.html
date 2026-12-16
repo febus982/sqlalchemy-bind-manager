@@ -708,6 +708,33 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../migration-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -719,10 +746,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
@@ -740,8 +767,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -859,10 +886,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -880,8 +907,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1030,19 +1057,20 @@
 </code></pre></div>
 <p>The <code>engine_url</code> and <code>engine_options</code> dictionaries accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/14/core/engines.html#sqlalchemy.create_engine">create_engine()</a></p>
 <p>The <code>session_options</code> dictionary accepts the same parameters as SQLALchemy <a href="https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></p>
-<p>Once the bind manager is initialised we can retrieve and use the SQLAlchemyBind using the method <code>get_bind()</code></p>
+<p>Once the bind manager is initialised we can retrieve the bind using one of these methods:</p>
+<ul>
+<li><code>get_sync_bind()</code>: returns a <code>SQLAlchemyBind</code></li>
+<li><code>get_async_bind()</code>: returns a <code>SQLAlchemyAsyncBind</code>, see <a href="#asynchronous-database-engines">asynchronous database engines</a></li>
+</ul>
+<p>Both raise <code>UnsupportedBindError</code> if the bind is of the other kind. Use <code>get_binds()</code> in code that handles both
+kinds: it returns all the binds in a dictionary, by name.</p>
 <p>The <code>SQLAlchemyBind</code> class has the following attributes:</p>
 <ul>
 <li><code>engine</code>: The initialised SQLALchemy <code>Engine</code></li>
-<li><code>declarative_base</code>: A base class that can be used to create <a href="https://docs.sqlalchemy.org/en/14/orm/mapping_styles.html#declarative-mapping">declarative models</a></li>
-<li><code>registry_mapper</code>: The <code>registry</code> associated with the <code>engine</code>. It can be used with Alembic or to setup <a href="https://docs.sqlalchemy.org/en/14/orm/mapping_styles.html#imperative-mapping">imperative mapping</a></li>
 <li><code>session_class</code>: The class built by <a href="https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a>, either <code>Session</code> or <code>AsyncSession</code></li>
+<li><code>metadata</code>: The <code>MetaData</code> provided to the manager for this bind, or <code>None</code>. See <a href="../models/">models setup</a></li>
 </ul>
-<p>The <code>SQLAlchemyBindManager</code> provides some helper methods to quickly access some of the bind properties without using the <code>SQLAlchemyBind</code>:</p>
-<ul>
-<li><code>get_session</code>: returns a Session object</li>
-<li><code>get_mapper</code>: returns the mapper associated with the bind</li>
-</ul>
+<p>The <code>SQLAlchemyBindManager</code> provides the <code>get_session</code> helper method to get a <code>Session</code> object without using the <code>SQLAlchemyBind</code>.</p>
 <h2 id="multiple-databases-configuration">Multiple databases configuration</h2>
 <p><code>SQLAlchemyBindManager</code> accepts also multiple databases configuration, provided as a dictionary.
 The dictionary keys are used as a reference name for each bind.</p>
@@ -1065,8 +1093,9 @@ The dictionary keys are used as a reference name for each bind.</p>
 </code></pre></div>
 <p>All the <code>SQLAlchemyBindManager</code> helper methods accept the <code>bind_name</code> optional parameter:</p>
 <ul>
+<li><code>get_sync_bind(bind_name="default")</code></li>
+<li><code>get_async_bind(bind_name="default")</code></li>
 <li><code>get_session(bind_name="default")</code></li>
-<li><code>get_mapper(bind_name="default")</code></li>
 </ul>
 <h2 id="asynchronous-database-engines">Asynchronous database engines</h2>
 <p>Is it possible to supply configurations for asyncio supported engines using the <code>async_engine</code> config property.</p>

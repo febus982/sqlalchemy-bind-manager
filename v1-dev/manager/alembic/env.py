@@ -5,6 +5,7 @@ from asyncio import get_event_loop
 from alembic import context
 from sqlalchemy import Column, Integer, String
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.orm import DeclarativeBase
 
 from sqlalchemy_bind_manager import SQLAlchemyConfig, SQLAlchemyBindManager
 
@@ -26,11 +27,19 @@ bind_config = {
     ),
 }
 
-sa_manager = SQLAlchemyBindManager(config=bind_config)
+class Base(DeclarativeBase):
+    pass
 
-class BookModel(sa_manager.get_bind().declarative_base):
-    id = Column(Integer)
+class BookModel(Base):
+    __tablename__ = "books"
+
+    id = Column(Integer, primary_key=True)
     title = Column(String)
+
+sa_manager = SQLAlchemyBindManager(
+    config=bind_config,
+    metadata={"default": Base.metadata},
+)
 ################################################################
 ## Note: The bind_config, sa_manager and models are normally  ##
 ## implemented in an application. This is only an example!    ##
@@ -67,7 +76,7 @@ def run_migrations_offline() -> None:
     engines = {}
     for name in db_names:
         engines[name] = {}
-        engines[name]["url"] = sa_manager.get_bind(name).engine.url
+        engines[name]["url"] = sa_manager.get_binds()[name].engine.url
 
     for name, rec in engines.items():
         logger.info(f"Migrating database {name}")
@@ -108,7 +117,7 @@ async def run_migrations_online() -> None:
     engines = {}
     for name in db_names:
         engines[name] = {}
-        engines[name]["engine"] = sa_manager.get_bind(name).engine
+        engines[name]["engine"] = sa_manager.get_binds()[name].engine
 
     for name, rec in engines.items():
         engine = rec["engine"]
