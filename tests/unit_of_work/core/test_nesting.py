@@ -145,24 +145,80 @@ async def test_other_thread_with_copied_context(file_bind, sync_async_cm_wrapper
 
 
 async def test_reused_worker_thread(sa_bind, uow_class):
-    uow = uow_class([sa_bind])
-    is_async = isinstance(sa_bind, SQLAlchemyAsyncBind)
+    if isinstance(sa_bind, SQLAlchemyAsyncBind):
+        pytest.skip("Only the synchronous class can reuse a thread context")
 
-    async def block_async():
-        async with uow.transaction():
-            pass
+    uow = uow_class([sa_bind])
 
     def block():
-        if is_async:
-            asyncio.run(block_async())
-        else:
-            with uow.transaction():
-                pass
+        with uow.transaction():
+            pass
 
     # The thread keeps its context between calls
     with ThreadPoolExecutor(max_workers=1) as executor:
         for _ in range(2):
             executor.submit(block).result(timeout=TIMEOUT)
+
+
+async def test_nested_in_a_thread_is_refused(sa_bind, uow_class):
+    if isinstance(sa_bind, SQLAlchemyAsyncBind):
+        pytest.skip("Only the synchronous class is owned by a thread")
+
+    uow = uow_class([sa_bind])
+
+    def nested():
+        with uow.transaction() as tx:
+            with pytest.raises(TransactionAlreadyActiveError):
+                with tx.transaction():
+                    pass  # pragma: no cover
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(nested).result(timeout=TIMEOUT)
+
+
+async def test_after_timeout_cancelled_the_block(
+    sa_bind, uow_class, model_class, count_rows, sync_async_cm_wrapper
+):
+    if not isinstance(sa_bind, SQLAlchemyAsyncBind):
+        pytest.skip("Only asynchronous blocks can be cancelled")
+
+    uow = uow_class([sa_bind])
+
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.05):
+            async with uow.transaction():
+                await asyncio.Event().wait()
+
+    async with uow.transaction() as tx:
+        tx.session.add(model_class(name="a"))
+
+    assert await count_rows() == 1
+
+
+async def test_failing_copy_does_not_leave_the_unit_of_work_active(
+    sa_bind, model_class, count_rows, sync_async_cm_wrapper, uow_class
+):
+    class FailingOnce(uow_class):
+        fail = True
+
+        def __copy__(self):
+            if FailingOnce.fail:
+                FailingOnce.fail = False
+                raise RuntimeError("copy failed")
+            clone = type(self).__new__(type(self))
+            clone.__dict__.update(self.__dict__)
+            return clone
+
+    uow = FailingOnce([sa_bind])
+
+    with pytest.raises(RuntimeError):
+        async with sync_async_cm_wrapper(uow.transaction()):
+            pass  # pragma: no cover
+
+    async with sync_async_cm_wrapper(uow.transaction()) as tx:
+        tx.session.add(model_class(name="a"))
+
+    assert await count_rows() == 1
 
 
 async def test_exit_in_another_context(sa_bind, uow_class):

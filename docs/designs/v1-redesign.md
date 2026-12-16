@@ -463,9 +463,9 @@ async with uow.transaction() as tx:
 /// details | How nesting is detected, and what is not caught
     type: tip
 
-The unit of work keeps a marker in a `ContextVar`: the active `tx`, and the task or thread that
-opened it. `transaction()` refuses when the marker is active and has the same owner. The marker is
-only used to refuse, never to find a session, so a missed case opens an independent transaction
+The unit of work keeps a marker in a `ContextVar`: an identifier of the unit of work, and the task
+or thread that opened the transaction. `transaction()` refuses when the marker is active and has the
+same owner. The marker is only used to refuse, never to find a session, so a missed case opens an independent transaction
 rather than using the wrong session.
 
 On exit, mark `tx` as inactive instead of relying on a `ContextVar` reset token. A framework can

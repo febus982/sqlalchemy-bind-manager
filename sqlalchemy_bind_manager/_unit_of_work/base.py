@@ -180,9 +180,10 @@ class BaseUnitOfWork(Generic[BIND, SESSION], ABC):
         :raises TransactionAlreadyActiveError: if a transaction of this unit
             of work is active in the same task or thread
         """
-        marker = _enter_marker(self._key)
         active = copy.copy(self)
         active._session = session
+        # Nothing may fail between entering the marker and the try
+        marker = _enter_marker(self._key)
         try:
             yield active
         finally:
