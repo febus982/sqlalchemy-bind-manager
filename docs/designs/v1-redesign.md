@@ -345,8 +345,9 @@ Closing the session rolls back the database transaction and leaves loaded models
 `session.rollback()` also expires every model, whatever `expire_on_commit` says, so reading
 `book.title` after a read-only block would raise `DetachedInstanceError`.
 
-After a failed commit, models loaded before it are not readable, because SQLAlchemy itself rolls
-back and expires them.
+The exception is a failed flush, in the block or at the start of the commit: SQLAlchemy then rolls
+back by itself and expires the loaded models, also with `expire_on_commit=False`. When the flush
+succeeds and the database refuses the `COMMIT`, such as for a deferred constraint, they stay readable.
 ///
 
 There is no attempt to guess whether anything was written. A block that only reads, and does
