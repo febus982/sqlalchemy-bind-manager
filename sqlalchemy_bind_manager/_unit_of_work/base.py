@@ -25,6 +25,7 @@ from abc import ABC
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import ClassVar, Generic, Self, TypeVar
 
 from sqlalchemy import event
@@ -82,16 +83,16 @@ def refuse_writes(session: Session) -> None:
     event.listen(session, "do_orm_execute", _refuse_write_statements)
 
 
+@dataclass
 class _Marker:
     """
     Records that a transaction is active. It only holds the `_key` of its
     unit of work, never a session or a unit of work.
     """
 
-    def __init__(self, key: object, owner: object) -> None:
-        self.key = key
-        # The task or thread that opened the transaction, None once it is over
-        self.owner: object | None = owner
+    key: object
+    # The task or thread that opened the transaction, None once it is over
+    owner: object | None
 
 
 _markers: ContextVar[tuple[_Marker, ...]] = ContextVar("_markers", default=())
