@@ -253,20 +253,26 @@ async def test_connection_returns_to_the_pool(
             tx.session.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY)"))
         )
 
+    inside = asyncio.Event()
+
     async def block():
         async with sync_async_cm_wrapper(uow.transaction()) as tx:
+            # The session takes its connection lazily
+            await sync_async_wrapper(tx.session.execute(text("SELECT 1")))
+            assert pool.checkedout() == 1
             tx.session.add(_Item(id=1))
-            if failure == "exception":
-                raise ValueError
             if failure == "failed_commit":
                 tx.session.add(_Item(id=1))
-            if failure == "cancellation":
-                await sync_async_wrapper(tx.session.flush())
-                await asyncio.Event().wait()
+                return
+            await sync_async_wrapper(tx.session.flush())
+            if failure == "exception":
+                raise ValueError
+            inside.set()
+            await asyncio.Event().wait()
 
     if failure == "cancellation":
         running = asyncio.create_task(block())
-        await asyncio.sleep(0.1)
+        await inside.wait()
         running.cancel()
         with pytest.raises(asyncio.CancelledError):
             await running
