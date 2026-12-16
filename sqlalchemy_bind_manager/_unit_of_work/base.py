@@ -221,6 +221,19 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         self._hooks.append(hook)
 
     @contextmanager
+    def _discard_hooks_on_failure(self) -> Iterator[None]:
+        """
+        Deletes the hooks registered inside the block if it raises, those of
+        nested blocks included, even if they succeeded.
+        """
+        kept = len(self._hooks)
+        try:
+            yield
+        except BaseException:
+            del self._hooks[kept:]
+            raise
+
+    @contextmanager
     def _activate(self, session: SESSION, *, read_only: bool) -> Iterator[Self]:
         """
         Yields a shallow copy holding the session, so the caller's object

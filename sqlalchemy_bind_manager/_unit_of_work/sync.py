@@ -72,3 +72,30 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         for hook in active._hooks:
             with hook_errors():
                 hook()
+
+    @contextmanager
+    def savepoint(self) -> Iterator[None]:
+        """
+        Runs a block in a savepoint, so a failure undoes only its changes.
+
+        The block exits with the savepoint released, and its changes are kept
+        until the transaction commits. If the block raises, or flushing its
+        remaining changes fails, the savepoint is rolled back and the hooks
+        registered inside it are discarded, those of nested savepoints
+        included. The outer transaction stays usable and `tx` stays in use
+        inside the block. Models changed inside a savepoint that rolls back
+        are expired.
+
+        The caller must catch the exception **outside** the block. Catching a
+        failed flush inside it leaves the savepoint rolled back, so the block
+        raises `PendingRollbackError` when it exits.
+
+        Savepoints can be nested, and are allowed in read-only transactions.
+
+        :raises NoActiveTransactionError: outside of a transaction
+        """
+        with self._discard_hooks_on_failure(), self.session.begin_nested() as nested:
+            yield
+            # Leaving begin_nested() is not enough: after a swallowed flush
+            # error it exits cleanly although it rolled the savepoint back
+            nested.commit()
