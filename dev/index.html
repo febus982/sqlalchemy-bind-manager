@@ -1131,6 +1131,12 @@
 
 
 <h1 id="sqlalchemy-bind-manager">SQLAlchemy bind manager</h1>
+<blockquote>
+<p><strong>🚧 Version 1 is in development.</strong> Bugs in v0 are no longer being fixed. All work now goes into v1,
+which brings a redesigned unit of work and includes breaking changes. Read the
+<a href="https://github.com/febus982/sqlalchemy-bind-manager/blob/main/docs/designs/v1-redesign.md">design document</a>
+or follow the <a href="https://github.com/febus982/sqlalchemy-bind-manager/issues?q=label%3Av1-redesign">progress</a>. Stay tuned!</p>
+</blockquote>
 <p><img alt="Static Badge" src="https://img.shields.io/badge/Python-3.11_%7C_3.12_%7C_3.13_%7C_3.14-blue?logo=python&amp;logoColor=white" />
 <a href="https://pypi.org/project/sqlalchemy-bind-manager/"><img alt="Stable Version" src="https://img.shields.io/pypi/v/sqlalchemy-bind-manager?color=blue" /></a>
 <a href="https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta"><img alt="stability-beta" src="https://img.shields.io/badge/stability-beta-33bbff.svg" /></a></p>
@@ -1171,9 +1177,9 @@ without depending on frameworks.</p>
 
 <span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
 </code></pre></div>
-<p>🚨 NOTE: Using global variables is not thread-safe, please read the <a href="https://febus982.github.io/sqlalchemy-bind-manager/manager/session/#note-on-multithreaded-applications">Documentation</a> if your application uses multi-threading.</p>
-<p>The <code>engine_url</code> and <code>engine_options</code> dictionaries accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/14/core/engines.html#sqlalchemy.create_engine">create_engine()</a></p>
-<p>The <code>session_options</code> dictionary accepts the same parameters as SQLALchemy <a href="https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></p>
+<p>🚨 NOTE: Using global variables is not thread-safe, please read the <a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/session/#note-on-multithreaded-applications">Documentation</a> if your application uses multi-threading.</p>
+<p>The <code>engine_url</code> and <code>engine_options</code> dictionaries accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine">create_engine()</a></p>
+<p>The <code>session_options</code> dictionary accepts the same parameters as SQLALchemy <a href="https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></p>
 <p>The <code>SQLAlchemyBindManager</code> provides some helper methods for common operations:</p>
 <ul>
 <li><code>get_bind</code>: returns a <code>SQLAlchemyBind</code> or <code>SQLAlchemyAsyncBind</code> object</li>
@@ -1195,7 +1201,7 @@ without depending on frameworks.</p>
     <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
     <span class="n">session</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
 </code></pre></div>
-<p><a href="https://febus982.github.io/sqlalchemy-bind-manager/manager/models/">Imperative model declaration</a> is also supported.</p>
+<p><a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/">Imperative model declaration</a> is also supported.</p>
 <h3 id="multiple-database-binds">Multiple database binds</h3>
 <p><code>SQLAlchemyBindManager</code> accepts also multiple databases configuration, provided as a dictionary. The dictionary keys are used as a reference name for each bind.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyConfig</span><span class="p">,</span> <span class="n">SQLAlchemyBindManager</span>
