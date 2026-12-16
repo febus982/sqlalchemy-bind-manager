@@ -72,13 +72,10 @@ async def test_models_work_with_consecutive_managers(
     config, model_class, metadata, table
 ):
     for _ in range(2):
-        sa_manager = SQLAlchemyBindManager(config, metadata=metadata)
-
-        assert table in sa_manager.get_bind_mappers_metadata()["default"].tables
-        bind = sa_manager.get_binds()["default"]
-        assert await _save_and_count(bind, model_class) == 1
-
-        sa_manager.dispose_engines()
+        async with SQLAlchemyBindManager(config, metadata=metadata) as sa_manager:
+            assert table in sa_manager.get_bind_mappers_metadata()["default"].tables
+            bind = sa_manager.get_binds()["default"]
+            assert await _save_and_count(bind, model_class) == 1
 
 
 async def test_binds_can_share_the_same_models():

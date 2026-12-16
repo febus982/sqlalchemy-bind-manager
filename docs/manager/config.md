@@ -150,15 +150,32 @@ app = FastAPI(lifespan=lifespan)
 
 ### Without a context manager
 
-The engines are also disposed when:
+If the application never enters the manager, the engines are still disposed when:
 
 * The manager instance is garbage collected
 * The Python interpreter shuts down (via an `atexit` handler)
-* You call `sa_manager.dispose_engines()`
 
-/// warning | These can't close the connections of asynchronous engines
+This is only a safety net. If you can't use a `with` block, for example because startup and shutdown are
+separate functions, use [`ExitStack` or `AsyncExitStack`](https://docs.python.org/3/library/contextlib.html#contextlib.AsyncExitStack)
+from the standard library:
 
-Closing an asynchronous connection must be awaited, and these run synchronously. The pooled connections are
+```python
+from contextlib import AsyncExitStack
+
+stack = AsyncExitStack()
+
+
+async def on_startup():
+    await stack.enter_async_context(sa_manager)
+
+
+async def on_shutdown():
+    await stack.aclose()
+```
+
+/// warning | The safety net can't close the connections of asynchronous engines
+
+Closing an asynchronous connection must be awaited, and the safety net runs synchronously. The pooled connections are
 discarded without being closed, and SQLAlchemy can log a `MissingGreenlet` error. Use `async with` if you have
 asynchronous engines.
 ///

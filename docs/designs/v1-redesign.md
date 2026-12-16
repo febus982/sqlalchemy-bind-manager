@@ -744,6 +744,7 @@ removes.
 | V0 | V1 |
 |---|---|
 | `sa_manager.get_bind()` | `sa_manager.get_sync_bind()` or `sa_manager.get_async_bind()` |
+| `sa_manager.dispose_engines()` | `with sa_manager:` or `async with sa_manager:` |
 | `bind.declarative_base` | the application's own `DeclarativeBase` class |
 | `bind.registry_mapper`, `sa_manager.get_mapper()` | the application's own `registry()` |
 | `bind.registry_mapper.metadata` | `bind.metadata`, passed to the manager with `metadata=...` |

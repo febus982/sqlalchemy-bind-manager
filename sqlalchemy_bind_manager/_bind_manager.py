@@ -103,7 +103,7 @@ class SQLAlchemyBindManager:
             self.__init_bind(DEFAULT_BIND_NAME, config, metadata.get(DEFAULT_BIND_NAME))
         SQLAlchemyBindManager._instances.add(self)
 
-    def dispose_engines(self) -> None:
+    def _dispose_engines(self) -> None:
         """Dispose all engines synchronously.
 
         This method is safe to call from any context, including __del__
@@ -144,7 +144,7 @@ class SQLAlchemyBindManager:
         exc_value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        self.dispose_engines()
+        self._dispose_engines()
 
     async def __aenter__(self) -> Self:
         """
@@ -169,7 +169,7 @@ class SQLAlchemyBindManager:
                 bind.engine.dispose()
 
     def __del__(self) -> None:
-        self.dispose_engines()
+        self._dispose_engines()
 
     def __init_bind(
         self, name: str, config: SQLAlchemyConfig, metadata: MetaData | None
@@ -332,4 +332,4 @@ def _cleanup_all_managers() -> None:
     called yet due to reference cycles or other GC timing issues.
     """
     for manager in list(SQLAlchemyBindManager._instances):
-        manager.dispose_engines()
+        manager._dispose_engines()

@@ -160,7 +160,7 @@ def test_atexit_cleanup_disposes_all_managers(multiple_config):
 
     with patch.object(
         sa_manager,
-        "dispose_engines",
+        "_dispose_engines",
     ) as mocked_dispose_engines:
         _cleanup_all_managers()
 
