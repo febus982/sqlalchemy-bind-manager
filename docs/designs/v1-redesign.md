@@ -409,6 +409,8 @@ async def place_order(tx: OrdersUnitOfWork, order: OrderModel) -> None:
   remaining hooks do not run. It tells "committed, but a side effect failed" apart from "the
   transaction failed". **Do not retry the transaction on this error.**
 - Hooks registered inside a `savepoint()` that rolls back are discarded with it.
+- Cancellation and other `BaseException`s propagate unchanged, and the remaining hooks do not
+  run.
 
 /// warning | Hooks are not durable
 
@@ -467,6 +469,18 @@ async with uow.transaction() as tx:
     except IntegrityError:
         logger.warning("audit entry skipped")
 ```
+
+Catch the exception outside the `savepoint()` block. If a failed flush is swallowed inside it,
+the exit of the block raises `PendingRollbackError`.
+
+A model changed inside a savepoint that rolls back is expired. Reading it in async code raises
+`MissingGreenlet`. A model not changed inside the savepoint stays readable.
+
+/// warning | SQLite and the `pysqlite` driver
+By default the driver does not send `BEGIN` until the first write. A savepoint opened before any
+write therefore survives a rollback of the outer transaction. Write first, or see
+[SQLAlchemy's notes on savepoints with `pysqlite`](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#serializable-isolation-savepoints-transactional-ddl).
+///
 
 /// details | How nesting is detected, and what is not caught
     type: tip
