@@ -334,9 +334,10 @@ validation consumes a generator, so nothing is saved or deleted and no error is 
 | clean exit, `read_only=True`, with unflushed changes | `ROLLBACK`, `ReadOnlyTransactionError` | none can be registered |
 | exception in the block | `ROLLBACK`, exception propagates | do not run |
 | `COMMIT` fails | `ROLLBACK`, exception propagates | do not run |
-| clean exit while another task or thread is using the transaction | `ROLLBACK`, `ConcurrentSessionError` | do not run |
+| clean exit while another task or thread is using the transaction | `ROLLBACK` when that operation ends, `ConcurrentSessionError` at once | do not run |
 
-The session is closed in every case, before any hook runs.
+The session is closed in every case, before any hook runs. The exception is the last row: there, the
+operation still running closes it when it ends. See [Concurrency](#concurrency).
 
 /// details | Roll back with `session.close()`, not `session.rollback()`
     type: tip
@@ -552,13 +553,36 @@ re-entrant. The guard applies to the sync unit of work too, because an explicit 
 handed to a `ThreadPoolExecutor` worker.
 
 The same mark is checked when the block exits. If a repository method is still running in a child
-task or another thread, a clean exit rolls back and raises `ConcurrentSessionError`. Committing
-there would succeed silently, with no certainty about what was included. If the block is already
-failing, its own exception propagates instead, for example when one of several `gather()` calls
-fails. Errors raised while cleaning up never replace either exception.
+task or another thread, the block raises `ConcurrentSessionError` at once. Committing there would
+succeed silently, with no certainty about what was included. If the block is already failing, its
+own exception propagates instead, for example when one of several `gather()` calls fails. An
+operation held by the task that leaves the block, such as a suspended generator, is not concurrent
+use, and the block commits.
+
+The block never waits, and it never touches a session that is in use. The operation still running
+closes the session when it ends, and closing rolls back. Until then the transaction keeps its
+connection and its locks, but nothing can commit it. Any new operation raises
+`NoActiveTransactionError`. An operation that ends after its block ends without an error of its own.
+
+/// details | Why the block does not close the session itself
+    type: tip
+
+Database drivers do not support closing a connection while a statement is running on it. Some
+raise an error, and `sqlite3` used from two threads can crash the interpreter. Waiting for the
+operation is not safe either, because a stuck task would block the exit forever.
+///
+
+The session is closed for good after every block, so an operation left running cannot open a new
+transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, which is the minimum
+version of v1. If closing the session fails while an exception is already propagating, the error
+is added to that exception as a note, so it never replaces it. Without one, the error propagates.
 
 Direct use of `tx.session` is not guarded. Custom repository methods opt in with
 `self._operation()`.
+
+`savepoint()` is not guarded either. If operations collide inside a savepoint, leaving it can raise
+SQLAlchemy's `IllegalStateChangeError` instead of `ConcurrentSessionError`. The transaction is
+still rolled back.
 
 ## New exceptions
 
@@ -566,7 +590,7 @@ Direct use of `tx.session` is not guarded. Custom repository methods opt in with
 |---|---|
 | `NoActiveTransactionError` | a session, hook, savepoint or repository is used without an active transaction |
 | `TransactionAlreadyActiveError` | `transaction()` is called inside another transaction of the same unit of work |
-| `ConcurrentSessionError` | two tasks or threads operate on one transaction simultaneously, or a block exits while one still does |
+| `ConcurrentSessionError` | two tasks or threads operate on one transaction simultaneously, or a block exits while another task or thread still runs an operation |
 | `ReadOnlyTransactionError` | a write or a hook registration is detected in a read-only transaction |
 | `AfterCommitHookError` | a hook failed after a successful commit |
 
