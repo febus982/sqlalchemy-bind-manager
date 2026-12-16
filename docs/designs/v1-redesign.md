@@ -409,6 +409,8 @@ async def place_order(tx: OrdersUnitOfWork, order: OrderModel) -> None:
   remaining hooks do not run. It tells "committed, but a side effect failed" apart from "the
   transaction failed". **Do not retry the transaction on this error.**
 - Hooks registered inside a `savepoint()` that rolls back are discarded with it.
+- Cancellation and other `BaseException`s propagate unchanged, and the remaining hooks do not
+  run.
 
 /// warning | Hooks are not durable
 
@@ -467,6 +469,26 @@ async with uow.transaction() as tx:
     except IntegrityError:
         logger.warning("audit entry skipped")
 ```
+
+Catch the exception outside the `savepoint()` block. If a failed flush is swallowed inside it,
+the exit of the block raises `PendingRollbackError`.
+
+The outer transaction stays usable after a failed savepoint, with two exceptions. Entering the
+block flushes the changes already pending: if that flush fails, the outer transaction is lost,
+even when the error is caught outside the block. And cancelling a task, or a timeout, while a
+statement is running invalidates the connection: the outer block raises `PendingRollbackError`
+when it exits, its rows are lost and its hooks do not run. Cancelling between statements is safe.
+
+A model changed inside a savepoint that rolls back is expired. Reading it in async code raises
+`MissingGreenlet`. A model not changed inside the savepoint stays readable.
+
+/// warning | SQLite with `pysqlite` and `aiosqlite`
+
+By default these drivers do not send `BEGIN` until the first write. A savepoint opened before any
+write therefore survives a rollback of the outer transaction, and a textual `INSERT` in it
+persists even after a `read_only=True` block. Write first, or see
+[SQLAlchemy's notes on SQLite transactions](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#sqlite-transactions).
+///
 
 /// details | How nesting is detected, and what is not caught
     type: tip

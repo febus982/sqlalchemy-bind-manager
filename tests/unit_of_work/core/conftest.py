@@ -18,6 +18,8 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+from collections.abc import Callable
+
 import pytest
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
@@ -62,3 +64,23 @@ def count_rows(sa_bind, model_class, sync_async_cm_wrapper, sync_async_wrapper):
         )
 
     return count
+
+
+@pytest.fixture
+def as_hook(sa_bind):
+    """
+    Turns a function into a hook for the class under test: the function
+    itself for sync binds, an `async def` calling it for async binds.
+    Hooks that need to await must be written as `async def` instead.
+    """
+
+    def wrap(function: Callable[[], object]):
+        if not isinstance(sa_bind, SQLAlchemyAsyncBind):
+            return function
+
+        async def hook() -> None:
+            function()
+
+        return hook
+
+    return wrap

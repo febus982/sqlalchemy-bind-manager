@@ -18,17 +18,23 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Self
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
-from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork, refuse_writes
+from sqlalchemy_bind_manager._unit_of_work.base import (
+    BaseUnitOfWork,
+    hook_errors,
+    refuse_writes,
+)
 
 
-class AsyncUnitOfWork(BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession]):
+class AsyncUnitOfWork(
+    BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession, Callable[[], Awaitable[None]]]
+):
     _bind_class = SQLAlchemyAsyncBind
 
     @asynccontextmanager
@@ -40,6 +46,9 @@ class AsyncUnitOfWork(BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession]):
         Rolls back when the block raises, when the commit fails, when the task
         is cancelled, or when `read_only` is set.
 
+        Hooks registered with `after_commit()` run after the commit, once the
+        session is closed.
+
         In a read-only transaction, flushing changes or executing an insert,
         update or delete statement raises, and so does leaving the block with
         changes that were never flushed.
@@ -49,15 +58,56 @@ class AsyncUnitOfWork(BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession]):
         :raises TransactionAlreadyActiveError: if a transaction of this unit of work
             is already active in the same task or thread
         :raises ReadOnlyTransactionError: if a read-only transaction writes
+        :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
         async with self._bind.session_class() as session:
             await session.begin()
             if read_only:
                 refuse_writes(session.sync_session)
-            with self._activate(session) as active:
+            with self._activate(session, read_only=read_only) as active:
                 yield active
             if read_only:
                 # Raises if there are changes that were never flushed
                 await session.flush()
             else:
                 await session.commit()
+        for hook in active._hooks:
+            with hook_errors():
+                await hook()
+
+    @asynccontextmanager
+    async def savepoint(self) -> AsyncIterator[None]:
+        """
+        Runs a block in a savepoint, so a failure undoes only its changes.
+
+        The block exits with the savepoint released, and its changes are kept
+        until the transaction commits. If the block raises, or flushing its
+        remaining changes fails, the savepoint is rolled back and the hooks
+        registered inside it are discarded, those of nested savepoints
+        included. The outer transaction stays usable and `tx` stays in use
+        inside the block. Models changed inside a savepoint that rolls back
+        are expired.
+
+        The caller must catch the exception **outside** the block. Catching a
+        failed flush inside it leaves the savepoint rolled back, so the block
+        raises `PendingRollbackError` when it exits.
+
+        Entering the block flushes the changes already pending. If that flush
+        fails, the outer transaction is lost, even if the caller catches the
+        error outside the block.
+
+        Cancelling a task, or a timeout, while a statement is running loses
+        the outer transaction too: the connection is invalidated, and the
+        outer block raises `PendingRollbackError` when it exits. Cancelling
+        between statements is safe.
+
+        Savepoints can be nested, and are allowed in read-only transactions.
+
+        :raises NoActiveTransactionError: outside of a transaction
+        """
+        with self._discard_hooks_on_failure():
+            async with self.session.begin_nested() as nested:
+                yield
+                # Leaving begin_nested() is not enough: after a swallowed flush
+                # error it exits cleanly although it rolled the savepoint back
+                await nested.commit()

@@ -18,17 +18,21 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Self
 
 from sqlalchemy.orm import Session
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyBind
-from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork, refuse_writes
+from sqlalchemy_bind_manager._unit_of_work.base import (
+    BaseUnitOfWork,
+    hook_errors,
+    refuse_writes,
+)
 
 
-class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session]):
+class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
     _bind_class = SQLAlchemyBind
 
     @contextmanager
@@ -40,6 +44,9 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session]):
         Rolls back when the block raises, when the commit fails, or when
         `read_only` is set.
 
+        Hooks registered with `after_commit()` run after the commit, once the
+        session is closed.
+
         In a read-only transaction, flushing changes or executing an insert,
         update or delete statement raises, and so does leaving the block with
         changes that were never flushed.
@@ -49,15 +56,50 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session]):
         :raises TransactionAlreadyActiveError: if a transaction of this unit of work
             is already active in the same task or thread
         :raises ReadOnlyTransactionError: if a read-only transaction writes
+        :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
         with self._bind.session_class() as session:
             session.begin()
             if read_only:
                 refuse_writes(session)
-            with self._activate(session) as active:
+            with self._activate(session, read_only=read_only) as active:
                 yield active
             if read_only:
                 # Raises if there are changes that were never flushed
                 session.flush()
             else:
                 session.commit()
+        for hook in active._hooks:
+            with hook_errors():
+                hook()
+
+    @contextmanager
+    def savepoint(self) -> Iterator[None]:
+        """
+        Runs a block in a savepoint, so a failure undoes only its changes.
+
+        The block exits with the savepoint released, and its changes are kept
+        until the transaction commits. If the block raises, or flushing its
+        remaining changes fails, the savepoint is rolled back and the hooks
+        registered inside it are discarded, those of nested savepoints
+        included. The outer transaction stays usable and `tx` stays in use
+        inside the block. Models changed inside a savepoint that rolls back
+        are expired.
+
+        The caller must catch the exception **outside** the block. Catching a
+        failed flush inside it leaves the savepoint rolled back, so the block
+        raises `PendingRollbackError` when it exits.
+
+        Entering the block flushes the changes already pending. If that flush
+        fails, the outer transaction is lost, even if the caller catches the
+        error outside the block.
+
+        Savepoints can be nested, and are allowed in read-only transactions.
+
+        :raises NoActiveTransactionError: outside of a transaction
+        """
+        with self._discard_hooks_on_failure(), self.session.begin_nested() as nested:
+            yield
+            # Leaving begin_nested() is not enough: after a swallowed flush
+            # error it exits cleanly although it rolled the savepoint back
+            nested.commit()
