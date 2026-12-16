@@ -19,7 +19,7 @@
 #  DEALINGS IN THE SOFTWARE.
 
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from typing import Self
 
 from sqlalchemy.orm import Session
@@ -27,9 +27,28 @@ from sqlalchemy.orm import Session
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyBind
 from sqlalchemy_bind_manager._unit_of_work.base import (
     BaseUnitOfWork,
+    cleanup_errors_as_notes,
     hook_errors,
     refuse_writes,
 )
+from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
+
+
+@contextmanager
+def _closing(session: Session, is_last: Callable[[], bool]) -> Iterator[None]:
+    """
+    Closes the session when the block ends, if `is_last()`. A close error is
+    added to the error of the block as a note, so it can't replace it.
+    """
+    try:
+        yield
+    except BaseException as error:
+        with cleanup_errors_as_notes(error):
+            if is_last():
+                session.close()
+        raise
+    if is_last():
+        session.close()
 
 
 class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
@@ -56,13 +75,18 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         :raises TransactionAlreadyActiveError: if a transaction of this unit of work
             is already active in the same task or thread
         :raises ReadOnlyTransactionError: if a read-only transaction writes
+        :raises ConcurrentSessionError: if the block ends while another task or
+            thread is running an operation: the transaction is rolled back
+            once it finishes
         :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
-        with self._bind.session_class() as session:
+        guard = OperationGuard()
+        session = self._bind.session_class(close_resets_only=False)
+        with _closing(session, lambda: not guard.in_use):
             session.begin()
             if read_only:
                 refuse_writes(session)
-            with self._activate(session, read_only=read_only) as active:
+            with self._activate(session, guard, read_only=read_only) as active:
                 yield active
             if read_only:
                 # Raises if there are changes that were never flushed
@@ -72,6 +96,23 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         for hook in active._hooks:
             with hook_errors():
                 hook()
+
+    @contextmanager
+    def _operation(self) -> Iterator[None]:
+        """
+        Guards an operation on the session. The task or thread that started
+        it can nest operations, any other one is refused until it ends. If
+        the transaction ended meanwhile, the last operation to end closes the
+        session. Starting and ending a savepoint are operations too. `session`
+        is not guarded.
+
+        :raises NoActiveTransactionError: outside of a transaction
+        :raises ConcurrentSessionError: if another task or thread is running
+            an operation of this transaction
+        """
+        session, guard = self._enter_operation()
+        with _closing(session, guard.leave):
+            yield
 
     @contextmanager
     def savepoint(self) -> Iterator[None]:
@@ -94,12 +135,39 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         fails, the outer transaction is lost, even if the caller catches the
         error outside the block.
 
+        If another task or thread is using the session, starting the block
+        raises, and the transaction stays usable. If the block ends while
+        another one is using the session, the savepoint can't be rolled back,
+        so the whole transaction is over: `tx` can't be used any more, and
+        nothing is committed, even if the caller catches the exception.
+
+        Wait for child tasks or threads before leaving the transaction block: a
+        savepoint they still have open is committed with it, and is not rolled
+        back if its block raises afterwards.
+
         Savepoints can be nested, and are allowed in read-only transactions.
 
-        :raises NoActiveTransactionError: outside of a transaction
+        :raises NoActiveTransactionError: outside of a transaction, or if the
+            transaction ended before the savepoint
+        :raises ConcurrentSessionError: if the block starts or ends while
+            another task or thread is running an operation of this transaction
         """
-        with self._discard_hooks_on_failure(), self.session.begin_nested() as nested:
-            yield
-            # Leaving begin_nested() is not enough: after a swallowed flush
-            # error it exits cleanly although it rolled the savepoint back
-            nested.commit()
+        # Holds `session.begin_nested()`, so that its exit can be skipped when the
+        # session is in use
+        savepoint = ExitStack()
+        with self._discard_hooks_on_failure():
+            session, guard = self._enter_operation()
+            with _closing(session, guard.leave):
+                nested = savepoint.enter_context(session.begin_nested())
+            try:
+                yield
+            except BaseException:
+                if self._enter_savepoint_end(guard, failing=True):
+                    with _closing(session, guard.leave), savepoint:
+                        raise
+                raise
+            self._enter_savepoint_end(guard, failing=False)
+            with _closing(session, guard.leave), savepoint:
+                # Leaving begin_nested() is not enough: after a swallowed flush
+                # error it exits cleanly although it rolled the savepoint back
+                nested.commit()

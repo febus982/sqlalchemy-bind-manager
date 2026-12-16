@@ -7,6 +7,10 @@ This page lists the changes already available in v1, and grows with each one.
 The [V1 redesign](designs/v1-redesign.md#breaking-changes) describes the ones still to come.
 ///
 
+## Update SQLAlchemy
+
+v1 requires SQLAlchemy 2.0.22 or later, while v0 accepted any 2.0 version.
+
 ## Replace `get_bind()` with the typed accessors
 
 | v0 | v1 |

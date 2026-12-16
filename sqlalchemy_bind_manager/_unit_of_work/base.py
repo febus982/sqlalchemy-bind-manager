@@ -18,9 +18,7 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-import asyncio
 import copy
-import threading
 from abc import ABC
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -33,6 +31,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import ORMExecuteState, Session
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind, SQLAlchemyBind
+from sqlalchemy_bind_manager._unit_of_work.guard import (
+    NO_TRANSACTION_MESSAGE,
+    OperationGuard,
+    current_owner,
+)
 from sqlalchemy_bind_manager.exceptions import (
     AfterCommitHookError,
     InvalidConfigError,
@@ -100,17 +103,8 @@ class _Marker:
 _markers: ContextVar[tuple[_Marker, ...]] = ContextVar("_markers", default=())
 
 
-def _current_owner() -> object:
-    try:
-        task = asyncio.current_task()
-    except RuntimeError:  # No running loop
-        task = None
-    # Several tasks can share a thread, even when using the sync class
-    return task or threading.current_thread()
-
-
 def _enter_marker(key: object) -> _Marker:
-    owner = _current_owner()
+    owner = current_owner()
     markers = tuple(m for m in _markers.get() if m.owner is not None)
     if any(m.key is key and m.owner is owner for m in markers):
         raise TransactionAlreadyActiveError(
@@ -145,12 +139,25 @@ def hook_errors() -> Iterator[None]:
         ) from e
 
 
+@contextmanager
+def cleanup_errors_as_notes(error: BaseException) -> Iterator[None]:
+    """
+    Adds an error of the cleanup to `error` as a note, so it can't replace it.
+    Only `Exception` is caught: cancellation and interrupts go through.
+    """
+    try:
+        yield
+    except Exception as cleanup:
+        error.add_note(f"Ending the session also failed: {cleanup!r}")
+
+
 class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
     _bind_class: ClassVar[type]
     _bind: BIND
     _session: SESSION | None
     _hooks: list[HOOK]
     _read_only: bool
+    _guard: OperationGuard | None
 
     def __init__(self, binds: Sequence[BIND]) -> None:
         """
@@ -183,6 +190,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         self._session = None
         self._hooks = []
         self._read_only = False
+        self._guard = None
         # Identity shared by a unit of work and its copies
         self._key = object()
 
@@ -193,10 +201,45 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         :raises NoActiveTransactionError: outside of a transaction
         """
         if self._session is None:
-            raise NoActiveTransactionError(
-                "No active transaction: use the object yielded by transaction()."
-            )
+            raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
         return self._session
+
+    def _enter_operation(self) -> tuple[SESSION, OperationGuard]:
+        """
+        Starts an operation, which `_operation()` runs in a context manager.
+
+        :raises NoActiveTransactionError: outside of a transaction
+        :raises ConcurrentSessionError: if another task or thread is running
+            an operation of this transaction
+        """
+        # Read first: the end of the block sets the session to None
+        session, guard = self._session, self._guard
+        if session is None or guard is None:
+            raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
+        guard.enter()
+        return session, guard
+
+    def _enter_savepoint_end(self, guard: OperationGuard, *, failing: bool) -> bool:
+        """
+        Starts the operation that ends a savepoint. If another task or thread
+        is running one, the savepoint can't be rolled back, so the whole
+        transaction is over.
+
+        :param failing: the block raised, so its own exception must propagate
+        :return: False if `failing` and the transaction is over: the session
+            must not be touched
+        :raises ConcurrentSessionError: if the transaction is over because it
+            was in use, unless `failing`
+        :raises NoActiveTransactionError: if the transaction ended before the
+            savepoint, unless `failing`
+        """
+        if guard.enter_or_close():
+            return True
+        self._session = None
+        if failing:
+            return False
+        guard.fail_if_in_use()
+        raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
 
     def after_commit(self, hook: HOOK) -> None:
         """
@@ -211,9 +254,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         :raises ReadOnlyTransactionError: in a read-only transaction
         """
         if self._session is None:
-            raise NoActiveTransactionError(
-                "No active transaction: use the object yielded by transaction()."
-            )
+            raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
         if self._read_only:
             raise ReadOnlyTransactionError(
                 _READ_ONLY_MESSAGE.format("After-commit hooks")
@@ -234,23 +275,30 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
             raise
 
     @contextmanager
-    def _activate(self, session: SESSION, *, read_only: bool) -> Iterator[Self]:
+    def _activate(
+        self, session: SESSION, guard: OperationGuard, *, read_only: bool
+    ) -> Iterator[Self]:
         """
         Yields a shallow copy holding the session, so the caller's object
         is never mutated and the copy is inactive again after the block.
 
         :raises TransactionAlreadyActiveError: if a transaction of this unit
             of work is active in the same task or thread
+        :raises ConcurrentSessionError: if the block ends cleanly while
+            another task or thread is running an operation
         """
         active = copy.copy(self)
         active._session = session
         # Each transaction runs its own hooks, not those of an overlapping one
         active._hooks = []
         active._read_only = read_only
+        active._guard = guard
         # Nothing may fail between entering the marker and the try
         marker = _enter_marker(self._key)
         try:
             yield active
         finally:
             active._session = None
+            guard.close()
             _exit_marker(marker)
+        guard.fail_if_in_use()

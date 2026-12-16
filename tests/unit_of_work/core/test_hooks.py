@@ -33,21 +33,6 @@ from sqlalchemy_bind_manager.exceptions import (
 from .helpers import TIMEOUT, new_uow
 
 
-@pytest.fixture
-def calls() -> list:
-    return []
-
-
-@pytest.fixture
-def recorder(calls, as_hook):
-    """Builds hooks appending `name` to `calls`."""
-
-    def build(name):
-        return as_hook(lambda: calls.append(name))
-
-    return build
-
-
 def _raiser(error: BaseException):
     def raise_it() -> None:
         raise error

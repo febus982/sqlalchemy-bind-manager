@@ -18,8 +18,9 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Self
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,9 +28,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager._unit_of_work.base import (
     BaseUnitOfWork,
+    cleanup_errors_as_notes,
     hook_errors,
     refuse_writes,
 )
+from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
+
+
+@asynccontextmanager
+async def _closing(
+    session: AsyncSession, is_last: Callable[[], bool]
+) -> AsyncIterator[None]:
+    """
+    Closes the session when the block ends, if `is_last()`. A close error is
+    added to the error of the block as a note, so it can't replace it.
+    """
+    try:
+        yield
+    except BaseException as error:
+        with cleanup_errors_as_notes(error):
+            if is_last():
+                await _close(session)
+        raise
+    if is_last():
+        await _close(session)
+
+
+async def _close(session: AsyncSession) -> None:
+    # Shielded from cancellation, as AsyncSession.__aexit__ does
+    await asyncio.shield(asyncio.create_task(session.close()))
 
 
 class AsyncUnitOfWork(
@@ -58,13 +85,18 @@ class AsyncUnitOfWork(
         :raises TransactionAlreadyActiveError: if a transaction of this unit of work
             is already active in the same task or thread
         :raises ReadOnlyTransactionError: if a read-only transaction writes
+        :raises ConcurrentSessionError: if the block ends while another task or
+            thread is running an operation: the transaction is rolled back
+            once it finishes
         :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
-        async with self._bind.session_class() as session:
+        guard = OperationGuard()
+        session = self._bind.session_class(close_resets_only=False)
+        async with _closing(session, lambda: not guard.in_use):
             await session.begin()
             if read_only:
                 refuse_writes(session.sync_session)
-            with self._activate(session, read_only=read_only) as active:
+            with self._activate(session, guard, read_only=read_only) as active:
                 yield active
             if read_only:
                 # Raises if there are changes that were never flushed
@@ -74,6 +106,23 @@ class AsyncUnitOfWork(
         for hook in active._hooks:
             with hook_errors():
                 await hook()
+
+    @asynccontextmanager
+    async def _operation(self) -> AsyncIterator[None]:
+        """
+        Guards an operation on the session. The task that started it can nest
+        operations, any other one is refused until it ends. If the transaction
+        ended meanwhile, the last operation to end closes the session.
+        Starting and ending a savepoint are operations too. `session` is not
+        guarded.
+
+        :raises NoActiveTransactionError: outside of a transaction
+        :raises ConcurrentSessionError: if another task is running an
+            operation of this transaction
+        """
+        session, guard = self._enter_operation()
+        async with _closing(session, guard.leave):
+            yield
 
     @asynccontextmanager
     async def savepoint(self) -> AsyncIterator[None]:
@@ -101,13 +150,39 @@ class AsyncUnitOfWork(
         outer block raises `PendingRollbackError` when it exits. Cancelling
         between statements is safe.
 
+        If another task is using the session, starting the block raises, and
+        the transaction stays usable. If the block ends while another task is
+        using the session, the savepoint can't be rolled back, so the whole
+        transaction is over: `tx` can't be used any more, and nothing is
+        committed, even if the caller catches the exception.
+
+        Wait for child tasks before leaving the transaction block: a
+        savepoint they still have open is committed with it, and is not rolled
+        back if its block raises afterwards.
+
         Savepoints can be nested, and are allowed in read-only transactions.
 
-        :raises NoActiveTransactionError: outside of a transaction
+        :raises NoActiveTransactionError: outside of a transaction, or if the
+            transaction ended before the savepoint
+        :raises ConcurrentSessionError: if the block starts or ends while
+            another task is running an operation of this transaction
         """
+        # Holds `session.begin_nested()`, so that its exit can be skipped when the
+        # session is in use
+        savepoint = AsyncExitStack()
         with self._discard_hooks_on_failure():
-            async with self.session.begin_nested() as nested:
+            session, guard = self._enter_operation()
+            async with _closing(session, guard.leave):
+                nested = await savepoint.enter_async_context(session.begin_nested())
+            try:
                 yield
+            except BaseException:
+                if self._enter_savepoint_end(guard, failing=True):
+                    async with _closing(session, guard.leave), savepoint:
+                        raise
+                raise
+            self._enter_savepoint_end(guard, failing=False)
+            async with _closing(session, guard.leave), savepoint:
                 # Leaving begin_nested() is not enough: after a swallowed flush
                 # error it exits cleanly although it rolled the savepoint back
                 await nested.commit()

@@ -118,3 +118,11 @@ class AfterCommitHookError(Exception):
     """
 
     pass
+
+
+class ConcurrentSessionError(Exception):
+    """
+    Raised when two tasks or threads use the same transaction at the same time.
+    """
+
+    pass
