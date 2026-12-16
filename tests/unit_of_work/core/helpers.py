@@ -18,7 +18,7 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
@@ -38,3 +38,24 @@ async def count_rows(bind, model_class, cm_wrapper, wrapper) -> int:
         return await wrapper(
             tx.session.scalar(select(func.count()).select_from(model_class))
         )
+
+
+async def create_item_table(uow, cm_wrapper, wrapper) -> None:
+    async with cm_wrapper(uow.transaction()) as tx:
+        await wrapper(
+            tx.session.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY)"))
+        )
+
+
+async def count_items(uow, cm_wrapper, wrapper) -> int:
+    async with cm_wrapper(uow.transaction()) as tx:
+        result = await wrapper(tx.session.execute(text("SELECT id FROM item")))
+        return len(result.all())
+
+
+# Much slower than the timeouts of the tests, but bounded: no thread runs for long
+slow_query = text(
+    "WITH RECURSIVE c(x) AS "
+    "(SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3000000) "
+    "SELECT count(*) FROM c"
+)

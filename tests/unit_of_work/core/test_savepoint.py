@@ -30,22 +30,7 @@ from sqlalchemy_bind_manager.exceptions import (
     ReadOnlyTransactionError,
 )
 
-from .helpers import new_uow
-
-
-@pytest.fixture
-def calls() -> list:
-    return []
-
-
-@pytest.fixture
-def recorder(calls, as_hook):
-    """Builds hooks appending `name` to `calls`."""
-
-    def build(name):
-        return as_hook(lambda: calls.append(name))
-
-    return build
+from .helpers import new_uow, slow_query
 
 
 @pytest.fixture
@@ -258,12 +243,6 @@ async def test_cancelled_statement_loses_the_outer_transaction(
     async with uow.transaction() as tx:
         await tx.session.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY)"))
 
-    # Much slower than the timeout, but bounded: no thread runs for long
-    slow_query = text(
-        "WITH RECURSIVE c(x) AS "
-        "(SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3000000) "
-        "SELECT count(*) FROM c"
-    )
     with pytest.raises(PendingRollbackError):
         async with uow.transaction() as tx:
             await tx.session.execute(text("INSERT INTO item (id) VALUES (1)"))

@@ -18,6 +18,7 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Self
@@ -27,9 +28,36 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager._unit_of_work.base import (
     BaseUnitOfWork,
+    cleanup_errors_as_notes,
     hook_errors,
     refuse_writes,
 )
+from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
+
+
+@asynccontextmanager
+async def _end_session(
+    session: AsyncSession, guard: OperationGuard
+) -> AsyncIterator[None]:
+    """
+    Closes the session, or invalidates it if another task or thread is using
+    its connection. An error of the block is never replaced by one of the
+    cleanup.
+    """
+    try:
+        yield
+    except BaseException as error:
+        with cleanup_errors_as_notes(error):
+            await _discard(session, guard)
+        raise
+    await _discard(session, guard)
+
+
+async def _discard(session: AsyncSession, guard: OperationGuard) -> None:
+    # Shielded from cancellation, as AsyncSession.__aexit__ does
+    await asyncio.shield(
+        asyncio.create_task(session.invalidate() if guard.in_use else session.close())
+    )
 
 
 class AsyncUnitOfWork(
@@ -58,13 +86,17 @@ class AsyncUnitOfWork(
         :raises TransactionAlreadyActiveError: if a transaction of this unit of work
             is already active in the same task or thread
         :raises ReadOnlyTransactionError: if a read-only transaction writes
+        :raises ConcurrentSessionError: if the block ends while another task or
+            thread is running an operation: the transaction is rolled back
         :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
-        async with self._bind.session_class() as session:
+        guard = OperationGuard()
+        session = self._bind.session_class(close_resets_only=False)
+        async with _end_session(session, guard):
             await session.begin()
             if read_only:
                 refuse_writes(session.sync_session)
-            with self._activate(session, read_only=read_only) as active:
+            with self._activate(session, guard, read_only=read_only) as active:
                 yield active
             if read_only:
                 # Raises if there are changes that were never flushed

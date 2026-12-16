@@ -27,29 +27,14 @@ from sqlalchemy import text
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 
-from .helpers import TIMEOUT, new_uow
+from .helpers import TIMEOUT, count_items, create_item_table, new_uow
 
 BLOCKS = 5
 
 
-async def _prepare(uow, sync_async_cm_wrapper, sync_async_wrapper):
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await sync_async_wrapper(
-            tx.session.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY)"))
-        )
-
-
-async def _count(uow, sync_async_cm_wrapper, sync_async_wrapper) -> int:
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        result = await sync_async_wrapper(
-            tx.session.execute(text("SELECT id FROM item"))
-        )
-        return len(result.all())
-
-
 async def test_overlapping_tasks(file_bind, sync_async_cm_wrapper, sync_async_wrapper):
     uow = new_uow(file_bind)
-    await _prepare(uow, sync_async_cm_wrapper, sync_async_wrapper)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
     barrier = asyncio.Barrier(BLOCKS)
     sessions = []
 
@@ -69,7 +54,7 @@ async def test_overlapping_tasks(file_bind, sync_async_cm_wrapper, sync_async_wr
         await asyncio.gather(*(block(number) for number in range(BLOCKS)))
 
     assert len({id(session) for session in sessions}) == BLOCKS
-    assert await _count(uow, sync_async_cm_wrapper, sync_async_wrapper) == BLOCKS
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == BLOCKS
 
 
 async def test_overlapping_threads(
@@ -79,7 +64,7 @@ async def test_overlapping_threads(
         pytest.skip("Only the synchronous class is used in threads")
 
     uow = new_uow(file_bind)
-    await _prepare(uow, sync_async_cm_wrapper, sync_async_wrapper)
+    await create_item_table(uow, sync_async_cm_wrapper, sync_async_wrapper)
     barrier = threading.Barrier(BLOCKS, timeout=TIMEOUT)
     sessions = []
 
@@ -98,4 +83,4 @@ async def test_overlapping_threads(
             future.result(timeout=TIMEOUT * 2)
 
     assert len({id(session) for session in sessions}) == BLOCKS
-    assert await _count(uow, sync_async_cm_wrapper, sync_async_wrapper) == BLOCKS
+    assert await count_items(uow, sync_async_cm_wrapper, sync_async_wrapper) == BLOCKS

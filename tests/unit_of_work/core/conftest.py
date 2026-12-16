@@ -71,6 +71,21 @@ def count_rows(sa_bind, model_class, sync_async_cm_wrapper, sync_async_wrapper):
 
 
 @pytest.fixture
+def calls() -> list:
+    return []
+
+
+@pytest.fixture
+def recorder(calls, as_hook):
+    """Builds hooks appending `name` to `calls`."""
+
+    def build(name):
+        return as_hook(lambda: calls.append(name))
+
+    return build
+
+
+@pytest.fixture
 def as_hook(sa_bind):
     """
     Turns a function into a hook for the class under test: the function
@@ -96,7 +111,7 @@ async def hold_operation(request):
     Returns an async function starting an operation of `tx` in a child task
     or in a worker thread, and returning once it has started. The operation
     lasts until the end of the test, which releases it and awaits it, so an
-    error in it fails the test.
+    error in it fails the test. `release()` does it earlier.
     """
     running = []
     release_task = asyncio.Event()
@@ -136,9 +151,14 @@ async def hold_operation(request):
         if not entered.is_set():
             future.result(TIMEOUT)  # Raises the error that stopped it
 
-    with ThreadPoolExecutor() as executor:
-        yield start_in_task if request.param == "task" else start_in_thread
+    async def release() -> None:
         release_task.set()
         release_thread.set()
         async with asyncio.timeout(TIMEOUT):
             await asyncio.gather(*running)
+
+    with ThreadPoolExecutor() as executor:
+        start = start_in_task if request.param == "task" else start_in_thread
+        start.release = release
+        yield start
+        await release()

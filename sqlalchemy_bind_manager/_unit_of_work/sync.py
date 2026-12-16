@@ -27,9 +27,34 @@ from sqlalchemy.orm import Session
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyBind
 from sqlalchemy_bind_manager._unit_of_work.base import (
     BaseUnitOfWork,
+    cleanup_errors_as_notes,
     hook_errors,
     refuse_writes,
 )
+from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
+
+
+@contextmanager
+def _end_session(session: Session, guard: OperationGuard) -> Iterator[None]:
+    """
+    Closes the session, or invalidates it if another task or thread is using
+    its connection. An error of the block is never replaced by one of the
+    cleanup.
+    """
+    try:
+        yield
+    except BaseException as error:
+        with cleanup_errors_as_notes(error):
+            _discard(session, guard)
+        raise
+    _discard(session, guard)
+
+
+def _discard(session: Session, guard: OperationGuard) -> None:
+    if guard.in_use:
+        session.invalidate()
+    else:
+        session.close()
 
 
 class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
@@ -56,13 +81,17 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         :raises TransactionAlreadyActiveError: if a transaction of this unit of work
             is already active in the same task or thread
         :raises ReadOnlyTransactionError: if a read-only transaction writes
+        :raises ConcurrentSessionError: if the block ends while another task or
+            thread is running an operation: the transaction is rolled back
         :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
-        with self._bind.session_class() as session:
+        guard = OperationGuard()
+        session = self._bind.session_class(close_resets_only=False)
+        with _end_session(session, guard):
             session.begin()
             if read_only:
                 refuse_writes(session)
-            with self._activate(session, read_only=read_only) as active:
+            with self._activate(session, guard, read_only=read_only) as active:
                 yield active
             if read_only:
                 # Raises if there are changes that were never flushed

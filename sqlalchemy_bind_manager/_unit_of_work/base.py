@@ -38,6 +38,7 @@ from sqlalchemy_bind_manager._unit_of_work.guard import (
 )
 from sqlalchemy_bind_manager.exceptions import (
     AfterCommitHookError,
+    ConcurrentSessionError,
     InvalidConfigError,
     NoActiveTransactionError,
     ReadOnlyTransactionError,
@@ -137,6 +138,18 @@ def hook_errors() -> Iterator[None]:
             "An after-commit hook failed. "
             "The transaction was committed: do not retry it."
         ) from e
+
+
+@contextmanager
+def cleanup_errors_as_notes(error: BaseException) -> Iterator[None]:
+    """
+    Adds an error of the cleanup to `error` as a note, so it can't replace it.
+    Only `Exception` is caught: cancellation and interrupts go through.
+    """
+    try:
+        yield
+    except Exception as cleanup:
+        error.add_note(f"Ending the session also failed: {cleanup!r}")
 
 
 class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
@@ -240,25 +253,34 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
             raise
 
     @contextmanager
-    def _activate(self, session: SESSION, *, read_only: bool) -> Iterator[Self]:
+    def _activate(
+        self, session: SESSION, guard: OperationGuard, *, read_only: bool
+    ) -> Iterator[Self]:
         """
         Yields a shallow copy holding the session, so the caller's object
         is never mutated and the copy is inactive again after the block.
 
         :raises TransactionAlreadyActiveError: if a transaction of this unit
             of work is active in the same task or thread
+        :raises ConcurrentSessionError: if the block ends cleanly while
+            another task or thread is running an operation
         """
         active = copy.copy(self)
         active._session = session
         # Each transaction runs its own hooks, not those of an overlapping one
         active._hooks = []
         active._read_only = read_only
-        active._guard = OperationGuard()
+        active._guard = guard
         # Nothing may fail between entering the marker and the try
         marker = _enter_marker(self._key)
         try:
             yield active
         finally:
             active._session = None
-            active._guard.close()
+            guard.close()
             _exit_marker(marker)
+        if guard.in_use:
+            raise ConcurrentSessionError(
+                "The transaction was rolled back, because another task or "
+                "thread was still using it: wait for it before leaving the block."
+            )
