@@ -106,12 +106,11 @@ jobs:
 
   site:
     needs: build
-    # Pre-releases must not replace the stable documentation
-    if: ${{ !github.event.release.prerelease }}
     uses: ./.github/workflows/reusable-github-pages.yml
     permissions:
       contents: write
     with:
       site-version: ${{ needs.build.outputs.version }}
-      version-alias: "stable"
-      set-default: true
+      # Pre-releases must not replace the stable documentation
+      version-alias: ${{ !github.event.release.prerelease && 'stable' || '' }}
+      set-default: ${{ !github.event.release.prerelease }}

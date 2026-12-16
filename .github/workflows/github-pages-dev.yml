@@ -2,7 +2,7 @@ name: Deploy static content to Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "v1"]
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
@@ -13,4 +13,4 @@ jobs:
       contents: write
     uses: ./.github/workflows/reusable-github-pages.yml
     with:
-      site-version: "dev"
+      site-version: ${{ github.ref_name == 'v1' && 'v1-dev' || 'dev' }}

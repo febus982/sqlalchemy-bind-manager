@@ -39,7 +39,7 @@ Any other tag format, or a pre-release flag that doesn't match the tag, stops th
 
 - Increase the last number for each new pre-release of the same stage. PyPI versions can't be reused.
 - The final version needs its own new release. Removing the flag from a pre-release publishes nothing.
-- Pre-releases don't update the documentation site.
+- Each pre-release publishes its own documentation version, e.g. `1.0.0a1`. Only final releases update `stable`.
 - To install the latest pre-release: `pip install --pre sqlalchemy-bind-manager`.
 
 ## Resources
