@@ -92,6 +92,15 @@ class AsyncUnitOfWork(
         failed flush inside it leaves the savepoint rolled back, so the block
         raises `PendingRollbackError` when it exits.
 
+        Entering the block flushes the changes already pending. If that flush
+        fails, the outer transaction is lost, even if the caller catches the
+        error outside the block.
+
+        Cancelling a task, or a timeout, while a statement is running loses
+        the outer transaction too: the connection is invalidated, and the
+        outer block raises `PendingRollbackError` when it exits. Cancelling
+        between statements is safe.
+
         Savepoints can be nested, and are allowed in read-only transactions.
 
         :raises NoActiveTransactionError: outside of a transaction

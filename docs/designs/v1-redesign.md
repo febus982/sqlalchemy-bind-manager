@@ -473,13 +473,21 @@ async with uow.transaction() as tx:
 Catch the exception outside the `savepoint()` block. If a failed flush is swallowed inside it,
 the exit of the block raises `PendingRollbackError`.
 
+The outer transaction stays usable after a failed savepoint, with two exceptions. Entering the
+block flushes the changes already pending: if that flush fails, the outer transaction is lost,
+even when the error is caught outside the block. And cancelling a task, or a timeout, while a
+statement is running invalidates the connection: the outer block raises `PendingRollbackError`
+when it exits, its rows are lost and its hooks do not run. Cancelling between statements is safe.
+
 A model changed inside a savepoint that rolls back is expired. Reading it in async code raises
 `MissingGreenlet`. A model not changed inside the savepoint stays readable.
 
-/// warning | SQLite and the `pysqlite` driver
-By default the driver does not send `BEGIN` until the first write. A savepoint opened before any
-write therefore survives a rollback of the outer transaction. Write first, or see
-[SQLAlchemy's notes on savepoints with `pysqlite`](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#serializable-isolation-savepoints-transactional-ddl).
+/// warning | SQLite with `pysqlite` and `aiosqlite`
+
+By default these drivers do not send `BEGIN` until the first write. A savepoint opened before any
+write therefore survives a rollback of the outer transaction, and a textual `INSERT` in it
+persists even after a `read_only=True` block. Write first, or see
+[SQLAlchemy's notes on SQLite transactions](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#sqlite-transactions).
 ///
 
 /// details | How nesting is detected, and what is not caught

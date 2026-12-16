@@ -21,7 +21,7 @@
 import asyncio
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, PendingRollbackError
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
@@ -29,6 +29,8 @@ from sqlalchemy_bind_manager.exceptions import (
     NoActiveTransactionError,
     ReadOnlyTransactionError,
 )
+
+from .helpers import new_uow
 
 
 @pytest.fixture
@@ -244,6 +246,37 @@ async def test_cancellation(
 
     assert await ids() == [1, 3]
     assert calls == ["outer"]
+
+
+async def test_cancelled_statement_loses_the_outer_transaction(
+    file_bind, calls, recorder
+):
+    if not isinstance(file_bind, SQLAlchemyAsyncBind):
+        pytest.skip("Only asynchronous code can be cancelled")
+
+    uow = new_uow(file_bind)
+    async with uow.transaction() as tx:
+        await tx.session.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY)"))
+
+    # Much slower than the timeout, but bounded: no thread runs for long
+    slow_query = text(
+        "WITH RECURSIVE c(x) AS "
+        "(SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3000000) "
+        "SELECT count(*) FROM c"
+    )
+    with pytest.raises(PendingRollbackError):
+        async with uow.transaction() as tx:
+            await tx.session.execute(text("INSERT INTO item (id) VALUES (1)"))
+            tx.after_commit(recorder("outer"))
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(0.05):
+                    async with tx.savepoint():
+                        await tx.session.execute(slow_query)
+
+    async with uow.transaction() as tx:
+        count = await tx.session.scalar(text("SELECT count(*) FROM item"))
+    assert count == 0
+    assert calls == []
 
 
 async def test_refused_without_a_transaction(uow, sync_async_cm_wrapper):

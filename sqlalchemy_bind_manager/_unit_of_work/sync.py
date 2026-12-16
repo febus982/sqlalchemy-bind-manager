@@ -90,6 +90,10 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         failed flush inside it leaves the savepoint rolled back, so the block
         raises `PendingRollbackError` when it exits.
 
+        Entering the block flushes the changes already pending. If that flush
+        fails, the outer transaction is lost, even if the caller catches the
+        error outside the block.
+
         Savepoints can be nested, and are allowed in read-only transactions.
 
         :raises NoActiveTransactionError: outside of a transaction
