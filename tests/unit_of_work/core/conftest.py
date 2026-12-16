@@ -18,7 +18,10 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+import asyncio
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -27,6 +30,7 @@ from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
 from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
 
+from .helpers import TIMEOUT
 from .helpers import count_rows as _count_rows
 
 
@@ -84,3 +88,59 @@ def as_hook(sa_bind):
         return hook
 
     return wrap
+
+
+@pytest.fixture(params=["task", "thread"])
+async def hold_operation(request):
+    """
+    Returns an async function starting an operation of `tx` in a child task
+    or in a worker thread, and returning once it has started. The operation
+    lasts until the end of the test, which releases it and awaits it, so an
+    error in it fails the test.
+    """
+    running = []
+    release_task = asyncio.Event()
+    release_thread = threading.Event()
+
+    async def start_in_task(tx) -> None:
+        started = asyncio.Event()
+
+        async def hold() -> None:
+            try:
+                with tx._operation():
+                    started.set()
+                    await release_task.wait()
+            finally:
+                started.set()
+
+        task = asyncio.create_task(hold())
+        running.append(task)
+        async with asyncio.timeout(TIMEOUT):
+            await started.wait()
+        if task.done():
+            task.result()
+
+    async def start_in_thread(tx) -> None:
+        started = threading.Event()
+
+        def hold() -> None:
+            try:
+                with tx._operation():
+                    started.set()
+                    release_thread.wait(TIMEOUT)
+            finally:
+                started.set()
+
+        future = executor.submit(hold)
+        running.append(asyncio.wrap_future(future))
+        async with asyncio.timeout(TIMEOUT):
+            await asyncio.to_thread(started.wait)
+        if future.done():
+            future.result()
+
+    with ThreadPoolExecutor() as executor:
+        yield start_in_task if request.param == "task" else start_in_thread
+        release_task.set()
+        release_thread.set()
+        async with asyncio.timeout(TIMEOUT):
+            await asyncio.gather(*running)

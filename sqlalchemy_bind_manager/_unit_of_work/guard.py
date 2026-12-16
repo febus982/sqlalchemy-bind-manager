@@ -1,0 +1,95 @@
+#  Copyright (c) 2024 Federico Busetti <729029+febus982@users.noreply.github.com>
+#
+#  Permission is hereby granted, free of charge, to any person obtaining a
+#  copy of this software and associated documentation files (the "Software"),
+#  to deal in the Software without restriction, including without limitation
+#  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+#  and/or sell copies of the Software, and to permit persons to whom the
+#  Software is furnished to do so, subject to the following conditions:
+#
+#  The above copyright notice and this permission notice shall be included in
+#  all copies or substantial portions of the Software.
+#
+#  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+#  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+#  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+#  DEALINGS IN THE SOFTWARE.
+
+import asyncio
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from sqlalchemy_bind_manager.exceptions import (
+    ConcurrentSessionError,
+    NoActiveTransactionError,
+)
+
+NO_TRANSACTION_MESSAGE = (
+    "No active transaction: use the object yielded by transaction()."
+)
+
+
+def current_owner() -> object:
+    try:
+        task = asyncio.current_task()
+    except RuntimeError:  # No running loop
+        task = None
+    # Several tasks can share a thread, even when using the sync class
+    return task or threading.current_thread()
+
+
+class OperationGuard:
+    """
+    Records the task or thread running an operation, so that another one
+    can't use the same transaction at the same time.
+    """
+
+    def __init__(self) -> None:
+        # Held only while the fields change, never during an operation
+        self._lock = threading.Lock()
+        self._owner: object | None = None
+        self._depth = 0
+        self._closed = False
+        self.in_use = False
+
+    @contextmanager
+    def operation(self) -> Iterator[None]:
+        """
+        Runs an operation. The owner can nest operations.
+
+        :raises NoActiveTransactionError: once the guard is closed
+        :raises ConcurrentSessionError: if another task or thread is inside
+        """
+        owner = current_owner()
+        with self._lock:
+            if self._closed:
+                raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
+            if self._depth and self._owner is not owner:
+                raise ConcurrentSessionError(
+                    "Another task or thread is using this transaction: run its "
+                    "operations one at a time, or open a transaction for each task."
+                )
+            self._owner = owner
+            self._depth += 1
+        try:
+            yield
+        finally:
+            # Whoever leaves, the owner is the one inside
+            with self._lock:
+                self._depth -= 1
+                if not self._depth:
+                    self._owner = None
+
+    def close(self) -> None:
+        """
+        Refuses later operations, and records in `in_use` whether another
+        task or thread is inside one.
+        """
+        owner = current_owner()
+        with self._lock:
+            self._closed = True
+            self.in_use = bool(self._depth) and self._owner is not owner
