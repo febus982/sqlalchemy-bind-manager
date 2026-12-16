@@ -24,18 +24,60 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import ClassVar, Generic, Self, TypeVar
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import ORMExecuteState, Session
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind, SQLAlchemyBind
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
     NoActiveTransactionError,
+    ReadOnlyTransactionError,
     UnsupportedBindError,
 )
 
 BIND = TypeVar("BIND", SQLAlchemyBind, SQLAlchemyAsyncBind)
 SESSION = TypeVar("SESSION", Session, AsyncSession)
+
+_READ_ONLY_MESSAGE = (
+    "{} refused in a read-only transaction: "
+    "use transaction() without read_only=True to write."
+)
+
+
+def _refuse_pending_changes(
+    session: Session, flush_context: object, instances: object
+) -> None:
+    # Setting an attribute to the value it already has marks the model as
+    # dirty, so `is_modified()` tells real changes apart.
+    if (
+        session.new
+        or session.deleted
+        or any(session.is_modified(obj) for obj in session.dirty)
+    ):
+        raise ReadOnlyTransactionError(
+            _READ_ONLY_MESSAGE.format("A flush with changes")
+        )
+
+
+def _refuse_write_statements(state: ORMExecuteState) -> None:
+    if state.is_insert or state.is_update or state.is_delete:
+        raise ReadOnlyTransactionError(_READ_ONLY_MESSAGE.format("A write statement"))
+
+
+def refuse_writes(session: Session) -> None:
+    """
+    Makes the session raise when it is about to write.
+
+    The listeners are registered on this session only.
+
+    :param session: the session of a read-only transaction,
+        `session.sync_session` for async sessions
+    :raises ReadOnlyTransactionError: later, when the session flushes
+        changes or executes an insert, update or delete statement
+    """
+    event.listen(session, "before_flush", _refuse_pending_changes)
+    event.listen(session, "do_orm_execute", _refuse_write_statements)
 
 
 class BaseUnitOfWork(Generic[BIND, SESSION], ABC):

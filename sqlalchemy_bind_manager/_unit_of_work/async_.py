@@ -25,7 +25,7 @@ from typing import Self
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
-from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork
+from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork, refuse_writes
 
 
 class AsyncUnitOfWork(BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession]):
@@ -40,12 +40,22 @@ class AsyncUnitOfWork(BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession]):
         Rolls back when the block raises, when the commit fails, when the task
         is cancelled, or when `read_only` is set.
 
+        In a read-only transaction, flushing changes or executing an insert,
+        update or delete statement raises, and so does leaving the block with
+        changes that were never flushed.
+
         :param read_only: roll back instead of committing at the end of the block
         :return: an object of the same class, with an active session
+        :raises ReadOnlyTransactionError: if a read-only transaction writes
         """
         async with self._bind.session_class() as session:
             await session.begin()
+            if read_only:
+                refuse_writes(session.sync_session)
             with self._activate(session) as active:
                 yield active
-            if not read_only:
+            if read_only:
+                # Raises if there are changes that were never flushed
+                await session.flush()
+            else:
                 await session.commit()

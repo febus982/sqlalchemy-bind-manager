@@ -331,6 +331,7 @@ validation consumes a generator, so nothing is saved or deleted and no error is 
 |---|---|---|
 | clean exit | `COMMIT` | run, in registration order |
 | clean exit, `read_only=True` | `ROLLBACK` | none can be registered |
+| clean exit, `read_only=True`, with unflushed changes | `ROLLBACK`, `ReadOnlyTransactionError` | none can be registered |
 | exception in the block | `ROLLBACK`, exception propagates | do not run |
 | `COMMIT` fails | `ROLLBACK`, exception propagates | do not run |
 | clean exit while another task or thread is using the transaction | `ROLLBACK`, `ConcurrentSessionError` | do not run |
@@ -364,6 +365,7 @@ So that a mistaken write is an error rather than a silent rollback, these raise
 
 - a flush with pending changes, which covers every repository write (`before_flush`)
 - `session.execute()` with an `insert()`, `update()` or `delete()` (`do_orm_execute`)
+- leaving the block with changes that were never flushed, such as a modified model
 - registering an `after_commit()` hook, since there will be no commit
 
 Textual SQL, `session.connection()` and the `bulk_*` methods do not trigger those events.

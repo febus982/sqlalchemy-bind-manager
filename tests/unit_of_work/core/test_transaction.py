@@ -118,13 +118,20 @@ async def test_models_stay_readable(
     sa_bind, uow_class, model_class, how, sync_async_cm_wrapper, sync_async_wrapper
 ):
     uow = uow_class([sa_bind])
+    if how == "read_only":
+        # Writes are refused in read-only transactions: load a committed model
+        async with sync_async_cm_wrapper(uow.transaction()) as tx:
+            tx.session.add(model_class(name="a"))
     model = model_class(name="a")
     try:
         async with sync_async_cm_wrapper(
             uow.transaction(read_only=how == "read_only")
         ) as tx:
-            tx.session.add(model)
-            await sync_async_wrapper(tx.session.flush())
+            if how == "read_only":
+                model = await sync_async_wrapper(tx.session.scalar(select(model_class)))
+            else:
+                tx.session.add(model)
+                await sync_async_wrapper(tx.session.flush())
             if how == "exception":
                 raise ValueError
     except ValueError:
