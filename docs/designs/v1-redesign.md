@@ -278,6 +278,10 @@ class SQLAlchemyAsyncRepository(Generic[MODEL], BaseRepository[MODEL]):
             self._session.add(instance)
             await self._session.flush()
         return instance
+
+    async def save_many(self, instances: Iterable[MODEL]) -> Iterable[MODEL]:
+        instances = list(instances)         # validation would consume a generator
+        ...
 ```
 
 The repository holds its active unit of work, not a session, and follows one rule everywhere:
@@ -286,6 +290,9 @@ The repository holds its active unit of work, not a session, and follows one rul
 - **always** flush on write (`save`, `save_many`, `delete`, `delete_many`), so primary keys
   are populated and integrity errors raise at the call site
 - reads neither commit nor flush beyond SQLAlchemy's autoflush
+
+`save_many()` and `delete_many()` turn their input into a list before validating it. Today,
+validation consumes a generator, so nothing is saved or deleted and no error is raised.
 
 `SQLAlchemyRepositoryInterface` and `SQLAlchemyAsyncRepositoryInterface` are unchanged.
 
@@ -299,8 +306,17 @@ The repository holds its active unit of work, not a session, and follows one rul
 | clean exit, `read_only=True` | `ROLLBACK` | none can be registered |
 | exception in the block | `ROLLBACK`, exception propagates | do not run |
 | `COMMIT` fails | `ROLLBACK`, exception propagates | do not run |
+| clean exit while another task or thread is using the transaction | `ROLLBACK`, `ConcurrentSessionError` | do not run |
 
 The session is closed in every case, before any hook runs.
+
+/// details | Roll back with `session.close()`, not `session.rollback()`
+    type: tip
+
+Closing the session rolls back the database transaction and leaves loaded models readable.
+`session.rollback()` also expires every model, whatever `expire_on_commit` says, so reading
+`book.title` after a read-only block would raise `DetachedInstanceError`.
+///
 
 There is no attempt to guess whether anything was written. A block that only reads, and does
 not say so, ends with a `COMMIT` that has nothing in it. See
@@ -314,7 +330,7 @@ async with uow.transaction(read_only=True) as tx:
 ```
 
 `read_only=True` replaces the final commit with a rollback. Nothing persists, whatever ran
-inside the block.
+inside the block. Models loaded inside it stay readable afterwards.
 
 So that a mistaken write is an error rather than a silent rollback, these raise
 `ReadOnlyTransactionError`:
@@ -476,6 +492,12 @@ Sequential use from a child task is fine, and a repository method calling anothe
 re-entrant. The guard applies to the sync unit of work too, because an explicit object can be
 handed to a `ThreadPoolExecutor` worker.
 
+The same mark is checked when the block exits. If a repository method is still running in a child
+task or another thread, a clean exit rolls back and raises `ConcurrentSessionError`. Committing
+there would succeed silently, with no certainty about what was included. If the block is already
+failing, its own exception propagates instead, for example when one of several `gather()` calls
+fails. Errors raised while cleaning up never replace either exception.
+
 Direct use of `tx.session` is not guarded. Custom repository methods opt in with
 `self._operation()`.
 
@@ -485,7 +507,7 @@ Direct use of `tx.session` is not guarded. Custom repository methods opt in with
 |---|---|
 | `NoActiveTransactionError` | a session, hook, savepoint or repository is used without an active transaction |
 | `TransactionAlreadyActiveError` | `transaction()` is called inside another transaction of the same unit of work |
-| `ConcurrentSessionError` | two tasks or threads operate on one transaction simultaneously |
+| `ConcurrentSessionError` | two tasks or threads operate on one transaction simultaneously, or a block exits while one still does |
 | `ReadOnlyTransactionError` | a write or a hook registration is detected in a read-only transaction |
 | `AfterCommitHookError` | a hook failed after a successful commit |
 
@@ -555,6 +577,14 @@ class CreateOrder:
 
 Models stay readable after the block, because binds default to `expire_on_commit=False`.
 
+/// note | Columns computed by the database on update
+
+After an `UPDATE`, SQLAlchemy does not read back a column with a server-side `onupdate`, such as
+`onupdate=func.now()`. Reading it raises `MissingGreenlet` inside an async block, and
+`DetachedInstanceError` after any block. Set `__mapper_args__ = {"eager_defaults": True}` on the model
+to load the value during the flush.
+///
+
 ### Synchronous applications
 
 ```python
@@ -590,17 +620,47 @@ been converted to a 500 response, so the block exits cleanly and commits a faile
 ### Testing
 
 `sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork` and `FakeAsyncUnitOfWork`, to test
-application code without a database. The runtime package never imports it.
+application code without a database and without patching. The runtime package never imports it.
 
 ```python
-uow = FakeAsyncUnitOfWork(books=books_mock, orders=orders_mock)
-await CreateOrder(uow)(book_id=1)
-assert uow.commits == 1
+from sqlalchemy_bind_manager.testing import FakeAsyncUnitOfWork
+
+fake = FakeAsyncUnitOfWork(AppUnitOfWork)
+fake.repo("books").get.return_value = BookModel(book_id=1)
+
+await CreateOrder(fake.uow)(book_id=1)
+
+fake.repo("orders").save.assert_awaited_once()
+assert fake.commits == 1
 ```
 
-The fakes expose the given repositories on the object yielded by `transaction()`, count `commits`
-and `rollbacks`, and make `savepoint()` a database no-op. Hook, exit and active-state semantics
-match the real classes, including discarding the hooks of a failed savepoint.
+| Member | Purpose |
+|---|---|
+| `fake.uow` | the object to inject, statically typed as `AppUnitOfWork` |
+| `fake.repo(name)` | the stand-in for a slot, typed as `Any` so that mock attributes type check |
+| `fake.commits`, `fake.rollbacks` | how many transactions ended each way, a read-only exit being a rollback |
+
+- **Repositories are mocked automatically**, with `create_autospec` on the class each slot declares.
+  Custom and async methods work, while a misspelled method or a wrong call signature raises.
+- **`save()` and `save_many()` return what they were given** by default. Primary keys are not
+  generated. Every other return value is set by the test.
+- **A stand-in can be supplied by slot name**: `FakeAsyncUnitOfWork(AppUnitOfWork, books=my_fake)`.
+  This is required for a `RepositorySlot` with a custom factory, because its class is not known. Using
+  such a slot without one raises an error that says so.
+- **An unknown slot name raises immediately**, in the constructor and in `repo()`.
+- **Stand-ins are shared by all the transactions of one fake**, so they can be inspected after the block.
+
+`fake.uow` is an instance of a generated subclass of `AppUnitOfWork`, with its slots replaced and no
+database session. It runs the real `transaction()`, `savepoint()` and `after_commit()` code, so hooks,
+exits, nesting and active-state errors are not reimplemented. The class's `__init__` is not called, so
+no bind is needed, and attributes set by a custom `__init__` are missing.
+
+/// warning | What the fake cannot tell you
+
+Anything that depends on a real session is not reproduced: constraints, generated keys, queries,
+detection of writes in a read-only transaction, and the concurrency guard inside repository methods.
+`tx.session` raises an error in a fake. Test that code with the real unit of work and a test database.
+///
 
 Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
 slice. Test repositories themselves against a real database, with a unit of work subclass
@@ -665,6 +725,16 @@ removes.
 Old code must fail loudly rather than behave differently. In particular, constructing a
 repository from a bind or a session raises `InvalidConfigError`, with a message that points to the
 unit of work.
+
+/// details | Implementation note
+    type: tip
+
+The new constructor has no `bind` or `session` parameter, so Python alone would raise a generic
+`TypeError`. Check for those keywords in `BaseRepository.__new__`, which runs before the constructor
+signature is applied and also covers subclasses with their own `__init__`. mypy still checks calls
+against `__init__`, so it reports the old keywords too. A bind or session passed by position is
+rejected in `__init__`.
+///
 
 A V0 to V1 migration guide will be written after the implementation, when the final API is known.
 
@@ -760,6 +830,32 @@ The cost is a round trip per write, and SQL ordering within a transaction become
 the caller. That is the correct trade for a repository.
 ///
 
+/// details | Why is the fake built from the application's class?
+    type: tip
+
+A standalone fake is not an `AppUnitOfWork`, so mypy rejects passing it to
+`CreateOrder(uow: AppUnitOfWork)`. It would also need its own copy of the hook, savepoint and exit
+behaviour, kept equal to the real one.
+
+A public protocol for "something with a `transaction()` method" would fix the typing, but every use
+case would then import a library type. An abstract base class has the same problem, and requires
+inheritance as well. An application that wants this isolation can declare its own protocol, which
+`AppUnitOfWork` satisfies without inheriting from it:
+
+```python
+TX = TypeVar("TX", covariant=True)
+
+class Transactions(Protocol[TX]):
+    def transaction(self, *, read_only: bool = False) -> AbstractAsyncContextManager[TX]: ...
+
+class CreateOrder:
+    def __init__(self, uow: Transactions[OrdersUnitOfWork]) -> None: ...
+```
+
+In-memory repositories are not provided either. They could not run custom queries or enforce
+constraints, so a test could pass on behaviour the database rejects.
+///
+
 /// details | Why two slot functions?
     type: tip
 
@@ -794,14 +890,18 @@ one bind is refused, because the block would look atomic without being so.
 
 ## Delivery
 
-Each phase ends with `make check` passing and coverage at the configured 100%.
+Each phase is one or more pull requests into the `v1` branch, tracked by issues labelled
+`v1-redesign`. Every pull request ends with `make check` passing and coverage at the configured 100%.
 
 1. **Unit of work core**, sync and async: lifecycle, `read_only`, savepoints, hooks, the
-   concurrency guard, exceptions, and the typed bind accessors.
+   concurrency guard, exceptions, and the typed bind accessors. It is built in a private module and
+   not exported, because the V0 repositories and unit of work depend on each other and must keep
+   working until phase 2.
 2. **Repositories** on top of it: new constructor, `_session`, `_operation()`, flush on write.
-   The session handlers and the old construction paths are deleted here.
+   The public names switch to the new unit of work, and the session handlers and the old
+   construction paths are deleted here.
 3. **Slots**, with typing tests.
-4. **Testing module**, with tests proving the fakes match the real classes.
+4. **Testing module**: the fakes, built on the real unit of work code, and automatic repository mocks.
 5. **User docs**: rewrite the unit of work, repository usage and life cycle pages, and remove
    the advice to keep repositories in global variables.
 6. **V0 to V1 migration guide**, based on the table above and the final API.
@@ -815,9 +915,12 @@ The release is done when, in addition to the semantics above:
   session, and that no session is retained after its block
 - tests show that nested transactions are refused, and that overlapping tasks, reused worker threads
   and transactions after an exception are not
+- tests show that models stay readable after a read-only block, and that exiting while a child task is
+  using the transaction rolls back
 - tests show that the V0 construction paths raise the documented errors
 - mypy checks a module that uses `assert_type` to prove that `transaction()`
   yields `AppUnitOfWork`, that `tx.books` is `SQLAlchemyAsyncRepository[BookModel]`, that
   `await tx.books.get(1)` is `BookModel`, that a
-  custom repository resolves to its own class, and that `AppUnitOfWork` satisfies a protocol
+  custom repository resolves to its own class, that `FakeAsyncUnitOfWork(AppUnitOfWork).uow` is
+  `AppUnitOfWork`, and that `AppUnitOfWork` satisfies a protocol
   with a `@property` member
