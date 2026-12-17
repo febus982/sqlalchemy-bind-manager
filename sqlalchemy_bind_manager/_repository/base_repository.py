@@ -24,6 +24,7 @@ from typing import (
     Any,
     Generic,
     Literal,
+    Self,
 )
 
 from sqlalchemy import asc, desc, func, select
@@ -31,7 +32,11 @@ from sqlalchemy.orm import Mapper, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
 
-from sqlalchemy_bind_manager.exceptions import InvalidModelError, UnmappedPropertyError
+from sqlalchemy_bind_manager.exceptions import (
+    InvalidConfigError,
+    InvalidModelError,
+    UnmappedPropertyError,
+)
 
 from .common import (
     MODEL,
@@ -39,10 +44,22 @@ from .common import (
     get_model_pk_name,
 )
 
+UOW_REQUIRED_MESSAGE = (
+    "Repositories need an active unit of work: pass the object yielded by "
+    "transaction(), not a bind or a session."
+)
+
 
 class BaseRepository(Generic[MODEL], ABC):
     _max_query_limit: int = 50
     _model: type[MODEL]
+
+    def __new__(cls, *args: Any, **kwargs: Any) -> Self:
+        # Checked here because a subclass with its own constructor would raise
+        # a TypeError that doesn't explain what to pass instead
+        if "bind" in kwargs or "session" in kwargs:
+            raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
+        return super().__new__(cls)
 
     def __init__(self, model_class: type[MODEL] | None = None) -> None:
         if getattr(self, "_model", None) is None and model_class is not None:

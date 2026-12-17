@@ -77,15 +77,6 @@ class UnmappedPropertyError(Exception):
     pass
 
 
-class RepositoryNotFoundError(Exception):
-    """
-    Raised when trying to use a repository that has not been registered
-    with the unit of work instance.
-    """
-
-    pass
-
-
 class NoActiveTransactionError(Exception):
     """
     Raised when the session of a unit of work is requested outside of a transaction.

@@ -15,7 +15,6 @@ from sqlalchemy_bind_manager._bind_manager import (
     SQLAlchemyAsyncBind,
     SQLAlchemyBind,
 )
-from sqlalchemy_bind_manager._session_handler import AsyncSessionHandler, SessionHandler
 from sqlalchemy_bind_manager.repository import (
     AsyncUnitOfWork,
     SQLAlchemyAsyncRepository,
@@ -155,15 +154,6 @@ async def model_class(model_classes: tuple[type, type]) -> type:
 
 
 @pytest.fixture
-def session_handler_class(sa_bind):
-    return (
-        AsyncSessionHandler
-        if isinstance(sa_bind, SQLAlchemyAsyncBind)
-        else SessionHandler
-    )
-
-
-@pytest.fixture
 def repository_class(
     sa_bind: SQLAlchemyBind | SQLAlchemyAsyncBind,
 ) -> type[SQLAlchemyAsyncRepository | SQLAlchemyRepository]:
@@ -179,3 +169,21 @@ def repository_class(
 @pytest.fixture
 def uow_class(sa_bind):
     return AsyncUnitOfWork if isinstance(sa_bind, SQLAlchemyAsyncBind) else UnitOfWork
+
+
+@pytest.fixture
+def transaction(sa_bind, uow_class, sync_async_cm_wrapper):
+    """Opens a transaction, for tests needing more than one."""
+    uow = uow_class([sa_bind])
+
+    def open_transaction(**options):
+        return sync_async_cm_wrapper(uow.transaction(**options))
+
+    return open_transaction
+
+
+@pytest.fixture
+async def tx(transaction):
+    """A unit of work with a transaction active for the whole test."""
+    async with transaction() as tx:
+        yield tx

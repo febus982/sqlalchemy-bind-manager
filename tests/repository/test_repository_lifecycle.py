@@ -5,47 +5,76 @@ import pytest
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
     InvalidModelError,
-    UnsupportedBindError,
+    NoActiveTransactionError,
 )
-from sqlalchemy_bind_manager.repository import SQLAlchemyAsyncRepository
+from sqlalchemy_bind_manager.repository import AsyncUnitOfWork, UnitOfWork
 
 
-def test_repository_fails_if_not_correct_bind(
-    sa_manager, repository_class, model_class
+@pytest.mark.parametrize("keyword", ["bind", "session"])
+def test_v0_keywords_are_refused(repository_class, model_class, keyword):
+    with pytest.raises(InvalidConfigError, match=r"transaction\(\)"):
+        repository_class(**{keyword: MagicMock()}, model_class=model_class)
+
+
+def test_v0_keywords_are_refused_with_a_custom_constructor(
+    repository_class, model_class
 ):
-    wrong_bind = "sync" if repository_class is SQLAlchemyAsyncRepository else "async"
+    class CustomRepository(repository_class):
+        _model = model_class
 
-    with pytest.raises(UnsupportedBindError):
-        repository_class(
-            bind=sa_manager.get_binds()[wrong_bind], model_class=model_class
-        )
+        def __init__(self, uow, clock):
+            super().__init__(uow)  # pragma: no cover
 
-
-def test_repository_fails_if_both_bind_and_session(repository_class, model_class):
-    bind = MagicMock()
-    session = MagicMock()
-    with pytest.raises(InvalidConfigError):
-        repository_class(bind=bind, session=session, model_class=model_class)
+    with pytest.raises(InvalidConfigError, match=r"transaction\(\)"):
+        CustomRepository(bind=MagicMock(), clock=None)
 
 
-def test_repository_fails_if_no_model_or_wrong_model(repository_class, sa_bind):
+async def test_other_objects_are_refused(repository_class, model_class, sa_bind, tx):
+    other_class = UnitOfWork if isinstance(tx, AsyncUnitOfWork) else AsyncUnitOfWork
+    for value in (sa_bind, tx.session, None, MagicMock(spec=other_class)):
+        with pytest.raises(InvalidConfigError, match=r"transaction\(\)"):
+            repository_class(value, model_class)
+
+
+def test_inactive_unit_of_work_is_refused(
+    repository_class, model_class, sa_bind, uow_class
+):
+    with pytest.raises(NoActiveTransactionError):
+        repository_class(uow_class([sa_bind]), model_class)
+
+
+async def test_repository_is_unusable_after_the_block(
+    repository_class,
+    model_class,
+    sa_bind,
+    uow_class,
+    sync_async_cm_wrapper,
+    sync_async_wrapper,
+):
+    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
+        repo = repository_class(tx, model_class)
+    with pytest.raises(NoActiveTransactionError):
+        await sync_async_wrapper(repo.find())
+
+
+def test_repository_fails_if_no_model_or_wrong_model(repository_class, tx):
     class ExtendedClassRepo(repository_class): ...
 
     class SomeObject: ...
 
     with pytest.raises(InvalidModelError):
-        ExtendedClassRepo(bind=sa_bind)
+        ExtendedClassRepo(tx)
 
     with pytest.raises(InvalidModelError):
-        repository_class(bind=sa_bind)
+        repository_class(tx)
 
     with pytest.raises(InvalidModelError):
-        repository_class(bind=sa_bind, model_class=SomeObject)
+        repository_class(tx, model_class=SomeObject)
 
 
-def test_repository_initialise_with_valid_model(model_class, repository_class, sa_bind):
+def test_repository_initialise_with_valid_model(model_class, repository_class, tx):
     class ExtendedModel(repository_class):
         _model = model_class
 
-    ExtendedModel(bind=sa_bind)
-    repository_class(bind=sa_bind, model_class=model_class)
+    ExtendedModel(tx)
+    repository_class(tx, model_class=model_class)

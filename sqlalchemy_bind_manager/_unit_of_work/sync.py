@@ -123,7 +123,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         until the transaction commits. If the block raises, or flushing its
         remaining changes fails, the savepoint is rolled back and the hooks
         registered inside it are discarded, those of nested savepoints
-        included. The outer transaction stays usable and `tx` stays in use
+        included. The outer transaction stays usable and `op` stays in use
         inside the block. Models changed inside a savepoint that rolls back
         are expired.
 
@@ -138,7 +138,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         If another task or thread is using the session, starting the block
         raises, and the transaction stays usable. If the block ends while
         another one is using the session, the savepoint can't be rolled back,
-        so the whole transaction is over: `tx` can't be used any more, and
+        so the whole transaction is over: `op` can't be used any more, and
         nothing is committed, even if the caller catches the exception.
 
         Wait for child tasks or threads before leaving the transaction block: a

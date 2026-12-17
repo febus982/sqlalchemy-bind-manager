@@ -29,16 +29,9 @@ from sqlalchemy.util import await_only
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
-from sqlalchemy_bind_manager._unit_of_work.async_ import AsyncUnitOfWork
-from sqlalchemy_bind_manager._unit_of_work.sync import UnitOfWork
 
 from .helpers import TIMEOUT
 from .helpers import count_rows as _count_rows
-
-
-@pytest.fixture
-def uow_class(sa_bind):
-    return AsyncUnitOfWork if isinstance(sa_bind, SQLAlchemyAsyncBind) else UnitOfWork
 
 
 @pytest.fixture

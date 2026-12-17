@@ -2,7 +2,7 @@ import pytest
 
 
 async def test_can_delete_by_instance(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, tx, sync_async_wrapper
 ):
     model = model_class(
         model_id=1,
@@ -12,7 +12,7 @@ async def test_can_delete_by_instance(
         model_id=2,
         name="SomeoneElse",
     )
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(tx, model_class)
     await sync_async_wrapper(repo.save_many({model, model2}))
 
     results = [x for x in await sync_async_wrapper(repo.find())]
@@ -26,9 +26,9 @@ async def test_can_delete_by_instance(
 
 
 async def test_delete_inexistent_raises_exception(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(tx, model_class)
 
     results = [x for x in await sync_async_wrapper(repo.find())]
     assert len(results) == 0
@@ -48,10 +48,10 @@ async def test_delete_inexistent_raises_exception(
 
 
 async def test_relationships_are_respected(
-    repository_class, model_classes, sa_bind, sync_async_wrapper
+    repository_class, model_classes, tx, sync_async_wrapper
 ):
-    repo = repository_class(bind=sa_bind, model_class=model_classes[0])
-    children_repo = repository_class(bind=sa_bind, model_class=model_classes[1])
+    repo = repository_class(tx, model_classes[0])
+    children_repo = repository_class(tx, model_classes[1])
 
     parent = model_classes[0](
         name="A Parent",
