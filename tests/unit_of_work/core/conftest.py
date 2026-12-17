@@ -35,13 +35,6 @@ from .helpers import TIMEOUT
 from .helpers import count_rows as _count_rows
 
 
-@pytest.fixture
-async def sa_manager(sa_manager):
-    """Disposes the engines at the end of each test, as applications should."""
-    async with sa_manager:
-        yield sa_manager
-
-
 @pytest.fixture(params=["sync", "async"])
 async def file_bind(request, tmp_path):
     """A bind on a SQLite file, for tests needing several connections."""

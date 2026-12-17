@@ -119,13 +119,17 @@ async def test_detached_model_is_saved_and_deleted(
 ):
     async with transaction() as tx:
         repo = repository_class(tx, model_class)
-        await sync_async_wrapper(repo.save(model_class(model_id=1, name="old")))
+        await sync_async_wrapper(
+            repo.save_many(model_class(model_id=id_, name="old") for id_ in (1, 2))
+        )
 
     async with transaction() as tx:
         repo = repository_class(tx, model_class)
         model = await sync_async_wrapper(repo.get(1))
+        not_saved = await sync_async_wrapper(repo.get(2))
 
     model.name = "new"
+    not_saved.name = "new"
     async with transaction() as tx:
         repo = repository_class(tx, model_class)
         await sync_async_wrapper(repo.save(model))
@@ -135,6 +139,7 @@ async def test_detached_model_is_saved_and_deleted(
         saved = await sync_async_wrapper(repo.get(1))
         assert saved is not model
         assert saved.name == "new"
+        assert (await sync_async_wrapper(repo.get(2))).name == "old"
 
     async with transaction() as tx:
         repo = repository_class(tx, model_class)

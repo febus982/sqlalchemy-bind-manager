@@ -189,20 +189,21 @@ async def test_custom_method_is_reentrant(
 async def test_streaming_method_stopped_early(
     custom_repository_class, model_class, transaction, stored_names, sync_async_wrapper
 ):
-    async def read_one(repo) -> str:
-        # The generator is abandoned, not closed, as callers usually do
-        if isinstance(repo, CustomAsyncRepository):
-            async for model in repo.stream_all(2):
+    async def read_one(generator) -> str:
+        if isinstance(generator, AsyncIterator):
+            async for model in generator:
                 break
         else:
-            for model in repo.stream_all(2):
+            for model in generator:
                 break
         return model.name
 
     async with transaction() as tx:
         repo = custom_repository_class(tx, model_class)
+        # Referenced until the end, so it stays suspended instead of being closed
+        generator = repo.stream_all(2)
         async with asyncio.timeout(TIMEOUT):
-            assert await asyncio.create_task(read_one(repo)) in stored_names
+            assert await asyncio.create_task(read_one(generator)) in stored_names
         assert len(await sync_async_wrapper(repo.find())) == 5
         await sync_async_wrapper(repo.save(model_class(name="new")))
 
@@ -225,7 +226,7 @@ async def test_streaming_method_interleaved(
 
         names = [first.name, *await _remaining_names(generator)]
         # The database decides whether the query also returns the new model
-        assert sorted(set(names) - {"new"}) == stored_names
+        assert sorted(name for name in names if name != "new") == stored_names
 
 
 @pytest.mark.parametrize("sa_bind", ["async"], indirect=True)
@@ -235,7 +236,8 @@ async def test_streaming_method_with_wait_for(
     async with transaction() as tx:
         repo = custom_repository_class(tx, model_class)
         generator = repo.stream_all(2)
-        # Python 3.11 runs it in a child task
+        # Exercises the guard only on Python 3.11, which runs it in a child task:
+        # from 3.12 `wait_for` runs it in the task of the caller
         first = await asyncio.wait_for(anext(generator), TIMEOUT)
 
         assert len(await repo.find()) == 5

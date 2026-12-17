@@ -1,6 +1,7 @@
 import asyncio
 import inspect
 import threading
+from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import _AsyncGeneratorContextManager, asynccontextmanager
 from typing import ClassVar
@@ -86,7 +87,8 @@ def sync_async_cm_wrapper():
 
 
 @pytest.fixture
-def sa_manager() -> SQLAlchemyBindManager:
+async def sa_manager() -> AsyncIterator[SQLAlchemyBindManager]:
+    """Disposes the engines at the end of each test, as applications should."""
     config = {
         "sync": SQLAlchemyConfig(
             engine_url="sqlite://",
@@ -99,7 +101,8 @@ def sa_manager() -> SQLAlchemyBindManager:
         ),
     }
 
-    return SQLAlchemyBindManager(config)
+    async with SQLAlchemyBindManager(config) as manager:
+        yield manager
 
 
 @pytest.fixture(params=["sync", "async"])
