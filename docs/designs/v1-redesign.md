@@ -15,10 +15,10 @@ class AppUnitOfWork(AsyncUnitOfWork):
 
 uow = AppUnitOfWork([bind])                                 # can be global
 
-async with uow.transaction() as tx:
-    book = await tx.books.get(1)                            # BookModel
-    await tx.orders.save(OrderModel(book_id=book.book_id))
-    tx.after_commit(publish_order_created)
+async with uow.transaction() as op:
+    book = await op.books.get(1)                            # BookModel
+    await op.orders.save(OrderModel(book_id=book.book_id))
+    op.after_commit(publish_order_created)
 ```
 
 /// note | This replaces an earlier plan
@@ -229,21 +229,21 @@ class AsyncUnitOfWork:
 - The object you construct only holds binds. It is cheap to create, has no session, and can be
   shared by threads and asyncio tasks.
 - `transaction()` yields a **new object of the same class** that owns one session and one
-  transaction, so `tx.books` is as precisely typed as the class declares it. The session is a
+  transaction, so `op.books` is as precisely typed as the class declares it. The session is a
   **plain** one, created from the bind's `session_class`. There is no session registry.
 - `session` is a deliberate escape hatch for raw SQL and bulk operations. It belongs to the
   same transaction, so it composes rather than bypasses.
 - Using `session`, `savepoint()`, `after_commit()` or any repository on an object without an
-  active transaction raises `NoActiveTransactionError`. That covers the shared object, and `tx`
+  active transaction raises `NoActiveTransactionError`. That covers the shared object, and `op`
   after its block. The message says to use the object yielded by `transaction()`.
 
 These are the same API, so use whichever suits the application:
 
 ```python
 uow = AppUnitOfWork([bind])                             # module global, or container singleton
-async with uow.transaction() as tx: ...
+async with uow.transaction() as op: ...
 
-async with AppUnitOfWork([bind]).transaction() as tx: ...   # one-liner, for scripts and tests
+async with AppUnitOfWork([bind]).transaction() as op: ...   # one-liner, for scripts and tests
 ```
 
 /// details | Implementation note
@@ -267,7 +267,7 @@ def async_repository(model: type[M], repository_class: type[R]) -> RepositorySlo
 
 - **Lazy.** A repository is built on first access. A transaction that never touches
   `orders` never builds an `OrderRepository`.
-- **Cached per transaction.** `tx.books is tx.books`.
+- **Cached per transaction.** `op.books is op.books`.
 - **Replaceable by subclassing.** Redeclaring the attribute on a subclass replaces the slot.
   This is the supported way to swap a repository in an integration test. There is no
   override API.
@@ -359,15 +359,15 @@ not say so, ends with a `COMMIT` that has nothing in it. See
 ### Read-only transactions
 
 ```python
-async with uow.transaction(read_only=True) as tx:
-    book = await tx.books.get(1)
+async with uow.transaction(read_only=True) as op:
+    book = await op.books.get(1)
 ```
 
 `read_only=True` replaces the final commit with a rollback. Nothing persists, whatever ran
 inside the block. Models loaded inside it stay readable afterwards.
 
 The unit of work owns the commit and the rollback, so code in any block must not call
-`commit()` or `rollback()` on `tx.session`. In a read-only block, such a commit would persist
+`commit()` or `rollback()` on `op.session`. In a read-only block, such a commit would persist
 textual SQL.
 
 So that a mistaken write is an error rather than a silent rollback, these raise
@@ -400,9 +400,9 @@ class OrdersUnitOfWork(Protocol):
     def after_commit(self, hook: Callable[[], Awaitable[None]]) -> None: ...
 
 # domain service, possibly several calls below the use case that opened the transaction
-async def place_order(tx: OrdersUnitOfWork, order: OrderModel) -> None:
-    await tx.orders.save(order)
-    tx.after_commit(lambda: publisher.order_created(order.order_id))
+async def place_order(op: OrdersUnitOfWork, order: OrderModel) -> None:
+    await op.orders.save(order)
+    op.after_commit(lambda: publisher.order_created(order.order_id))
 ```
 
 - Hooks run only after a successful commit, sequentially, in registration order.
@@ -441,11 +441,11 @@ SQL.
 ### One call, one transaction
 
 Every `uow.transaction()` call opens a separate session and a separate transaction. Opening one
-inside another is refused with `TransactionAlreadyActiveError`, whether it is called on `tx` or
+inside another is refused with `TransactionAlreadyActiveError`, whether it is called on `op` or
 on the shared `uow`:
 
 ```python
-async with uow.transaction() as tx:
+async with uow.transaction() as op:
     await some_service()        # calls uow.transaction() inside: TransactionAlreadyActiveError
 ```
 
@@ -455,19 +455,19 @@ transaction.
 Three rules follow:
 
 - **Boundaries belong to entry points**, meaning use cases, CLI commands and worker handlers,
-  not domain services. A service receives `tx` and never opens a transaction.
+  not domain services. A service receives `op` and never opens a transaction.
 - **An independent transaction means a second unit of work instance.** For example, an audit row
   that must survive a rollback. The guard is per instance, so `AppUnitOfWork([bind])` created for
   that purpose is allowed, and makes the intent visible.
 - **Partial rollback means `savepoint()`.**
 
 ```python
-async with uow.transaction() as tx:
-    await tx.orders.save(order)
+async with uow.transaction() as op:
+    await op.orders.save(order)
 
     try:
-        async with tx.savepoint():
-            await tx.audit.save(entry)      # can fail without losing the order
+        async with op.savepoint():
+            await op.audit.save(entry)      # can fail without losing the order
     except IntegrityError:
         logger.warning("audit entry skipped")
 ```
@@ -514,7 +514,7 @@ These cases are not caught:
   handler runs in a different context.
 - **A nested one-liner**, `AppUnitOfWork([bind]).transaction()`, because it is a new instance.
 
-Passing `tx` down to services, rather than importing `uow`, avoids all of them.
+Passing `op` down to services, rather than importing `uow`, avoids all of them.
 ///
 
 /// details | Why savepoints are not optional sugar
@@ -544,8 +544,8 @@ The active unit of work marks itself as busy while a repository method runs, and
 `ConcurrentSessionError` if a second asyncio task, or a second thread, starts another:
 
 ```python
-async with uow.transaction() as tx:
-    await asyncio.gather(tx.books.get(1), tx.books.get(2))   # ConcurrentSessionError
+async with uow.transaction() as op:
+    await asyncio.gather(op.books.get(1), op.books.get(2))   # ConcurrentSessionError
 ```
 
 Concurrent calls to `uow.transaction()` from different tasks or threads are fine, because each has
@@ -581,7 +581,7 @@ transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, which 
 version of v1. If closing the session fails while an exception is already propagating, the error
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.
 
-Direct use of `tx.session` is not guarded. Custom repository methods opt in with
+Direct use of `op.session` is not guarded. Custom repository methods opt in with
 `self._operation()`.
 
 Starting and ending a `savepoint()` are guarded like two short operations. The code inside the block is
@@ -597,7 +597,7 @@ an operation:
 The whole transaction is over because the savepoint cannot be rolled back while its connection is in
 use. Going on could commit the changes it should undo. Catching the exception does not change this:
 
-- `tx` raises `NoActiveTransactionError` from then on.
+- `op` raises `NoActiveTransactionError` from then on.
 - The enclosing savepoints and the transaction block raise `ConcurrentSessionError` when they end,
   even if the other operation has finished. If they are already failing, their own exception
   propagates.
@@ -656,7 +656,7 @@ class BooksUnitOfWork(Protocol):
     @property
     def books(self) -> SQLAlchemyAsyncRepositoryInterface[BookModel]: ...
 
-async def reserve_book(tx: BooksUnitOfWork, book_id: int) -> BookModel: ...
+async def reserve_book(op: BooksUnitOfWork, book_id: int) -> BookModel: ...
 ```
 
 `AppUnitOfWork` satisfies every such slice structurally. To keep the library out of the
@@ -678,10 +678,10 @@ class CreateOrder:
     async def __call__(self, book_id: int) -> OrderDTO:
         quote = await pricing.get_quote(book_id)        # slow I/O, no transaction open
 
-        async with self._uow.transaction() as tx:
-            await reserve_book(tx, book_id)
-            order = await tx.orders.save(OrderModel(book_id=book_id, price=quote))
-            tx.after_commit(lambda: publisher.order_created(order.order_id))
+        async with self._uow.transaction() as op:
+            await reserve_book(op, book_id)
+            order = await op.orders.save(OrderModel(book_id=book_id, price=quote))
+            op.after_commit(lambda: publisher.order_created(order.order_id))
 
         return OrderDTO.from_model(order)
 ```
@@ -721,8 +721,8 @@ class AppUnitOfWork(UnitOfWork):
 
 uow = AppUnitOfWork([sa_manager.get_sync_bind()])
 
-with uow.transaction() as tx:
-    tx.users.save(UserModel(name="Federico"))
+with uow.transaction() as op:
+    op.users.save(UserModel(name="Federico"))
 ```
 
 ### Request-scoped transactions
@@ -732,8 +732,8 @@ connection for the whole request, including any slow I/O.
 
 ```python
 async def request_transaction() -> AsyncIterator[AppUnitOfWork]:
-    async with uow.transaction() as tx:
-        yield tx
+    async with uow.transaction() as op:
+        yield op
 ```
 
 /// warning | Check when your framework commits
@@ -787,7 +787,7 @@ no bind is needed, and attributes set by a custom `__init__` are missing.
 
 Anything that depends on a real session is not reproduced: constraints, generated keys, queries,
 detection of writes in a read-only transaction, and the concurrency guard inside repository methods.
-`tx.session` raises an error in a fake. Test that code with the real unit of work and a test database.
+`op.session` raises an error in a fake. Test that code with the real unit of work and a test database.
 ///
 
 Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
@@ -832,6 +832,50 @@ Everything else is internal and may change without notice. A subclass that overr
 `__init__` must accept the unit of work and pass it to `super().__init__()` before it can be
 used in a slot.
 
+### Methods that yield results
+
+Never `yield` inside `_operation()`. A generator pauses at each `yield`, so the transaction would stay
+marked as in use while nothing is running. The next operation, or the end of the block, could then raise
+a false `ConcurrentSessionError`. This applies to any `yield`, whether the query is streamed or not.
+
+Hold the operation only while the method uses the session, and yield outside it:
+
+```python
+class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+
+    async def stream_all(self, batch_size: int = 100) -> AsyncIterator[BookModel]:
+        async with self._operation():
+            result = await self._session.stream_scalars(self._find_query())
+        while True:
+            async with self._operation():
+                books = await result.fetchmany(batch_size)
+            if not books:
+                return
+            for book in books:
+                yield book      # not in use: the caller can pause or stop here
+```
+
+With `books = async_repository(BookModel, BookRepository)` on the unit of work, the caller iterates inside
+the transaction:
+
+```python
+async with uow.transaction() as op:
+    async for book in op.books.stream_all():
+        if book.title == "Dune":
+            break
+```
+
+The sync version uses `self._session.scalars()`, with `.execution_options(yield_per=batch_size)` on the
+query so that the rows are not all loaded at once. Fetching a batch after the block raises
+`NoActiveTransactionError`. When the result is small, return a list instead.
+
+/// note | Future improvement
+
+The library does not provide a streaming method yet, and nothing enforces this rule. Both are tracked in
+[#146](https://github.com/febus982/sqlalchemy-bind-manager/issues/146).
+///
+
 ## Breaking changes
 
 V1 has no compatibility layer and no deprecation period. Supporting both models would mean
@@ -848,7 +892,7 @@ removes.
 | `Repository(bind=...)`, committing per operation | a slot on a unit of work, which commits on exit |
 | `Repository(session=...)` | a slot on a unit of work |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
-| `with uow.transaction() as session:` | `with uow.transaction() as tx:`, with the session at `tx.session` |
+| `with uow.transaction() as session:` | `with uow.transaction() as op:`, with the session at `op.session` |
 | `uow.transaction(read_only=True)` | same call, but it also raises on detected writes |
 | `register_repository()` / `uow.repository(name)` | `repository()` / `async_repository()` slots |
 | `self._get_session()` in subclasses | `self._session` and `self._operation()` |
@@ -1073,8 +1117,8 @@ The release is done when, in addition to the semantics above:
   using the transaction rolls back
 - tests show that the V0 construction paths raise the documented errors
 - mypy checks a module that uses `assert_type` to prove that `transaction()`
-  yields `AppUnitOfWork`, that `tx.books` is `SQLAlchemyAsyncRepository[BookModel]`, that
-  `await tx.books.get(1)` is `BookModel`, that a
+  yields `AppUnitOfWork`, that `op.books` is `SQLAlchemyAsyncRepository[BookModel]`, that
+  `await op.books.get(1)` is `BookModel`, that a
   custom repository resolves to its own class, that `FakeAsyncUnitOfWork(AppUnitOfWork).uow` is
   `AppUnitOfWork`, and that `AppUnitOfWork` satisfies a protocol
   with a `@property` member
