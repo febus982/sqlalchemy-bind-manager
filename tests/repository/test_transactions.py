@@ -1,6 +1,6 @@
 import pytest
 from sqlalchemy import event, inspect
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, InvalidRequestError
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager.exceptions import (
@@ -112,6 +112,45 @@ async def test_same_transaction_returns_the_same_model(
     async with transaction() as tx:
         repo = repository_class(tx, model_class)
         assert await sync_async_wrapper(repo.get(1)) is not model
+
+
+async def test_changes_of_loaded_models_are_stored_without_save(
+    repository_class, model_class, transaction, sync_async_wrapper
+):
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        await sync_async_wrapper(
+            repo.save_many(model_class(model_id=id_, name="old") for id_ in (1, 2))
+        )
+
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        saved = await sync_async_wrapper(repo.get(1))
+        not_saved = await sync_async_wrapper(repo.get(2))
+        saved.name = "saved"
+        not_saved.name = "not saved"
+        await sync_async_wrapper(repo.save(saved))
+
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        assert (await sync_async_wrapper(repo.get(1))).name == "saved"
+        assert (await sync_async_wrapper(repo.get(2))).name == "not saved"
+
+
+async def test_detached_model_is_refused_if_its_row_is_loaded(
+    repository_class, model_class, transaction, sync_async_wrapper
+):
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        detached = await sync_async_wrapper(repo.save(model_class(model_id=1)))
+
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        # Kept in a variable: the session only holds a weak reference to it
+        loaded = await sync_async_wrapper(repo.get(1))
+        assert loaded is not detached
+        with pytest.raises(InvalidRequestError, match="another instance with key"):
+            await sync_async_wrapper(repo.save(detached))
 
 
 async def test_detached_model_is_saved_and_deleted(

@@ -53,7 +53,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         ...
 
     async def save(self, instance: MODEL) -> MODEL:
-        """Persist a model.
+        """Persist a model, flushing it to the database.
 
         :param instance: A mapped object instance to be persisted
         :return: The model instance after being persisted
@@ -61,22 +61,22 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         ...
 
     async def save_many(self, instances: Iterable[MODEL]) -> Iterable[MODEL]:
-        """Persist many models in a single database get_session.
+        """Persist many models, flushing them to the database.
 
-        :param instances: A list of mapped objects to be persisted
+        :param instances: The mapped objects to be persisted
         :return: The model instances after being persisted
         """
         ...
 
     async def delete(self, instance: MODEL) -> None:
-        """Deletes a model.
+        """Deletes a model, flushing the deletion to the database.
 
         :param instance: The model instance
         """
         ...
 
     async def delete_many(self, instances: Iterable[MODEL]) -> None:
-        """Deletes a collection of models in a single transaction.
+        """Deletes many models, flushing the deletions to the database.
 
         :param instances: The model instances
         """
@@ -195,7 +195,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         ...
 
     def save(self, instance: MODEL) -> MODEL:
-        """Persist a model.
+        """Persist a model, flushing it to the database.
 
         :param instance: A mapped object instance to be persisted
         :return: The model instance after being persisted
@@ -203,22 +203,22 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         ...
 
     def save_many(self, instances: Iterable[MODEL]) -> Iterable[MODEL]:
-        """Persist many models in a single database get_session.
+        """Persist many models, flushing them to the database.
 
-        :param instances: A list of mapped objects to be persisted
+        :param instances: The mapped objects to be persisted
         :return: The model instances after being persisted
         """
         ...
 
     def delete(self, instance: MODEL) -> None:
-        """Deletes a model.
+        """Deletes a model, flushing the deletion to the database.
 
         :param instance: The model instance
         """
         ...
 
     def delete_many(self, instances: Iterable[MODEL]) -> None:
-        """Deletes a collection of models in a single transaction.
+        """Deletes many models, flushing the deletions to the database.
 
         :param instances: The model instances
         """

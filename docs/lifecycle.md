@@ -1,3 +1,9 @@
+/// admonition | This page still describes version 0
+    type: warning
+
+Repositories and units of work changed in v1. See the [migration guide](migration-v1.md).
+///
+
 ## When should you create each component?
 
 ### Bind manager

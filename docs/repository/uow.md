@@ -1,3 +1,9 @@
+/// admonition | This page still describes version 0
+    type: warning
+
+Repositories and units of work changed in v1. See the [migration guide](../migration-v1.md).
+///
+
 ## Use the Unit Of Work to share a session among multiple repositories
 
 It is possible we need to run several operations in a single database get_session. While a single

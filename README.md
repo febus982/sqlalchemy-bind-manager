@@ -151,6 +151,9 @@ to check [SQLAlchemy asyncio documentation](https://docs.sqlalchemy.org/en/20/or
 
 ## Repository / Unit of work
 
+> **This section still describes version 0.** Repositories and units of work changed in v1. See the
+> [migration guide](https://github.com/febus982/sqlalchemy-bind-manager/blob/v1/docs/migration-v1.md).
+
 The `SQLAlchemyRepository` and `SQLAlchemyAsyncRepository` class can be used directly or by extending them.
 
 ```python
