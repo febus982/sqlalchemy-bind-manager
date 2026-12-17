@@ -132,9 +132,10 @@ class SQLAlchemyRepository(
     def save_many(self, instances: Iterable[MODEL]) -> Iterable[MODEL]:
         """Persist many models, flushing them to the database.
 
-        :param instances: A list of mapped objects to be persisted
+        :param instances: The mapped objects to be persisted
         :return: The model instances after being persisted
         """
+        instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
         with self._operation():
             self._session.add_all(instances)
@@ -156,6 +157,7 @@ class SQLAlchemyRepository(
 
         :param instances: The model instances
         """
+        instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
         with self._operation():
             for instance in instances:
