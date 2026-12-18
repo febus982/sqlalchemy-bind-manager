@@ -379,9 +379,10 @@ Passing `bind=` or `session=` there raises a `TypeError`.
         tx.books.save(book)
     ```
 
-    Between the two blocks the model is detached: load everything step 2 needs in step 1, because reading an
-    attribute or relationship that was not loaded raises `DetachedInstanceError`. Don't load the same row again in
-    step 3 before saving it: a block can't hold two copies of a row.
+    Between the two blocks the model is detached. Its columns are loaded by default, but lazy loaded data, such as
+    relationships and deferred columns, is not: load what step 2 needs in step 1, because reading it later raises
+    `DetachedInstanceError`. Don't load the same row again in step 3 before saving it: a block can't hold two
+    copies of a row.
 
     Nothing locks the row between the two blocks, so a change made by someone else in the meantime is
     overwritten. Use a single read-write transaction when that matters, for example to lock rows with
