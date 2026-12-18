@@ -108,7 +108,7 @@ class AsyncUnitOfWork(
                 await hook()
 
     @asynccontextmanager
-    async def _operation(self) -> AsyncIterator[AsyncSession]:
+    async def _session(self) -> AsyncIterator[AsyncSession]:
         """
         Guards an operation on the session. The task that started it can nest
         operations, any other one is refused until it ends. If the transaction

@@ -236,7 +236,7 @@ class HeldOperations:
         entered = asyncio.Event()
 
         async def hold() -> None:
-            async with self._cm_wrapper(tx._operation()):
+            async with self._cm_wrapper(tx._session()):
                 entered.set()
                 await self._release_task.wait()
                 if during:
@@ -256,7 +256,7 @@ class HeldOperations:
         entered = threading.Event()
 
         def hold() -> None:
-            with tx._operation():
+            with tx._session():
                 entered.set()
                 self._release_thread.wait(TIMEOUT)
                 if during:

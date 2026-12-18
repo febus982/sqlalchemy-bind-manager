@@ -83,7 +83,7 @@ class SQLAlchemyRepository(
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
         """
-        return self._uow._operation()
+        return self._uow._session()
 
     def get(self, identifier: PRIMARY_KEY) -> MODEL:
         """Get a model by primary key.
