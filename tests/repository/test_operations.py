@@ -40,16 +40,16 @@ from tests.unit_of_work.core.helpers import TIMEOUT
 
 class CustomRepository(SQLAlchemyRepository):
     def replace(self, old, new):
-        with self._operation():
-            self._session.delete(old)
+        with self._session() as session:
+            session.delete(old)
             return self.save(new)
 
     def stream_all(self, batch_size):
         query = self._find_query().execution_options(yield_per=batch_size)
-        with self._operation():
-            result = self._session.scalars(query)
+        with self._session() as session:
+            result = session.scalars(query)
         while True:
-            with self._operation():
+            with self._session():
                 models = result.fetchmany(batch_size)
             if not models:
                 return
@@ -58,15 +58,15 @@ class CustomRepository(SQLAlchemyRepository):
 
 class CustomAsyncRepository(SQLAlchemyAsyncRepository):
     async def replace(self, old, new):
-        async with self._operation():
-            await self._session.delete(old)
+        async with self._session() as session:
+            await session.delete(old)
             return await self.save(new)
 
     async def stream_all(self, batch_size):
-        async with self._operation():
-            result = await self._session.stream_scalars(self._find_query())
+        async with self._session() as session:
+            result = await session.stream_scalars(self._find_query())
         while True:
-            async with self._operation():
+            async with self._session():
                 models = await result.fetchmany(batch_size)
             if not models:
                 return

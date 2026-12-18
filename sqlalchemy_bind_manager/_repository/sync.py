@@ -72,19 +72,13 @@ class SQLAlchemyRepository(
         _ = uow.session
         self._uow = uow
 
-    @property
-    def _session(self) -> Session:
+    def _session(self) -> AbstractContextManager[Session]:
         """
-        :return: the session of the active transaction
-        :raises NoActiveTransactionError: outside of a transaction
-        """
-        return self._uow.session
+        Guards the use of the session: every method uses the session inside
+        this context manager. Never `yield` inside it.
 
-    def _operation(self) -> AbstractContextManager[None]:
-        """
-        Guards the use of the session: every method does it inside this
-        context manager. Never `yield` inside it.
-
+        :return: a context manager that yields the session of the active
+            transaction
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
@@ -98,8 +92,8 @@ class SQLAlchemyRepository(
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
         """
-        with self._operation():
-            model = self._session.get(self._model, identifier)
+        with self._session() as session:
+            model = session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
         return model
@@ -114,8 +108,8 @@ class SQLAlchemyRepository(
             getattr(self._model, self._model_pk()).in_(identifiers)
         )
 
-        with self._operation():
-            return [x for x in self._session.execute(stmt).scalars()]
+        with self._session() as session:
+            return [x for x in session.execute(stmt).scalars()]
 
     def save(self, instance: MODEL) -> MODEL:
         """Persist a model, flushing it to the database.
@@ -124,9 +118,9 @@ class SQLAlchemyRepository(
         :return: The model instance after being persisted
         """
         self._fail_if_invalid_models([instance])
-        with self._operation():
-            self._session.add(instance)
-            self._session.flush()
+        with self._session() as session:
+            session.add(instance)
+            session.flush()
         return instance
 
     def save_many(self, instances: Iterable[MODEL]) -> Iterable[MODEL]:
@@ -137,9 +131,9 @@ class SQLAlchemyRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        with self._operation():
-            self._session.add_all(instances)
-            self._session.flush()
+        with self._session() as session:
+            session.add_all(instances)
+            session.flush()
         return instances
 
     def delete(self, instance: MODEL) -> None:
@@ -148,9 +142,9 @@ class SQLAlchemyRepository(
         :param instance: The model instance
         """
         self._fail_if_invalid_models([instance])
-        with self._operation():
-            self._session.delete(instance)
-            self._session.flush()
+        with self._session() as session:
+            session.delete(instance)
+            session.flush()
 
     def delete_many(self, instances: Iterable[MODEL]) -> None:
         """Deletes many models, flushing the deletions to the database.
@@ -159,10 +153,10 @@ class SQLAlchemyRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        with self._operation():
+        with self._session() as session:
             for instance in instances:
-                self._session.delete(instance)
-            self._session.flush()
+                session.delete(instance)
+            session.flush()
 
     def find(
         self,
@@ -188,8 +182,8 @@ class SQLAlchemyRepository(
         """
         stmt = self._find_query(search_params, order_by)
 
-        with self._operation():
-            result = self._session.execute(stmt)
+        with self._session() as session:
+            result = session.execute(stmt)
             return [x for x in result.scalars()]
 
     def paginated_find(
@@ -229,9 +223,9 @@ class SQLAlchemyRepository(
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
-        with self._operation():
-            total_items_count = self._session.execute(count_stmt).scalar() or 0
-            result_items = [x for x in self._session.execute(paginated_stmt).scalars()]
+        with self._session() as session:
+            total_items_count = session.execute(count_stmt).scalar() or 0
+            result_items = [x for x in session.execute(paginated_stmt).scalars()]
 
         return PaginatedResultPresenter.build_result(
             result_items=result_items,
@@ -281,9 +275,9 @@ class SQLAlchemyRepository(
             items_per_page=items_per_page,
         )
 
-        with self._operation():
-            total_items_count = self._session.execute(count_stmt).scalar() or 0
-            result_items = [x for x in self._session.execute(paginated_stmt).scalars()]
+        with self._session() as session:
+            total_items_count = session.execute(count_stmt).scalar() or 0
+            result_items = [x for x in session.execute(paginated_stmt).scalars()]
 
         return CursorPaginatedResultPresenter.build_result(
             result_items=result_items,

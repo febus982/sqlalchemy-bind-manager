@@ -98,7 +98,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
                 hook()
 
     @contextmanager
-    def _operation(self) -> Iterator[None]:
+    def _operation(self) -> Iterator[Session]:
         """
         Guards an operation on the session. The task or thread that started
         it can nest operations, any other one is refused until it ends. If
@@ -106,13 +106,14 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         session. Starting and ending a savepoint are operations too. `session`
         is not guarded.
 
+        :return: the session of the active transaction
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
         """
         session, guard = self._enter_operation()
         with _closing(session, guard.leave):
-            yield
+            yield session
 
     @contextmanager
     def savepoint(self) -> Iterator[None]:

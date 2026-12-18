@@ -203,7 +203,7 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 | `with uow.transaction() as session:` | `as tx`, with the session at `tx.session` |
 | `register_repository()`, `uow.repository(name)` | `books = repository(BookModel)` on the class, used as `tx.books` |
 | `RepositoryNotFoundError` | removed |
-| `self._get_session()` in subclasses | `self._session` inside `self._operation()` |
+| `with self._get_session() as session:` in subclasses | `with self._session() as session:` |
 
 Repositories no longer commit, and no longer have their own session. They run in a transaction of a unit of
 work, which commits when its block ends without errors, and rolls back otherwise. In v0 the constructor
@@ -318,7 +318,7 @@ The old code fails in these ways:
 
 ### Custom repository methods
 
-Use `self._session` inside `self._operation()`:
+Use `self._session()` instead of `self._get_session()`:
 
 ```python
 # v0
@@ -334,15 +334,15 @@ class BookRepository(SQLAlchemyRepository[BookModel]):
     _model = BookModel
 
     def count(self) -> int:
-        with self._operation():
-            return self._session.execute(self._count_query(self._find_query())).scalar_one()
+        with self._session() as session:
+            return session.execute(self._count_query(self._find_query())).scalar_one()
 ```
 
 Calling `self._get_session()` raises an `AttributeError`. Its `commit` parameter has no replacement, because
-repositories never commit. A method that writes should call `self._session.flush()` inside
-`self._operation()`, as `save()` does.
+repositories never commit. A method that writes should call `session.flush()` inside the block, as `save()`
+does.
 
-`self._operation()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
+`self._session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
 same transaction. A custom method must not `yield` inside it, see
 [methods that yield results](designs/v1-redesign.md#methods-that-yield-results).
 

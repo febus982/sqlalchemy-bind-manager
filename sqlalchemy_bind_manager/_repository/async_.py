@@ -72,19 +72,13 @@ class SQLAlchemyAsyncRepository(
         _ = uow.session
         self._uow = uow
 
-    @property
-    def _session(self) -> AsyncSession:
+    def _session(self) -> AbstractAsyncContextManager[AsyncSession]:
         """
-        :return: the session of the active transaction
-        :raises NoActiveTransactionError: outside of a transaction
-        """
-        return self._uow.session
+        Guards the use of the session: every method uses the session inside
+        this context manager. Never `yield` inside it.
 
-    def _operation(self) -> AbstractAsyncContextManager[None]:
-        """
-        Guards the use of the session: every method does it inside this
-        context manager. Never `yield` inside it.
-
+        :return: a context manager that yields the session of the active
+            transaction
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
@@ -98,8 +92,8 @@ class SQLAlchemyAsyncRepository(
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
         """
-        async with self._operation():
-            model = await self._session.get(self._model, identifier)
+        async with self._session() as session:
+            model = await session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
         return model
@@ -114,8 +108,8 @@ class SQLAlchemyAsyncRepository(
             getattr(self._model, self._model_pk()).in_(identifiers)
         )
 
-        async with self._operation():
-            return [x for x in (await self._session.execute(stmt)).scalars()]
+        async with self._session() as session:
+            return [x for x in (await session.execute(stmt)).scalars()]
 
     async def save(self, instance: MODEL) -> MODEL:
         """Persist a model, flushing it to the database.
@@ -124,9 +118,9 @@ class SQLAlchemyAsyncRepository(
         :return: The model instance after being persisted
         """
         self._fail_if_invalid_models([instance])
-        async with self._operation():
-            self._session.add(instance)
-            await self._session.flush()
+        async with self._session() as session:
+            session.add(instance)
+            await session.flush()
         return instance
 
     async def save_many(
@@ -140,9 +134,9 @@ class SQLAlchemyAsyncRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        async with self._operation():
-            self._session.add_all(instances)
-            await self._session.flush()
+        async with self._session() as session:
+            session.add_all(instances)
+            await session.flush()
         return instances
 
     async def delete(self, instance: MODEL) -> None:
@@ -151,9 +145,9 @@ class SQLAlchemyAsyncRepository(
         :param instance: The model instance
         """
         self._fail_if_invalid_models([instance])
-        async with self._operation():
-            await self._session.delete(instance)
-            await self._session.flush()
+        async with self._session() as session:
+            await session.delete(instance)
+            await session.flush()
 
     async def delete_many(self, instances: Iterable[MODEL]) -> None:
         """Deletes many models, flushing the deletions to the database.
@@ -162,10 +156,10 @@ class SQLAlchemyAsyncRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        async with self._operation():
+        async with self._session() as session:
             for instance in instances:
-                await self._session.delete(instance)
-            await self._session.flush()
+                await session.delete(instance)
+            await session.flush()
 
     async def find(
         self,
@@ -191,8 +185,8 @@ class SQLAlchemyAsyncRepository(
         """
         stmt = self._find_query(search_params, order_by)
 
-        async with self._operation():
-            result = await self._session.execute(stmt)
+        async with self._session() as session:
+            result = await session.execute(stmt)
             return [x for x in result.scalars()]
 
     async def paginated_find(
@@ -232,10 +226,10 @@ class SQLAlchemyAsyncRepository(
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
-        async with self._operation():
-            total_items_count = (await self._session.execute(count_stmt)).scalar() or 0
+        async with self._session() as session:
+            total_items_count = (await session.execute(count_stmt)).scalar() or 0
             result_items = [
-                x for x in (await self._session.execute(paginated_stmt)).scalars()
+                x for x in (await session.execute(paginated_stmt)).scalars()
             ]
 
         return PaginatedResultPresenter.build_result(
@@ -286,10 +280,10 @@ class SQLAlchemyAsyncRepository(
             items_per_page=items_per_page,
         )
 
-        async with self._operation():
-            total_items_count = (await self._session.execute(count_stmt)).scalar() or 0
+        async with self._session() as session:
+            total_items_count = (await session.execute(count_stmt)).scalar() or 0
             result_items = [
-                x for x in (await self._session.execute(paginated_stmt)).scalars()
+                x for x in (await session.execute(paginated_stmt)).scalars()
             ]
 
         return CursorPaginatedResultPresenter.build_result(
