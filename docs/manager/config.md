@@ -37,7 +37,7 @@ The `SQLAlchemyBindManager` provides the `get_session` helper method to get a `S
 ### Using models after a commit
 
 SQLAlchemy expires models after a commit by default: the next time you read an attribute, it is loaded again from
-the database. That fails once the session is closed, and repositories and units of work close it right after the commit.
+the database. That fails once the session is closed, and the unit of work closes it right after the commit.
 
 For this reason the bind manager sets `expire_on_commit=False`, unless you provide a value in `session_options`:
 

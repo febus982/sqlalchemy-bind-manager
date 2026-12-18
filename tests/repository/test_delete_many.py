@@ -2,7 +2,7 @@ import pytest
 
 
 async def test_can_delete_by_instance(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, tx, sync_async_wrapper
 ):
     model = model_class(
         model_id=1,
@@ -12,7 +12,7 @@ async def test_can_delete_by_instance(
         model_id=2,
         name="SomeoneElse",
     )
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(tx, model_class)
     await sync_async_wrapper(repo.save_many({model, model2}))
 
     results = [x for x in await sync_async_wrapper(repo.find())]
@@ -26,9 +26,9 @@ async def test_can_delete_by_instance(
 
 
 async def test_delete_inexistent_raises_exception(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(tx, model_class)
 
     results = [x for x in await sync_async_wrapper(repo.find())]
     assert len(results) == 0
@@ -50,11 +50,8 @@ async def test_delete_inexistent_raises_exception(
 
 
 async def test_relationships_are_respected(
-    repository_class, model_classes, sa_bind, sync_async_wrapper
+    repository_class, model_classes, transaction, sync_async_wrapper
 ):
-    repo = repository_class(bind=sa_bind, model_class=model_classes[0])
-    children_repo = repository_class(bind=sa_bind, model_class=model_classes[1])
-
     parent = model_classes[0](
         name="A Parent",
     )
@@ -62,13 +59,24 @@ async def test_relationships_are_respected(
     child2 = model_classes[1](name="Another Child")
     parent.children.append(child)
     parent.children.append(child2)
-    await sync_async_wrapper(repo.save(parent))
 
-    retrieved_parent = await sync_async_wrapper(repo.get(parent.model_id))
-    assert len(retrieved_parent.children) == 2
+    async with transaction() as tx:
+        repo = repository_class(tx, model_classes[0])
+        await sync_async_wrapper(repo.save(parent))
 
-    await sync_async_wrapper(repo.delete_many([retrieved_parent]))
+    async with transaction() as tx:
+        repo = repository_class(tx, model_classes[0])
+        retrieved_parent = await sync_async_wrapper(repo.get(parent.model_id))
+        assert len(retrieved_parent.children) == 2
+        children_repo = repository_class(tx, model_classes[1])
+        assert len(await sync_async_wrapper(children_repo.find())) == 2
 
-    assert len(await sync_async_wrapper(children_repo.find())) == 0
-    children_retrieve_using_repo = await sync_async_wrapper(children_repo.find())
-    assert len(children_retrieve_using_repo) == 0
+    async with transaction() as tx:
+        repo = repository_class(tx, model_classes[0])
+        await sync_async_wrapper(repo.delete_many([retrieved_parent]))
+
+    async with transaction() as tx:
+        repo = repository_class(tx, model_classes[0])
+        assert await sync_async_wrapper(repo.find()) == []
+        children_repo = repository_class(tx, model_classes[1])
+        assert await sync_async_wrapper(children_repo.find()) == []

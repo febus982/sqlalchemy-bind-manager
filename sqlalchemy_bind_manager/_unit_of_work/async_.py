@@ -108,7 +108,7 @@ class AsyncUnitOfWork(
                 await hook()
 
     @asynccontextmanager
-    async def _operation(self) -> AsyncIterator[None]:
+    async def _operation(self) -> AsyncIterator[AsyncSession]:
         """
         Guards an operation on the session. The task that started it can nest
         operations, any other one is refused until it ends. If the transaction
@@ -116,13 +116,14 @@ class AsyncUnitOfWork(
         Starting and ending a savepoint are operations too. `session` is not
         guarded.
 
+        :return: the session of the active transaction
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task is running an
             operation of this transaction
         """
         session, guard = self._enter_operation()
         async with _closing(session, guard.leave):
-            yield
+            yield session
 
     @asynccontextmanager
     async def savepoint(self) -> AsyncIterator[None]:

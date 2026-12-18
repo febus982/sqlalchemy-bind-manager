@@ -86,6 +86,6 @@ Handling the life cycle of scoped sessions is not supported by this documentatio
 Please refer to [SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/contextual.html)
 about this.
 
-/// tip | The repository implementation will handle the session life cycle for you
+/// tip | The unit of work will handle the session life cycle for you
 
 ///

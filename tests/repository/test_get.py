@@ -2,7 +2,7 @@ import pytest
 
 
 async def test_get_returns_model(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, transaction, sync_async_wrapper
 ):
     model = model_class(
         model_id=1,
@@ -12,17 +12,21 @@ async def test_get_returns_model(
         model_id=2,
         name="SomeoneElse",
     )
-    repo = repository_class(bind=sa_bind, model_class=model_class)
-    await sync_async_wrapper(repo.save_many({model, model2}))
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        await sync_async_wrapper(repo.save_many({model, model2}))
 
-    result = await sync_async_wrapper(repo.get(1))
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        result = await sync_async_wrapper(repo.get(1))
+    assert result is not model
     assert result.model_id == 1
     assert result.name == "Someone"
     assert isinstance(result, model_class)
 
 
 async def test_get_many_returns_models(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, transaction, sync_async_wrapper
 ):
     model = model_class(
         model_id=1,
@@ -36,20 +40,25 @@ async def test_get_many_returns_models(
         model_id=3,
         name="StillSomeoneElse",
     )
-    repo = repository_class(bind=sa_bind, model_class=model_class)
-    await sync_async_wrapper(repo.save_many({model, model2, model3}))
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        await sync_async_wrapper(repo.save_many({model, model2, model3}))
 
-    result = await sync_async_wrapper(repo.get_many([1, 2]))
+    async with transaction() as tx:
+        repo = repository_class(tx, model_class)
+        result = await sync_async_wrapper(repo.get_many([1, 2]))
     assert isinstance(result, list)
     assert len(result) == 2
     assert result[0].model_id == 1
+    assert result[0].name == "Someone"
     assert result[1].model_id == 2
+    assert result[1].name == "SomeoneElse"
 
 
 async def test_get_many_returns_empty_list_if_nothing_found(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(tx, model_class)
 
     result = await sync_async_wrapper(repo.get_many([1, 2]))
     assert isinstance(result, list)
@@ -57,9 +66,9 @@ async def test_get_many_returns_empty_list_if_nothing_found(
 
 
 async def test_get_raises_exception_if_not_found(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(tx, model_class)
 
     with pytest.raises(Exception):
         await sync_async_wrapper(repo.get(3))

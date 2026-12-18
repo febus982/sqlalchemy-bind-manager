@@ -301,9 +301,9 @@ class SQLAlchemyAsyncRepository(Generic[MODEL], BaseRepository[MODEL]):
 
     async def save(self, instance: MODEL) -> MODEL:
         self._fail_if_invalid_models([instance])
-        async with self._operation():
-            self._session.add(instance)
-            await self._session.flush()
+        async with self._session() as session:
+            session.add(instance)
+            await session.flush()
         return instance
 
     async def save_many(self, instances: Iterable[MODEL]) -> Iterable[MODEL]:
@@ -581,8 +581,8 @@ transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, which 
 version of v1. If closing the session fails while an exception is already propagating, the error
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.
 
-Direct use of `tx.session` is not guarded. Custom repository methods opt in with
-`self._operation()`.
+Direct use of `tx.session` is not guarded. Repository methods get the session from
+`self._session()`, which is guarded.
 
 Starting and ending a `savepoint()` are guarded like two short operations. The code inside the block is
 not, so child tasks can use the transaction there, one at a time. If another task or thread is running
@@ -805,20 +805,19 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 
     async def find_active(self) -> list[OrderModel]:
         stmt = self._find_query({"status": "active"})
-        async with self._operation():
-            return list((await self._session.execute(stmt)).scalars())
+        async with self._session() as session:
+            return list((await session.execute(stmt)).scalars())
 
     async def archive(self, instance: OrderModel) -> None:
         self._fail_if_invalid_models([instance])
         instance.status = "archived"
-        async with self._operation():
-            await self._session.flush()
+        async with self._session() as session:
+            await session.flush()
 ```
 
 | Member | Purpose |
 |---|---|
-| `self._session` | the session of the active unit of work |
-| `self._operation()` | context manager that opts in to the concurrency guard |
+| `self._session()` | context manager that yields the session of the active unit of work, under the concurrency guard |
 | `self._model` | the mapped class |
 | `self._max_query_limit` | pagination ceiling, overridable |
 | `self._find_query(search_params, order_by)` | build a filtered `Select` |
@@ -831,6 +830,50 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 Everything else is internal and may change without notice. A subclass that overrides
 `__init__` must accept the unit of work and pass it to `super().__init__()` before it can be
 used in a slot.
+
+### Methods that yield results
+
+Never `yield` inside `self._session()`. A generator pauses at each `yield`, so the transaction would stay
+marked as in use while nothing is running. The next operation, or the end of the block, could then raise
+a false `ConcurrentSessionError`. This applies to any `yield`, whether the query is streamed or not.
+
+Hold the session only while the method uses it, and yield outside it:
+
+```python
+class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+
+    async def stream_all(self, batch_size: int = 100) -> AsyncIterator[BookModel]:
+        async with self._session() as session:
+            result = await session.stream_scalars(self._find_query())
+        while True:
+            async with self._session():
+                books = await result.fetchmany(batch_size)
+            if not books:
+                return
+            for book in books:
+                yield book      # not in use: the caller can pause or stop here
+```
+
+With `books = async_repository(BookModel, BookRepository)` on the unit of work, the caller iterates inside
+the transaction:
+
+```python
+async with uow.transaction() as tx:
+    async for book in tx.books.stream_all():
+        if book.title == "Dune":
+            break
+```
+
+The sync version uses `session.scalars()`, with `.execution_options(yield_per=batch_size)` on the
+query so that the rows are not all loaded at once. Fetching a batch after the block raises
+`NoActiveTransactionError`. When the result is small, return a list instead.
+
+/// note | Future improvement
+
+The library does not provide a streaming method yet, and nothing enforces this rule. Both are tracked in
+[#146](https://github.com/febus982/sqlalchemy-bind-manager/issues/146).
+///
 
 ## Breaking changes
 
@@ -851,7 +894,7 @@ removes.
 | `with uow.transaction() as session:` | `with uow.transaction() as tx:`, with the session at `tx.session` |
 | `uow.transaction(read_only=True)` | same call, but it also raises on detected writes |
 | `register_repository()` / `uow.repository(name)` | `repository()` / `async_repository()` slots |
-| `self._get_session()` in subclasses | `self._session` and `self._operation()` |
+| `with self._get_session() as session:` in subclasses | `with self._session() as session:` |
 | `RepositoryNotFoundError` | removed, a missing slot is an `AttributeError` |
 | `SessionHandler` / `AsyncSessionHandler` (private) | removed |
 
@@ -1050,7 +1093,7 @@ Each phase is one or more pull requests into the `v1` branch, tracked by issues 
    concurrency guard, exceptions, and the typed bind accessors. It is built in a private module and
    not exported, because the V0 repositories and unit of work depend on each other and must keep
    working until phase 2.
-2. **Repositories** on top of it: new constructor, `_session`, `_operation()`, flush on write.
+2. **Repositories** on top of it: new constructor, `_session()`, flush on write.
    The public names switch to the new unit of work, and the session handlers and the old
    construction paths are deleted here.
 3. **Slots**, with typing tests.
