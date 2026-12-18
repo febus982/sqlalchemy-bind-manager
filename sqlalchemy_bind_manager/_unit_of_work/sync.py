@@ -98,7 +98,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
                 hook()
 
     @contextmanager
-    def _operation(self) -> Iterator[Session]:
+    def _session(self) -> Iterator[Session]:
         """
         Guards an operation on the session. The task or thread that started
         it can nest operations, any other one is refused until it ends. If

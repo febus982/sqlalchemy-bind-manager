@@ -154,7 +154,7 @@ def cleanup_errors_as_notes(error: BaseException) -> Iterator[None]:
 class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
     _bind_class: ClassVar[type]
     _bind: BIND
-    _session: SESSION | None
+    _active_session: SESSION | None
     _hooks: list[HOOK]
     _read_only: bool
     _guard: OperationGuard | None
@@ -187,7 +187,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
                 "for AsyncUnitOfWork."
             )
         self._bind = bind
-        self._session = None
+        self._active_session = None
         self._hooks = []
         self._read_only = False
         self._guard = None
@@ -200,20 +200,20 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         :return: the session of the active transaction
         :raises NoActiveTransactionError: outside of a transaction
         """
-        if self._session is None:
+        if self._active_session is None:
             raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
-        return self._session
+        return self._active_session
 
     def _enter_operation(self) -> tuple[SESSION, OperationGuard]:
         """
-        Starts an operation, which `_operation()` runs in a context manager.
+        Starts an operation, which `_session()` runs in a context manager.
 
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
         """
         # Read first: the end of the block sets the session to None
-        session, guard = self._session, self._guard
+        session, guard = self._active_session, self._guard
         if session is None or guard is None:
             raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
         guard.enter()
@@ -235,7 +235,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         """
         if guard.enter_or_close():
             return True
-        self._session = None
+        self._active_session = None
         if failing:
             return False
         guard.fail_if_in_use()
@@ -253,7 +253,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         :raises NoActiveTransactionError: outside of a transaction
         :raises ReadOnlyTransactionError: in a read-only transaction
         """
-        if self._session is None:
+        if self._active_session is None:
             raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
         if self._read_only:
             raise ReadOnlyTransactionError(
@@ -288,7 +288,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
             another task or thread is running an operation
         """
         active = copy.copy(self)
-        active._session = session
+        active._active_session = session
         # Each transaction runs its own hooks, not those of an overlapping one
         active._hooks = []
         active._read_only = read_only
@@ -298,7 +298,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         try:
             yield active
         finally:
-            active._session = None
+            active._active_session = None
             guard.close()
             _exit_marker(marker)
         guard.fail_if_in_use()
