@@ -365,6 +365,28 @@ Passing `bind=` or `session=` there raises a `TypeError`.
     Use `uow.transaction(read_only=True)` for blocks that only read. Leaving such a block with unsaved changes
     raises `ReadOnlyTransactionError`.
 
+    A transaction holds a database connection until its block ends, so keep blocks short. Unless the work must
+    happen in a single transaction, the recommended pattern is to read in one transaction, run the domain logic
+    outside any transaction, and write in a second one:
+
+    ```python
+    with uow.transaction(read_only=True) as tx:   # 1. read the data you need
+        book = tx.books.get(1)
+
+    book.title = book.title.strip()               # 2. domain logic, no connection held
+
+    with uow.transaction() as tx:                 # 3. save the changes
+        tx.books.save(book)
+    ```
+
+    Between the two blocks the model is detached: load everything step 2 needs in step 1, because reading an
+    attribute or relationship that was not loaded raises `DetachedInstanceError`. Don't load the same row again in
+    step 3 before saving it: a block can't hold two copies of a row.
+
+    Nothing locks the row between the two blocks, so a change made by someone else in the meantime is
+    overwritten. Use a single read-write transaction when that matters, for example to lock rows with
+    `SELECT ... FOR UPDATE`, or when the reads and the writes must see the same state of the database.
+
 * **Reading a row twice in one block returns the same object.** In v0, a repository created with a bind returned
   a new object each time.
 * **A block can't hold two copies of a row.** If the block already loaded a row, saving a model of the same row
