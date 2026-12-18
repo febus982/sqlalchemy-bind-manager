@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
     
       <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1220,6 +1220,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Extending the repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#methods-that-yield-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Methods that yield results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1633,6 +1650,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Extending the repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#methods-that-yield-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Methods that yield results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1953,9 +1987,9 @@ ignores the <code>model_class</code> argument, and the mismatch is invisible to 
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_operation</span><span class="p">():</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
-            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+            <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
+            <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">instance</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
@@ -2208,8 +2242,8 @@ operation is not safe either, because a stuck task would block the exit forever.
 transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, which is the minimum
 version of v1. If closing the session fails while an exception is already propagating, the error
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.</p>
-<p>Direct use of <code>tx.session</code> is not guarded. Custom repository methods opt in with
-<code>self._operation()</code>.</p>
+<p>Direct use of <code>tx.session</code> is not guarded. Repository methods get the session from
+<code>self._session()</code>, which is guarded.</p>
 <p>Starting and ending a <code>savepoint()</code> are guarded like two short operations. The code inside the block is
 not, so child tasks can use the transaction there, one at a time. If another task or thread is running
 an operation:</p>
@@ -2467,14 +2501,14 @@ API those methods need was never documented. V1 defines that contract:</p>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">find_active</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderModel</span><span class="p">]:</span>
         <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"active"</span><span class="p">})</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_operation</span><span class="p">():</span>
-            <span class="k">return</span> <span class="nb">list</span><span class="p">((</span><span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalars</span><span class="p">())</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">list</span><span class="p">((</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalars</span><span class="p">())</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">archive</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">OrderModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
         <span class="n">instance</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"archived"</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_operation</span><span class="p">():</span>
-            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
 </code></pre></div>
 <table>
 <thead>
@@ -2485,12 +2519,8 @@ API those methods need was never documented. V1 defines that contract:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>self._session</code></td>
-<td>the session of the active unit of work</td>
-</tr>
-<tr>
-<td><code>self._operation()</code></td>
-<td>context manager that opts in to the concurrency guard</td>
+<td><code>self._session()</code></td>
+<td>context manager that yields the session of the active unit of work, under the concurrency guard</td>
 </tr>
 <tr>
 <td><code>self._model</code></td>
@@ -2529,6 +2559,40 @@ API those methods need was never documented. V1 defines that contract:</p>
 <p>Everything else is internal and may change without notice. A subclass that overrides
 <code>__init__</code> must accept the unit of work and pass it to <code>super().__init__()</code> before it can be
 used in a slot.</p>
+<h3 id="methods-that-yield-results">Methods that yield results</h3>
+<p>Never <code>yield</code> inside <code>self._session()</code>. A generator pauses at each <code>yield</code>, so the transaction would stay
+marked as in use while nothing is running. The next operation, or the end of the block, could then raise
+a false <code>ConcurrentSessionError</code>. This applies to any <code>yield</code>, whether the query is streamed or not.</p>
+<p>Hold the session only while the method uses it, and yield outside it:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_all</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">stream_scalars</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">())</span>
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">():</span>
+                <span class="n">books</span> <span class="o">=</span> <span class="k">await</span> <span class="n">result</span><span class="o">.</span><span class="n">fetchmany</span><span class="p">(</span><span class="n">batch_size</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">books</span><span class="p">:</span>
+                <span class="k">return</span>
+            <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">books</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="n">book</span>      <span class="c1"># not in use: the caller can pause or stop here</span>
+</code></pre></div>
+<p>With <code>books = async_repository(BookModel, BookRepository)</code> on the unit of work, the caller iterates inside
+the transaction:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_all</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">==</span> <span class="s2">"Dune"</span><span class="p">:</span>
+            <span class="k">break</span>
+</code></pre></div>
+<p>The sync version uses <code>session.scalars()</code>, with <code>.execution_options(yield_per=batch_size)</code> on the
+query so that the rows are not all loaded at once. Fetching a batch after the block raises
+<code>NoActiveTransactionError</code>. When the result is small, return a list instead.</p>
+<div class="admonition note">
+<p class="admonition-title">Future improvement</p>
+<p>The library does not provide a streaming method yet, and nothing enforces this rule. Both are tracked in
+<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues/146">#146</a>.</p>
+</div>
 <h2 id="breaking-changes">Breaking changes</h2>
 <p>V1 has no compatibility layer and no deprecation period. Supporting both models would mean
 keeping a session registry and two meanings of the same classes, which is what this redesign
@@ -2586,8 +2650,8 @@ removes.</p>
 <td><code>repository()</code> / <code>async_repository()</code> slots</td>
 </tr>
 <tr>
-<td><code>self._get_session()</code> in subclasses</td>
-<td><code>self._session</code> and <code>self._operation()</code></td>
+<td><code>with self._get_session() as session:</code> in subclasses</td>
+<td><code>with self._session() as session:</code></td>
 </tr>
 <tr>
 <td><code>RepositoryNotFoundError</code></td>
@@ -2792,7 +2856,7 @@ one bind is refused, because the block would look atomic without being so.</p>
    concurrency guard, exceptions, and the typed bind accessors. It is built in a private module and
    not exported, because the V0 repositories and unit of work depend on each other and must keep
    working until phase 2.</li>
-<li><strong>Repositories</strong> on top of it: new constructor, <code>_session</code>, <code>_operation()</code>, flush on write.
+<li><strong>Repositories</strong> on top of it: new constructor, <code>_session()</code>, flush on write.
    The public names switch to the new unit of work, and the session handlers and the old
    construction paths are deleted here.</li>
 <li><strong>Slots</strong>, with typing tests.</li>
