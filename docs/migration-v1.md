@@ -197,10 +197,10 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 
 | v0 | v1 |
 |---|---|
-| `Repository(bind=...)`, committing on each call | `with uow.transaction() as op:`, which commits at the end |
-| `Repository(session=...)` | a repository on `op` |
+| `Repository(bind=...)`, committing on each call | `with uow.transaction() as tx:`, which commits at the end |
+| `Repository(session=...)` | a repository on `tx` |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
-| `with uow.transaction() as session:` | `as op`, with the session at `op.session` |
+| `with uow.transaction() as session:` | `as tx`, with the session at `tx.session` |
 | `register_repository()`, `uow.repository(name)`, `RepositoryNotFoundError` | removed |
 | `self._get_session()` in subclasses | `self._session` inside `self._operation()` |
 
@@ -211,9 +211,9 @@ arguments decided if `save()` committed, so the same call could behave in two wa
 /// admonition | Building a repository in each transaction is temporary
     type: note
 
-The examples below use `BookRepository(op)`, which works today.
+The examples below use `BookRepository(tx)`, which works today.
 [#132](https://github.com/febus982/sqlalchemy-bind-manager/issues/132) will let you declare the repositories
-once, on your unit of work class, and use them as `op.books`. That will be the recommended way.
+once, on your unit of work class, and use them as `tx.books`. That will be the recommended way.
 ///
 
 ### Repositories created with a bind
@@ -229,8 +229,8 @@ repo.save(other_book)  # commits
 # v1, synchronous engines
 uow = UnitOfWork([sa_manager.get_sync_bind()])
 
-with uow.transaction() as op:
-    repo = BookRepository(op)
+with uow.transaction() as tx:
+    repo = BookRepository(tx)
     repo.save(book)
     repo.save(other_book)
 # both are committed here
@@ -238,8 +238,8 @@ with uow.transaction() as op:
 # v1, asynchronous engines
 uow = AsyncUnitOfWork([sa_manager.get_async_bind()])
 
-async with uow.transaction() as op:
-    repo = BookRepository(op)
+async with uow.transaction() as tx:
+    repo = BookRepository(tx)
     await repo.save(book)
     await repo.save(other_book)
 # both are committed here
@@ -247,18 +247,18 @@ async with uow.transaction() as op:
 
 The unit of work has no session of its own, so you can create it once and share it between threads and
 asyncio tasks. A repository belongs to one transaction: using it after the block raises
-`NoActiveTransactionError`, and so does building it on `uow` instead of `op`.
+`NoActiveTransactionError`, and so does building it on `uow` instead of `tx`.
 
 Passing a bind to a repository raises `InvalidConfigError`.
 
-Pass `op` to the functions you call inside the block. Opening a second transaction of the same unit of work
+Pass `tx` to the functions you call inside the block. Opening a second transaction of the same unit of work
 there raises `TransactionAlreadyActiveError`.
 
 The next examples are synchronous. With asynchronous engines, use `async with` and `await` in the same places.
 
 ### Repositories created with a session
 
-The unit of work creates the session. Use `op.session` for your own statements:
+The unit of work creates the session. Use `tx.session` for your own statements:
 
 ```python
 # v0
@@ -267,17 +267,17 @@ with sa_manager.get_session() as session, session.begin():
     session.execute(update(AuthorModel).values(active=True))
 
 # v1
-with uow.transaction() as op:
-    BookRepository(op).save(book)
-    op.session.execute(update(AuthorModel).values(active=True))
+with uow.transaction() as tx:
+    BookRepository(tx).save(book)
+    tx.session.execute(update(AuthorModel).values(active=True))
 ```
 
 Passing a session to a repository raises `InvalidConfigError`. Don't call `commit()` or `rollback()` on
-`op.session`: the unit of work does it.
+`tx.session`: the unit of work does it.
 
 ### Units of work
 
-Pass the bind in a list, and build the repositories on `op` instead of registering them by name:
+Pass the bind in a list, and build the repositories on `tx` instead of registering them by name:
 
 ```python
 # v0
@@ -293,10 +293,10 @@ with uow.transaction() as session:
 # v1
 uow = UnitOfWork([sa_manager.get_sync_bind()])
 
-with uow.transaction() as op:
-    BookRepository(op).save(book)
-    SQLAlchemyRepository(op, AuthorModel).save(author)
-    op.session.execute(update(AuthorModel).values(active=True))
+with uow.transaction() as tx:
+    BookRepository(tx).save(book)
+    SQLAlchemyRepository(tx, AuthorModel).save(author)
+    tx.session.execute(update(AuthorModel).values(active=True))
 ```
 
 The old code fails in these ways:
@@ -304,7 +304,7 @@ The old code fails in these ways:
 * `UnitOfWork(bind)` raises `InvalidConfigError`, and `UnitOfWork(bind=bind)` raises a `TypeError`.
 * `register_repository()` and `repository()` raise an `AttributeError`.
 * `uow.transaction(True)` raises a `TypeError`. `read_only` is now keyword-only: use `read_only=True`.
-* Using `op` as a session, for example `op.execute()`, raises an `AttributeError`.
+* Using `tx` as a session, for example `tx.execute()`, raises an `AttributeError`.
 * Importing `RepositoryNotFoundError` raises an `ImportError`. Remove the code that catches it.
 
 ### Custom repository methods
@@ -369,7 +369,7 @@ Passing `bind=` or `session=` there raises a `TypeError`.
 * **Read-only transactions refuse writes.** With `uow.transaction(read_only=True)`, v0 discarded the changes
   without an error. Now `save()` raises `ReadOnlyTransactionError`.
 * **One transaction can't be used by two tasks at the same time.** Calling repository methods of the same
-  `op` with `asyncio.gather()` raises `ConcurrentSessionError`. Open a transaction in each task instead.
+  `tx` with `asyncio.gather()` raises `ConcurrentSessionError`. Open a transaction in each task instead.
 
 To catch an error of a repository method that writes, and continue the transaction, use a savepoint around the
 call. Catch the error outside the `savepoint()` block:
@@ -383,11 +383,11 @@ except IntegrityError:
     ...
 
 # v1
-with uow.transaction() as op:
-    repo = BookRepository(op)
+with uow.transaction() as tx:
+    repo = BookRepository(tx)
     repo.save(book)
     try:
-        with op.savepoint():
+        with tx.savepoint():
             repo.save(duplicate)
     except IntegrityError:
         ...  # `book` is committed at the end of the transaction
