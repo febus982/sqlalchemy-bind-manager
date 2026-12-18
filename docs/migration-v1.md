@@ -198,27 +198,28 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 | v0 | v1 |
 |---|---|
 | `Repository(bind=...)`, committing on each call | `with uow.transaction() as tx:`, which commits at the end |
-| `Repository(session=...)` | a repository on `tx` |
+| `Repository(session=...)` | a repository declared on the unit of work, used as `tx.books` |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
 | `with uow.transaction() as session:` | `as tx`, with the session at `tx.session` |
-| `register_repository()`, `uow.repository(name)`, `RepositoryNotFoundError` | removed |
+| `register_repository()`, `uow.repository(name)` | `books = repository(BookModel)` on the class, used as `tx.books` |
+| `RepositoryNotFoundError` | removed |
 | `self._get_session()` in subclasses | `self._session` inside `self._operation()` |
 
 Repositories no longer commit, and no longer have their own session. They run in a transaction of a unit of
 work, which commits when its block ends without errors, and rolls back otherwise. In v0 the constructor
 arguments decided if `save()` committed, so the same call could behave in two ways.
 
-/// admonition | Building a repository in each transaction is temporary
+/// admonition | Repository declarations arrive with #132
     type: note
 
-The examples below use `BookRepository(tx)`, which works today.
-[#132](https://github.com/febus982/sqlalchemy-bind-manager/issues/132) will let you declare the repositories
-once, on your unit of work class, and use them as `tx.books`. That will be the recommended way.
+The examples below declare the repositories on the unit of work class, which
+[#132](https://github.com/febus982/sqlalchemy-bind-manager/issues/132) adds. Until it is merged, build the
+repository on the object yielded by `transaction()` instead: `BookRepository(tx)` in place of `tx.books`.
 ///
 
 ### Repositories created with a bind
 
-Create a unit of work, and build the repository on the object yielded by `transaction()`:
+Declare the repository on a unit of work class, and use it on the object yielded by `transaction()`:
 
 ```python
 # v0
@@ -227,27 +228,31 @@ repo.save(book)        # commits
 repo.save(other_book)  # commits
 
 # v1, synchronous engines
-uow = UnitOfWork([sa_manager.get_sync_bind()])
+class AppUnitOfWork(UnitOfWork):
+    books = repository(BookModel, BookRepository)
+
+uow = AppUnitOfWork([sa_manager.get_sync_bind()])
 
 with uow.transaction() as tx:
-    repo = BookRepository(tx)
-    repo.save(book)
-    repo.save(other_book)
+    tx.books.save(book)
+    tx.books.save(other_book)
 # both are committed here
 
 # v1, asynchronous engines
-uow = AsyncUnitOfWork([sa_manager.get_async_bind()])
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookModel, BookRepository)
+
+uow = AppUnitOfWork([sa_manager.get_async_bind()])
 
 async with uow.transaction() as tx:
-    repo = BookRepository(tx)
-    await repo.save(book)
-    await repo.save(other_book)
+    await tx.books.save(book)
+    await tx.books.save(other_book)
 # both are committed here
 ```
 
 The unit of work has no session of its own, so you can create it once and share it between threads and
-asyncio tasks. A repository belongs to one transaction: using it after the block raises
-`NoActiveTransactionError`, and so does building it on `uow` instead of `tx`.
+asyncio tasks. Repositories belong to one transaction: using `tx.books` after the block raises
+`NoActiveTransactionError`, and so does `uow.books`.
 
 Passing a bind to a repository raises `InvalidConfigError`.
 
@@ -268,7 +273,7 @@ with sa_manager.get_session() as session, session.begin():
 
 # v1
 with uow.transaction() as tx:
-    BookRepository(tx).save(book)
+    tx.books.save(book)
     tx.session.execute(update(AuthorModel).values(active=True))
 ```
 
@@ -277,7 +282,7 @@ Passing a session to a repository raises `InvalidConfigError`. Don't call `commi
 
 ### Units of work
 
-Pass the bind in a list, and build the repositories on `tx` instead of registering them by name:
+Pass the bind in a list, and declare the repositories on the class instead of registering them by name:
 
 ```python
 # v0
@@ -291,11 +296,15 @@ with uow.transaction() as session:
     session.execute(update(AuthorModel).values(active=True))
 
 # v1
-uow = UnitOfWork([sa_manager.get_sync_bind()])
+class AppUnitOfWork(UnitOfWork):
+    books = repository(BookModel, BookRepository)
+    authors = repository(AuthorModel)
+
+uow = AppUnitOfWork([sa_manager.get_sync_bind()])
 
 with uow.transaction() as tx:
-    BookRepository(tx).save(book)
-    SQLAlchemyRepository(tx, AuthorModel).save(author)
+    tx.books.save(book)
+    tx.authors.save(author)
     tx.session.execute(update(AuthorModel).values(active=True))
 ```
 
@@ -347,10 +356,10 @@ Passing `bind=` or `session=` there raises a `TypeError`.
   tracked, and its changes are written by the next flush or by the commit:
 
     ```python
-    one, two = repo.get(1), repo.get(2)
+    one, two = tx.books.get(1), tx.books.get(2)
     two.title = "display only"
     one.title = "changed"
-    repo.save(one)  # v0 stores only `one`, v1 stores both
+    tx.books.save(one)  # v0 stores only `one`, v1 stores both
     ```
 
     Use `uow.transaction(read_only=True)` for blocks that only read. Leaving such a block with unsaved changes
@@ -384,11 +393,10 @@ except IntegrityError:
 
 # v1
 with uow.transaction() as tx:
-    repo = BookRepository(tx)
-    repo.save(book)
+    tx.books.save(book)
     try:
         with tx.savepoint():
-            repo.save(duplicate)
+            tx.books.save(duplicate)
     except IntegrityError:
         ...  # `book` is committed at the end of the transaction
 ```
