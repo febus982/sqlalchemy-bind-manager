@@ -199,6 +199,7 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 |---|---|
 | `Repository(bind=...)`, committing on each call | `with uow.transaction() as tx:`, which commits at the end |
 | `Repository(session=...)` | a repository declared on the unit of work, used as `tx.books` |
+| `from sqlalchemy_bind_manager.repository import UnitOfWork` | `from sqlalchemy_bind_manager.uow import UnitOfWork` |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
 | `with uow.transaction() as session:` | `as tx`, with the session at `tx.session` |
 | `register_repository()`, `uow.repository(name)` | `books = repository(BookModel)` on the class, used as `tx.books` |
@@ -209,13 +210,21 @@ Repositories no longer commit, and no longer have their own session. They run in
 work, which commits when its block ends without errors, and rolls back otherwise. In v0 the constructor
 arguments decided if `save()` committed, so the same call could behave in two ways.
 
-/// admonition | Repository declarations arrive with #132
-    type: note
+### Imports
 
-The examples below declare the repositories on the unit of work class, which
-[#132](https://github.com/febus982/sqlalchemy-bind-manager/issues/132) adds. Until it is merged, build the
-repository on the object yielded by `transaction()` instead: `BookRepository(tx)` in place of `tx.books`.
-///
+`UnitOfWork` and `AsyncUnitOfWork` moved to `sqlalchemy_bind_manager.uow`, with the functions that declare
+repositories. `sqlalchemy_bind_manager.repository` exports only the repositories and their result types:
+
+```python
+# v0
+from sqlalchemy_bind_manager.repository import SQLAlchemyRepository, UnitOfWork
+
+# v1
+from sqlalchemy_bind_manager.repository import SQLAlchemyRepository
+from sqlalchemy_bind_manager.uow import UnitOfWork, repository
+```
+
+Importing `UnitOfWork` or `AsyncUnitOfWork` from `sqlalchemy_bind_manager.repository` raises an `ImportError`.
 
 ### Repositories created with a bind
 
@@ -229,7 +238,7 @@ repo.save(other_book)  # commits
 
 # v1, synchronous engines
 class AppUnitOfWork(UnitOfWork):
-    books = repository(BookModel, BookRepository)
+    books = repository(BookRepository)
 
 uow = AppUnitOfWork([sa_manager.get_sync_bind()])
 
@@ -240,7 +249,7 @@ with uow.transaction() as tx:
 
 # v1, asynchronous engines
 class AppUnitOfWork(AsyncUnitOfWork):
-    books = async_repository(BookModel, BookRepository)
+    books = async_repository(BookRepository)
 
 uow = AppUnitOfWork([sa_manager.get_async_bind()])
 
@@ -297,7 +306,7 @@ with uow.transaction() as session:
 
 # v1
 class AppUnitOfWork(UnitOfWork):
-    books = repository(BookModel, BookRepository)
+    books = repository(BookRepository)
     authors = repository(AuthorModel)
 
 uow = AppUnitOfWork([sa_manager.get_sync_bind()])
@@ -315,6 +324,16 @@ The old code fails in these ways:
 * `uow.transaction(True)` raises a `TypeError`. `read_only` is now keyword-only: use `read_only=True`.
 * Using `tx` as a session, for example `tx.execute()`, raises an `AttributeError`.
 * Importing `RepositoryNotFoundError` raises an `ImportError`. Remove the code that catches it.
+
+`repository()` and `async_repository()` take one argument: the model, to use the generic repository, or your
+repository class, which must set `_model`. A repository class without `_model` raises `InvalidModelError` when
+the unit of work class is defined. When the repository needs more constructor arguments, declare it with a
+factory:
+
+```python
+class AppUnitOfWork(UnitOfWork):
+    books = RepositorySlot(lambda uow: BookRepository(uow, clock), is_async=False)
+```
 
 ### Custom repository methods
 

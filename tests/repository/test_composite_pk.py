@@ -8,7 +8,8 @@ from sqlalchemy_bind_manager import (
     SQLAlchemyBindManager,
     SQLAlchemyConfig,
 )
-from sqlalchemy_bind_manager.repository import SQLAlchemyRepository, UnitOfWork
+from sqlalchemy_bind_manager.repository import SQLAlchemyRepository
+from sqlalchemy_bind_manager.uow import UnitOfWork
 
 
 @pytest.fixture

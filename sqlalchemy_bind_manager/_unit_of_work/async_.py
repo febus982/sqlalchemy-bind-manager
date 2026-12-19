@@ -63,6 +63,7 @@ class AsyncUnitOfWork(
     BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession, Callable[[], Awaitable[None]]]
 ):
     _bind_class = SQLAlchemyAsyncBind
+    _is_async = True
 
     @asynccontextmanager
     async def transaction(self, *, read_only: bool = False) -> AsyncIterator[Self]:

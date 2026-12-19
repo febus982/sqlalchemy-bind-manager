@@ -19,6 +19,7 @@
 #  DEALINGS IN THE SOFTWARE.
 
 import copy
+import inspect
 from abc import ABC
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -151,13 +152,68 @@ def cleanup_errors_as_notes(error: BaseException) -> Iterator[None]:
         error.add_note(f"Ending the session also failed: {cleanup!r}")
 
 
+class SlotBase:
+    """
+    What the unit of work needs to know about a repository slot, to check it
+    when a class is created. `RepositorySlot` implements the rest.
+    """
+
+    is_async: bool
+    name: str
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        # Only stores the name: Python 3.11 wraps errors raised here in a
+        # RuntimeError, so the checks are in `__init_subclass__`.
+        self.name = name
+
+
+def _reserved_names(cls: type) -> set[str]:
+    """
+    The names used by the library's own unit of work classes, private ones
+    included, so that a slot can't replace them.
+    """
+    names: set[str] = set()
+    for klass in cls.__mro__:
+        if klass.__module__.startswith("sqlalchemy_bind_manager."):
+            # Not `klass.__annotations__`: Python 3.14 evaluates them lazily
+            names.update(dir(klass), inspect.get_annotations(klass))
+    return names
+
+
 class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
     _bind_class: ClassVar[type]
+    _is_async: ClassVar[bool]
     _bind: BIND
     _active_session: SESSION | None
     _hooks: list[HOOK]
     _read_only: bool
     _guard: OperationGuard | None
+    _key: object
+    _repositories: dict[SlotBase, object]
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        """
+        Checks the repository slots declared on the class.
+
+        :raises TypeError: if a slot is of the wrong kind (sync/async), or
+            uses the name of a unit of work member
+        """
+        super().__init_subclass__(**kwargs)
+        reserved = _reserved_names(cls)
+        for name, value in vars(cls).items():
+            if not isinstance(value, SlotBase):
+                continue
+            if value.is_async is not cls._is_async:
+                expected = "async_repository()" if cls._is_async else "repository()"
+                raise TypeError(
+                    f"{cls.__name__}.{name} is a slot of the wrong kind: "
+                    f"use {expected} on {cls.__name__}."
+                )
+            if name in reserved:
+                raise TypeError(
+                    f"{cls.__name__}.{name} is a slot named like a member of "
+                    "the unit of work: choose another name."
+                )
 
     def __init__(self, binds: Sequence[BIND]) -> None:
         """
@@ -193,6 +249,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         self._guard = None
         # Identity shared by a unit of work and its copies
         self._key = object()
+        self._repositories = {}
 
     @property
     def session(self) -> SESSION:
@@ -293,6 +350,8 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         active._hooks = []
         active._read_only = read_only
         active._guard = guard
+        # Each transaction builds its own repositories
+        active._repositories = {}
         # Nothing may fail between entering the marker and the try
         marker = _enter_marker(self._key)
         try:
