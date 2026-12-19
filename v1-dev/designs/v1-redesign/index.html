@@ -2206,8 +2206,10 @@ on the shared <code>uow</code>:</p>
 transaction.</p>
 <p>Three rules follow:</p>
 <ul>
-<li><strong>Boundaries belong to entry points</strong>, meaning use cases, CLI commands and worker handlers,
-  not domain services. A service receives <code>tx</code> and never opens a transaction.</li>
+<li><strong>Boundaries belong to entry points by default</strong>, meaning use cases, CLI commands and worker
+  handlers, and a service receives <code>tx</code>. Transactions hold a connection, so keep them short. The
+  design can move a boundary into a service when the requirements call for it, as long as the
+  service is never called inside another transaction of the same unit of work.</li>
 <li><strong>An independent transaction means a second unit of work instance.</strong> For example, an audit row
   that must survive a rollback. The guard is per instance, so <code>AppUnitOfWork([bind])</code> created for
   that purpose is allowed, and makes the intent visible.</li>
@@ -2400,7 +2402,7 @@ With <code>dependency-injector</code>, for example:</p>
     <span class="n">create_order</span> <span class="o">=</span> <span class="n">Factory</span><span class="p">(</span><span class="n">CreateOrder</span><span class="p">,</span> <span class="n">uow</span><span class="o">=</span><span class="n">unit_of_work</span><span class="p">)</span>
 </code></pre></div>
 <p>A container is not required. A module-level <code>uow = AppUnitOfWork([bind])</code> works the same way.</p>
-<p>The domain declares the slice it needs, and never opens a transaction:</p>
+<p>The domain declares the slice it needs:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BooksUnitOfWork</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">books</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span> <span class="o">...</span>
@@ -2414,7 +2416,7 @@ domain completely, type the member with your own repository protocol.</p>
 <p>A plain attribute in a protocol means "settable". A slot is read-only, so it does not satisfy
 <code>books: SQLAlchemyAsyncRepositoryInterface[BookModel]</code>, and mypy rejects it.</p>
 </div>
-<p>The application layer is the only place that opens a transaction:</p>
+<p>In this structure, the application layer opens the transaction:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CreateOrder</span><span class="p">:</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">uow</span><span class="p">:</span> <span class="n">AppUnitOfWork</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span> <span class="o">=</span> <span class="n">uow</span>
@@ -2431,6 +2433,9 @@ domain completely, type the member with your own repository protocol.</p>
 </code></pre></div>
 <p>Both <code>order.order_id</code> in the hook and <code>OrderDTO.from_model(order)</code> read the model after the commit, when
 the session is already closed. This works because binds default to <code>expire_on_commit=False</code>.</p>
+<p>A domain service can also receive the unit of work and open its own transactions, through a protocol for
+<code>transaction()</code>. <a href="../../repository/dependency_injection/">Depend on the repositories you use</a> shows both
+structures.</p>
 <div class="admonition note">
 <p class="admonition-title">Applications can choose <code>expire_on_commit=True</code></p>
 <p>The unit of work respects the <code>session_options</code> of the bind, and does not enforce a value. With <code>True</code>,
