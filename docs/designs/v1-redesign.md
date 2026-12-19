@@ -11,7 +11,7 @@ method is the only way to run a transaction, and each call gets its own session:
 ```python
 class AppUnitOfWork(AsyncUnitOfWork):
     books = async_repository(BookModel)                     # SQLAlchemyAsyncRepository[BookModel]
-    orders = async_repository(OrderModel, OrderRepository)  # OrderRepository
+    orders = async_repository(OrderRepository)              # OrderRepository, sets _model
 
 uow = AppUnitOfWork([bind])                                 # can be global
 
@@ -256,14 +256,18 @@ and hooks. It does not call `__init__` again, so subclasses can take extra const
 ### Repository slots
 
 `repository()` and `async_repository()` declare a repository on a unit of work class. They
-return a descriptor, so the attribute has a precise static type:
+take one argument, a mapped model or a repository class that sets `_model`, so the model is
+given in exactly one place. They return a descriptor, so the attribute has a precise static type:
 
 ```python
 @overload
-def async_repository(model: type[M]) -> RepositorySlot[SQLAlchemyAsyncRepository[M]]: ...
+def async_repository(target: type[R]) -> RepositorySlot[R]: ...  # R bound to BaseRepository
 @overload
-def async_repository(model: type[M], repository_class: type[R]) -> RepositorySlot[R]: ...
+def async_repository(target: type[M]) -> RepositorySlot[SQLAlchemyAsyncRepository[M]]: ...
 ```
+
+They are exported, with `RepositorySlot`, `UnitOfWork` and `AsyncUnitOfWork`, from
+`sqlalchemy_bind_manager.uow`.
 
 - **Lazy.** A repository is built on first access. A transaction that never touches
   `orders` never builds an `OrderRepository`.
@@ -271,8 +275,9 @@ def async_repository(model: type[M], repository_class: type[R]) -> RepositorySlo
 - **Replaceable by subclassing.** Redeclaring the attribute on a subclass replaces the slot.
   This is the supported way to swap a repository in an integration test. There is no
   override API.
-- **Extensible.** When a repository needs extra constructor arguments, use the underlying
-  class with a factory: `RepositorySlot(lambda uow: OrderRepository(uow, clock), is_async=True)`.
+- **Extensible.** When a repository needs extra constructor arguments, or a generic custom
+  repository is used for one model, use the underlying class with a factory:
+  `RepositorySlot(lambda uow: OrderRepository(uow, clock), is_async=True)`.
 
 Mistakes fail as early as possible:
 
@@ -280,7 +285,7 @@ Mistakes fail as early as possible:
 |---|---|---|
 | async slot on a sync unit of work, or the reverse | `TypeError` | class creation |
 | slot named like a unit of work member, such as `session` | `TypeError` | class creation |
-| `model` differs from the repository class's own `_model` | `InvalidModelError` | slot declaration |
+| a model that is not mapped, or a repository class without a mapped `_model` | `InvalidModelError` | slot declaration |
 
 /// details | Two implementation notes
     type: tip
@@ -289,8 +294,8 @@ The class creation checks belong in the unit of work's `__init_subclass__`, not 
 descriptor's `__set_name__`: Python 3.11 wraps anything raised from `__set_name__` in a
 `RuntimeError`.
 
-The `_model` check is needed because today a repository class that sets `_model` silently
-ignores the `model_class` argument, and the mismatch is invisible to mypy.
+mypy can't tell whether a repository class sets `_model`, because `BaseRepository` declares it,
+so a missing `_model` is caught when the slot is declared, at import time.
 ///
 
 ### Repository
@@ -422,7 +427,7 @@ the event in the same transaction as the data.
 
 ```python
 class AppUnitOfWork(AsyncUnitOfWork):
-    orders = async_repository(OrderModel, OrderRepository)
+    orders = async_repository(OrderRepository)
     outbox = async_repository(OutboxMessage)
 ```
 
@@ -627,7 +632,7 @@ Infrastructure declares one concrete unit of work:
 ```python
 class AppUnitOfWork(AsyncUnitOfWork):
     books = async_repository(BookModel)
-    orders = async_repository(OrderModel, OrderRepository)
+    orders = async_repository(OrderRepository)
 ```
 
 The dependency injection container provides it, and is the only place that knows about binds.
@@ -855,7 +860,7 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
                 yield book      # not in use: the caller can pause or stop here
 ```
 
-With `books = async_repository(BookModel, BookRepository)` on the unit of work, the caller iterates inside
+With `books = async_repository(BookRepository)` on the unit of work, the caller iterates inside
 the transaction:
 
 ```python
@@ -1103,7 +1108,8 @@ Each phase is one or more pull requests into the `v1` branch, tracked by issues 
 6. **V0 to V1 migration guide**: a final review of the page built up by the previous phases, against
    the table above and the final API.
 
-V1 is released only when every phase is complete. The new names are exported from
+V1 is released only when every phase is complete. The unit of work and the slot names are
+exported from `sqlalchemy_bind_manager.uow`, the repositories from
 `sqlalchemy_bind_manager.repository`.
 
 The release is done when, in addition to the semantics above:
