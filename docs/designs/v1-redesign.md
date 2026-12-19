@@ -286,6 +286,7 @@ Mistakes fail as early as possible:
 | async slot on a sync unit of work, or the reverse | `TypeError` | class creation |
 | slot named like a unit of work member, such as `session` | `TypeError` | class creation |
 | a model that is not mapped, or a repository class without a mapped `_model` | `InvalidModelError` | slot declaration |
+| an async repository class in `repository()`, or the reverse | `TypeError` | slot declaration |
 
 /// details | Two implementation notes
     type: tip

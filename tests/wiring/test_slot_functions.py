@@ -1,6 +1,10 @@
 import pytest
 
 from sqlalchemy_bind_manager.exceptions import InvalidModelError
+from sqlalchemy_bind_manager.repository import (
+    SQLAlchemyAsyncRepository,
+    SQLAlchemyRepository,
+)
 from sqlalchemy_bind_manager.uow import (
     AsyncUnitOfWork,
     UnitOfWork,
@@ -84,3 +88,17 @@ def test_wrong_kind_function_raises_type_error(model_class):
 
         class AsyncApp(AsyncUnitOfWork):
             books = repository(model_class)
+
+
+def test_repository_class_of_the_wrong_kind_raises(model_class):
+    class Sync(SQLAlchemyRepository):
+        _model = model_class
+
+    class Async(SQLAlchemyAsyncRepository):
+        _model = model_class
+
+    with pytest.raises(TypeError, match=r"use repository\(\)"):
+        async_repository(Sync)
+
+    with pytest.raises(TypeError, match=r"use async_repository\(\)"):
+        repository(Async)

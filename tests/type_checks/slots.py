@@ -44,8 +44,13 @@ class AppUnitOfWork(AsyncUnitOfWork):
     orders = async_repository(OrderRepository)
 
 
+class SyncBookRepository(SQLAlchemyRepository[BookModel]):
+    _model = BookModel
+
+
 class SyncUnitOfWork(UnitOfWork):
     books = repository(BookModel)
+    custom_books = repository(SyncBookRepository)
 
 
 class HasBooks(Protocol):
@@ -77,3 +82,4 @@ def check_sync(uow: SyncUnitOfWork) -> None:
         assert_type(tx, SyncUnitOfWork)
         assert_type(tx.books, SQLAlchemyRepository[BookModel])
         assert_type(tx.books.get(1), BookModel)
+        assert_type(tx.custom_books, SyncBookRepository)

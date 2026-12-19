@@ -35,7 +35,8 @@ from sqlalchemy_bind_manager.exceptions import InvalidModelError
 
 R = TypeVar("R")
 M = TypeVar("M")
-RB = TypeVar("RB", bound=BaseRepository[Any])
+RS = TypeVar("RS", bound=SQLAlchemyRepository[Any])
+RA = TypeVar("RA", bound=SQLAlchemyAsyncRepository[Any])
 
 
 class RepositorySlot(SlotBase, Generic[R]):
@@ -99,16 +100,26 @@ class RepositorySlot(SlotBase, Generic[R]):
         return cast(R, instance._repositories[self])
 
 
-def _factory(
-    target: object, generic: Callable[[Any, Any], Any]
-) -> Callable[[Any], Any]:
+def _factory(target: object, generic: type[Any]) -> Callable[[Any], Any]:
     """
     :param target: a mapped model, or a repository class that sets `_model`
-    :param generic: the repository class to build for a model
+    :param generic: the repository class to build for a model, which a
+        repository class must also extend
     :return: a function building the repository from the active unit of work
     :raises InvalidModelError: if the model is missing or not mapped
+    :raises TypeError: if the repository class is of the wrong kind (sync/async)
     """
     if isinstance(target, type) and issubclass(target, BaseRepository):
+        if not issubclass(target, generic):
+            expected = (
+                "repository()"
+                if generic is SQLAlchemyAsyncRepository
+                else "async_repository()"
+            )
+            raise TypeError(
+                f"{target.__name__} is a repository of the wrong kind: "
+                f"use {expected} for it."
+            )
         if not is_mapped_class(getattr(target, "_model", None)):
             raise InvalidModelError(
                 f"{target.__name__} must set `_model` to a mapped class "
@@ -126,7 +137,7 @@ def _factory(
 
 # A repository class matches both overloads: the first, more specific one, wins
 @overload
-def repository(target: type[RB]) -> RepositorySlot[RB]: ...  # type: ignore[overload-overlap]
+def repository(target: type[RS]) -> RepositorySlot[RS]: ...  # type: ignore[overload-overlap]
 
 
 @overload
@@ -145,7 +156,7 @@ def repository(target: type[Any]) -> RepositorySlot[Any]:
 
 
 @overload
-def async_repository(target: type[RB]) -> RepositorySlot[RB]: ...  # type: ignore[overload-overlap]
+def async_repository(target: type[RA]) -> RepositorySlot[RA]: ...  # type: ignore[overload-overlap]
 
 
 @overload
