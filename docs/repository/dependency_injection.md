@@ -10,13 +10,30 @@ An application usually declares one unit of work with all its repositories. Doma
 all of them: a function that reserves books only needs `books`. Declare that requirement as a protocol,
 and the domain depends on what it uses, not on the whole application.
 
-Each layer has one job:
+## Declare the unit of work
 
-- the **domain** declares the repositories it needs, and never opens a transaction
-- the **infrastructure** declares the unit of work, with every repository
-- the **application** opens the transaction, and passes it to the domain
+The infrastructure declares one unit of work, with every repository of the application:
 
-## Domain
+```python
+from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, async_repository
+
+
+class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
+    _model = OrderModel
+
+
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookModel)
+    orders = async_repository(OrderRepository)
+```
+
+Create it once, in a module or in your dependency injection container:
+
+```python
+uow = AppUnitOfWork([sa_manager.get_async_bind()])
+```
+
+## Declare what the domain uses
 
 The domain declares the repositories it needs in a protocol, and accepts any object that has them:
 
@@ -43,8 +60,8 @@ async def reserve_book(tx: BooksUnitOfWork, book_id: int) -> BookModel:
     return await tx.books.save(book)
 ```
 
-`reserve_book()` knows nothing about orders, binds or transactions. It saves the book, and whoever opened
-the transaction decides when to commit.
+`AppUnitOfWork` never mentions `BooksUnitOfWork`. It satisfies the protocol because it has a `books`
+attribute of the right type, and it satisfies the protocols of other domains the same way.
 
 /// warning | Declare protocol members as `@property`
 
@@ -55,29 +72,20 @@ attribute can be assigned. A repository slot is read-only, so mypy rejects the u
 To keep the library out of the domain completely, type `books` with your own repository protocol, listing
 only the methods you call.
 
-## Infrastructure
+## Choose who opens the transaction
 
-The infrastructure declares one unit of work, with every repository of the application:
+The protocols work wherever the transaction is opened. Choose for each use case:
 
-```python
-from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, async_repository
+| The transaction is opened by | Use it when |
+|---|---|
+| the caller, which passes `tx` to the domain | several domain operations must commit together |
+| the domain, which receives the unit of work | the domain operation is a complete unit of work by itself |
 
+Both can live in the same application: `reserve_book()` above runs inside a transaction opened by either.
 
-class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
-    _model = OrderModel
+### The caller opens it
 
-
-class AppUnitOfWork(AsyncUnitOfWork):
-    books = async_repository(BookModel)
-    orders = async_repository(OrderRepository)
-```
-
-`AppUnitOfWork` never mentions `BooksUnitOfWork`. It satisfies the protocol because it has a `books`
-attribute of the right type, and it satisfies the protocols of other domains the same way.
-
-## Application
-
-The application opens the transaction, and passes `tx` to the domain:
+The caller opens the transaction, and passes `tx` to the domain functions it combines:
 
 ```python
 async def checkout(uow: AppUnitOfWork, book_id: int) -> OrderModel:
@@ -87,13 +95,47 @@ async def checkout(uow: AppUnitOfWork, book_id: int) -> OrderModel:
 ```
 
 The book and the order are committed together when the block ends, or neither is if it raises.
+`reserve_book()` saves the book, and leaves the commit to whoever opened the transaction.
 
-Create `AppUnitOfWork` once, in a module or in your dependency injection container, and pass it where a
-transaction is opened:
+### The domain opens it
+
+The domain receives the unit of work, and declares the `transaction()` method it needs in a protocol.
+The transaction yields an object with the repositories the domain uses:
 
 ```python
-uow = AppUnitOfWork([sa_manager.get_async_bind()])
+from contextlib import AbstractAsyncContextManager
+
+
+class BooksTransactions(Protocol):
+    def transaction(
+        self, *, read_only: bool = False
+    ) -> AbstractAsyncContextManager[BooksUnitOfWork]: ...
+
+
+class BookService:
+    def __init__(self, uow: BooksTransactions) -> None:
+        self._uow = uow
+
+    async def reserve(self, book_id: int) -> BookModel:
+        async with self._uow.transaction() as tx:
+            return await reserve_book(tx, book_id)
+
+    async def is_available(self, book_id: int) -> bool:
+        async with self._uow.transaction(read_only=True) as tx:
+            book = await tx.books.get(book_id)
+            return book.available
 ```
+
+The infrastructure passes the whole unit of work, `BookService(uow)`, and the service decides where each
+transaction starts and ends.
+
+/// warning | Don't open a transaction inside another one
+
+Calling `BookService.reserve()` inside an open transaction of the same unit of work raises
+`TransactionAlreadyActiveError`, because each transaction has its own session and they would commit
+separately. To run it as part of a larger transaction, call `reserve_book(tx, ...)` with the caller's
+`tx` instead.
+///
 
 ## Testing the domain
 

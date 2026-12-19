@@ -3,6 +3,7 @@ The example of docs/repository/dependency_injection.md, checked by
 `mypy --strict` (see tox.ini). Keep both in sync.
 """
 
+from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 from unittest.mock import AsyncMock
 
@@ -54,6 +55,27 @@ async def reserve_book(tx: BooksUnitOfWork, book_id: int) -> BookModel:
     return await tx.books.save(book)
 
 
+# Domain, opening its own transaction
+class BooksTransactions(Protocol):
+    def transaction(
+        self, *, read_only: bool = False
+    ) -> AbstractAsyncContextManager[BooksUnitOfWork]: ...
+
+
+class BookService:
+    def __init__(self, uow: BooksTransactions) -> None:
+        self._uow = uow
+
+    async def reserve(self, book_id: int) -> BookModel:
+        async with self._uow.transaction() as tx:
+            return await reserve_book(tx, book_id)
+
+    async def is_available(self, book_id: int) -> bool:
+        async with self._uow.transaction(read_only=True) as tx:
+            book = await tx.books.get(book_id)
+            return book.available
+
+
 # Infrastructure: one unit of work with every repository
 class AppUnitOfWork(AsyncUnitOfWork):
     books = async_repository(BookModel)
@@ -65,6 +87,10 @@ async def checkout(uow: AppUnitOfWork, book_id: int) -> OrderModel:
     async with uow.transaction() as tx:
         book = await reserve_book(tx, book_id)
         return await tx.orders.save(OrderModel(book_id=book.id))
+
+
+def make_service(uow: AppUnitOfWork) -> BookService:
+    return BookService(uow)
 
 
 # Testing the domain without a database
