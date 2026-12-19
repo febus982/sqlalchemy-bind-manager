@@ -3,7 +3,7 @@ from sqlalchemy_bind_manager import repository, uow
 
 
 def test_uow_exports():
-    assert sorted(uow.__all__) == ["AsyncUnitOfWork", "UnitOfWork"]
+    assert sorted(uow.__all__) == ["AsyncUnitOfWork", "RepositorySlot", "UnitOfWork"]
 
 
 def test_repository_exports():

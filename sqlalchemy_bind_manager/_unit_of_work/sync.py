@@ -53,6 +53,7 @@ def _closing(session: Session, is_last: Callable[[], bool]) -> Iterator[None]:
 
 class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
     _bind_class = SQLAlchemyBind
+    _is_async = False
 
     @contextmanager
     def transaction(self, *, read_only: bool = False) -> Iterator[Self]:

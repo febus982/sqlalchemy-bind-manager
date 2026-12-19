@@ -22,8 +22,10 @@ from ._unit_of_work import (
     AsyncUnitOfWork,
     UnitOfWork,
 )
+from ._wiring import RepositorySlot
 
 __all__ = [
     "AsyncUnitOfWork",
+    "RepositorySlot",
     "UnitOfWork",
 ]
