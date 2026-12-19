@@ -20,11 +20,10 @@ from sqlalchemy_bind_manager._bind_manager import (
     SQLAlchemyBind,
 )
 from sqlalchemy_bind_manager.repository import (
-    AsyncUnitOfWork,
     SQLAlchemyAsyncRepository,
     SQLAlchemyRepository,
-    UnitOfWork,
 )
+from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, UnitOfWork
 
 from .unit_of_work.core.helpers import TIMEOUT
 

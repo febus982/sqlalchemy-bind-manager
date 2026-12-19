@@ -22,3 +22,8 @@ from ._bind_manager import (
     SQLAlchemyBindManager,
     SQLAlchemyConfig,
 )
+
+__all__ = [
+    "SQLAlchemyBindManager",
+    "SQLAlchemyConfig",
+]

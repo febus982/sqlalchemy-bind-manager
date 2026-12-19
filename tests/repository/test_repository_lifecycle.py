@@ -7,7 +7,7 @@ from sqlalchemy_bind_manager.exceptions import (
     InvalidModelError,
     NoActiveTransactionError,
 )
-from sqlalchemy_bind_manager.repository import AsyncUnitOfWork, UnitOfWork
+from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, UnitOfWork
 
 
 @pytest.mark.parametrize("keyword", ["bind", "session"])
