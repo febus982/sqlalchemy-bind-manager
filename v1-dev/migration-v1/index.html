@@ -581,6 +581,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository/dependency_injection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Depend on the repositories you use
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -827,6 +855,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#imports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Imports
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#repositories-created-with-a-bind" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1014,6 +1053,34 @@
     
   
     Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api_reference/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Uow
   
 
     
@@ -1288,6 +1355,17 @@
   
     <nav class="md-nav" aria-label="Run repositories in a transaction">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#imports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Imports
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#repositories-created-with-a-bind" class="md-nav__link">
@@ -1580,6 +1658,10 @@ manager if you have asynchronous engines. See <a href="../manager/config/#bind-e
 <td>a repository declared on the unit of work, used as <code>tx.books</code></td>
 </tr>
 <tr>
+<td><code>from sqlalchemy_bind_manager.repository import UnitOfWork</code></td>
+<td><code>from sqlalchemy_bind_manager.uow import UnitOfWork</code></td>
+</tr>
+<tr>
 <td><code>UnitOfWork(bind)</code></td>
 <td><code>UnitOfWork([bind])</code></td>
 </tr>
@@ -1604,12 +1686,17 @@ manager if you have asynchronous engines. See <a href="../manager/config/#bind-e
 <p>Repositories no longer commit, and no longer have their own session. They run in a transaction of a unit of
 work, which commits when its block ends without errors, and rolls back otherwise. In v0 the constructor
 arguments decided if <code>save()</code> committed, so the same call could behave in two ways.</p>
-<div class="admonition note">
-<p class="admonition-title">Repository declarations arrive with #132</p>
-<p>The examples below declare the repositories on the unit of work class, which
-<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues/132">#132</a> adds. Until it is merged, build the
-repository on the object yielded by <code>transaction()</code> instead: <code>BookRepository(tx)</code> in place of <code>tx.books</code>.</p>
-</div>
+<h3 id="imports">Imports</h3>
+<p><code>UnitOfWork</code> and <code>AsyncUnitOfWork</code> moved to <code>sqlalchemy_bind_manager.uow</code>, with the functions that declare
+repositories. <code>sqlalchemy_bind_manager.repository</code> exports only the repositories and their result types:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyRepository</span><span class="p">,</span> <span class="n">UnitOfWork</span>
+
+<span class="c1"># v1</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyRepository</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.uow</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnitOfWork</span><span class="p">,</span> <span class="n">repository</span>
+</code></pre></div>
+<p>Importing <code>UnitOfWork</code> or <code>AsyncUnitOfWork</code> from <code>sqlalchemy_bind_manager.repository</code> raises an <code>ImportError</code>.</p>
 <h3 id="repositories-created-with-a-bind">Repositories created with a bind</h3>
 <p>Declare the repository on a unit of work class, and use it on the object yielded by <code>transaction()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
@@ -1619,7 +1706,7 @@ repository on the object yielded by <code>transaction()</code> instead: <code>Bo
 
 <span class="c1"># v1, synchronous engines</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">UnitOfWork</span><span class="p">):</span>
-    <span class="n">books</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">,</span> <span class="n">BookRepository</span><span class="p">)</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">BookRepository</span><span class="p">)</span>
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()])</span>
 
@@ -1630,7 +1717,7 @@ repository on the object yielded by <code>transaction()</code> instead: <code>Bo
 
 <span class="c1"># v1, asynchronous engines</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
-    <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">,</span> <span class="n">BookRepository</span><span class="p">)</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookRepository</span><span class="p">)</span>
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">()])</span>
 
@@ -1674,7 +1761,7 @@ there raises <code>TransactionAlreadyActiveError</code>.</p>
 
 <span class="c1"># v1</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">UnitOfWork</span><span class="p">):</span>
-    <span class="n">books</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">,</span> <span class="n">BookRepository</span><span class="p">)</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">BookRepository</span><span class="p">)</span>
     <span class="n">authors</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">AuthorModel</span><span class="p">)</span>
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()])</span>
@@ -1692,6 +1779,13 @@ there raises <code>TransactionAlreadyActiveError</code>.</p>
 <li>Using <code>tx</code> as a session, for example <code>tx.execute()</code>, raises an <code>AttributeError</code>.</li>
 <li>Importing <code>RepositoryNotFoundError</code> raises an <code>ImportError</code>. Remove the code that catches it.</li>
 </ul>
+<p><code>repository()</code> and <code>async_repository()</code> take one argument: the model, to use the generic repository, or your
+repository class, which must set <code>_model</code>. A repository class without <code>_model</code> raises <code>InvalidModelError</code> when
+the unit of work class is defined. When the repository needs more constructor arguments, declare it with a
+factory:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">UnitOfWork</span><span class="p">):</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="k">lambda</span> <span class="n">uow</span><span class="p">:</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">uow</span><span class="p">,</span> <span class="n">clock</span><span class="p">),</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</code></pre></div>
 <h3 id="custom-repository-methods">Custom repository methods</h3>
 <p>Use <code>self._session()</code> instead of <code>self._get_session()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>

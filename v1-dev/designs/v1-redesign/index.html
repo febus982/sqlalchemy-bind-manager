@@ -13,7 +13,7 @@
       
       
       
-        <link rel="prev" href="../../api_reference/exceptions/">
+        <link rel="prev" href="../../api_reference/uow/">
       
       
       
@@ -579,6 +579,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/dependency_injection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Depend on the repositories you use
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -760,6 +788,34 @@
     
   
     Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api_reference/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Uow
   
 
     
@@ -1742,7 +1798,7 @@ repositories as typed class attributes, and can be created once and shared. Its 
 method is the only way to run a transaction, and each call gets its own session:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
     <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">)</span>                     <span class="c1"># SQLAlchemyAsyncRepository[BookModel]</span>
-    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">,</span> <span class="n">OrderRepository</span><span class="p">)</span>  <span class="c1"># OrderRepository</span>
+    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderRepository</span><span class="p">)</span>              <span class="c1"># OrderRepository, sets _model</span>
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">bind</span><span class="p">])</span>                                 <span class="c1"># can be global</span>
 
@@ -1930,12 +1986,15 @@ and hooks. It does not call <code>__init__</code> again, so subclasses can take 
 </details>
 <h3 id="repository-slots">Repository slots</h3>
 <p><code>repository()</code> and <code>async_repository()</code> declare a repository on a unit of work class. They
-return a descriptor, so the attribute has a precise static type:</p>
+take one argument, a mapped model or a repository class that sets <code>_model</code>, so the model is
+given in exactly one place. They return a descriptor, so the attribute has a precise static type:</p>
 <div class="highlight"><pre><span></span><code><span class="nd">@overload</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">M</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">M</span><span class="p">]]:</span> <span class="o">...</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">R</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">R</span><span class="p">]:</span> <span class="o">...</span>  <span class="c1"># R bound to BaseRepository</span>
 <span class="nd">@overload</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">M</span><span class="p">],</span> <span class="n">repository_class</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">R</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">R</span><span class="p">]:</span> <span class="o">...</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">M</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">M</span><span class="p">]]:</span> <span class="o">...</span>
 </code></pre></div>
+<p>They are exported, with <code>RepositorySlot</code>, <code>UnitOfWork</code> and <code>AsyncUnitOfWork</code>, from
+<code>sqlalchemy_bind_manager.uow</code>.</p>
 <ul>
 <li><strong>Lazy.</strong> A repository is built on first access. A transaction that never touches
   <code>orders</code> never builds an <code>OrderRepository</code>.</li>
@@ -1943,8 +2002,9 @@ return a descriptor, so the attribute has a precise static type:</p>
 <li><strong>Replaceable by subclassing.</strong> Redeclaring the attribute on a subclass replaces the slot.
   This is the supported way to swap a repository in an integration test. There is no
   override API.</li>
-<li><strong>Extensible.</strong> When a repository needs extra constructor arguments, use the underlying
-  class with a factory: <code>RepositorySlot(lambda uow: OrderRepository(uow, clock), is_async=True)</code>.</li>
+<li><strong>Extensible.</strong> When a repository needs extra constructor arguments, or a generic custom
+  repository is used for one model, use the underlying class with a factory:
+  <code>RepositorySlot(lambda uow: OrderRepository(uow, clock), is_async=True)</code>.</li>
 </ul>
 <p>Mistakes fail as early as possible:</p>
 <table>
@@ -1967,8 +2027,13 @@ return a descriptor, so the attribute has a precise static type:</p>
 <td>class creation</td>
 </tr>
 <tr>
-<td><code>model</code> differs from the repository class's own <code>_model</code></td>
+<td>a model that is not mapped, or a repository class without a mapped <code>_model</code></td>
 <td><code>InvalidModelError</code></td>
+<td>slot declaration</td>
+</tr>
+<tr>
+<td>an async repository class in <code>repository()</code>, or the reverse</td>
+<td><code>TypeError</code></td>
 <td>slot declaration</td>
 </tr>
 </tbody>
@@ -1978,8 +2043,8 @@ return a descriptor, so the attribute has a precise static type:</p>
 <p>The class creation checks belong in the unit of work's <code>__init_subclass__</code>, not in the
 descriptor's <code>__set_name__</code>: Python 3.11 wraps anything raised from <code>__set_name__</code> in a
 <code>RuntimeError</code>.</p>
-<p>The <code>_model</code> check is needed because today a repository class that sets <code>_model</code> silently
-ignores the <code>model_class</code> argument, and the mismatch is invisible to mypy.</p>
+<p>mypy can't tell whether a repository class sets <code>_model</code>, because <code>BaseRepository</code> declares it,
+so a missing <code>_model</code> is caught when the slot is declared, at import time.</p>
 </details>
 <h3 id="repository">Repository</h3>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SQLAlchemyAsyncRepository</span><span class="p">(</span><span class="n">Generic</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span> <span class="n">BaseRepository</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]):</span>
@@ -2118,7 +2183,7 @@ itself, and without every caller having to pass events back up:</p>
 acceptable, use a transactional outbox: declare the outbox table as an ordinary slot, and save
 the event in the same transaction as the data.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
-    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">,</span> <span class="n">OrderRepository</span><span class="p">)</span>
+    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderRepository</span><span class="p">)</span>
     <span class="n">outbox</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OutboxMessage</span><span class="p">)</span>
 </code></pre></div>
 <p>The relay that reads and publishes those rows is outside the scope of this library.</p>
@@ -2318,7 +2383,7 @@ already committed.</p>
 <p>Infrastructure declares one concrete unit of work:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
     <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">)</span>
-    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">,</span> <span class="n">OrderRepository</span><span class="p">)</span>
+    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderRepository</span><span class="p">)</span>
 </code></pre></div>
 <p>The dependency injection container provides it, and is the only place that knows about binds.
 With <code>dependency-injector</code>, for example:</p>
@@ -2578,7 +2643,7 @@ a false <code>ConcurrentSessionError</code>. This applies to any <code>yield</co
             <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">books</span><span class="p">:</span>
                 <span class="k">yield</span> <span class="n">book</span>      <span class="c1"># not in use: the caller can pause or stop here</span>
 </code></pre></div>
-<p>With <code>books = async_repository(BookModel, BookRepository)</code> on the unit of work, the caller iterates inside
+<p>With <code>books = async_repository(BookRepository)</code> on the unit of work, the caller iterates inside
 the transaction:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
     <span class="k">async</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_all</span><span class="p">():</span>
@@ -2866,7 +2931,8 @@ one bind is refused, because the block would look atomic without being so.</p>
 <li><strong>V0 to V1 migration guide</strong>: a final review of the page built up by the previous phases, against
    the table above and the final API.</li>
 </ol>
-<p>V1 is released only when every phase is complete. The new names are exported from
+<p>V1 is released only when every phase is complete. The unit of work and the slot names are
+exported from <code>sqlalchemy_bind_manager.uow</code>, the repositories from
 <code>sqlalchemy_bind_manager.repository</code>.</p>
 <p>The release is done when, in addition to the semantics above:</p>
 <ul>
