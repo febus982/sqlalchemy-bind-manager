@@ -74,7 +74,14 @@ only the methods you call.
 
 ## Choose who opens the transaction
 
-The protocols work wherever the transaction is opened. Choose for each use case:
+The protocols work wherever the transaction is opened, so this is a design choice, not a rule of the
+library.
+
+As a starting point, keep each transaction short: it holds a database connection from the first query
+until it ends. Do slow work, such as calls to other services, before or after the block. Your requirements
+can change where it starts and ends, for example when several operations must commit together.
+
+Choose for each use case:
 
 | The transaction is opened by | Use it when |
 |---|---|
