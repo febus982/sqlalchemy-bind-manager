@@ -19,6 +19,7 @@
 #  DEALINGS IN THE SOFTWARE.
 
 import copy
+import inspect
 from abc import ABC
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -174,7 +175,8 @@ def _reserved_names(cls: type) -> set[str]:
     names: set[str] = set()
     for klass in cls.__mro__:
         if klass.__module__.startswith("sqlalchemy_bind_manager."):
-            names.update(dir(klass), klass.__dict__.get("__annotations__", {}))
+            # Not `klass.__annotations__`: Python 3.14 evaluates them lazily
+            names.update(dir(klass), inspect.get_annotations(klass))
     return names
 
 
