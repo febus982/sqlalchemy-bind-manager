@@ -18,4 +18,4 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from .slots import RepositorySlot
+from .slots import RepositorySlot, async_repository, repository

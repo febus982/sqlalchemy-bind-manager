@@ -21,10 +21,21 @@
 from collections.abc import Callable
 from typing import Any, Generic, Literal, Self, TypeVar, cast, overload
 
+from sqlalchemy_bind_manager._repository import (
+    SQLAlchemyAsyncRepository,
+    SQLAlchemyRepository,
+)
+from sqlalchemy_bind_manager._repository.base_repository import (
+    BaseRepository,
+    is_mapped_class,
+)
 from sqlalchemy_bind_manager._unit_of_work import AsyncUnitOfWork, UnitOfWork
 from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork, SlotBase
+from sqlalchemy_bind_manager.exceptions import InvalidModelError
 
 R = TypeVar("R")
+M = TypeVar("M")
+RB = TypeVar("RB", bound=BaseRepository[Any])
 
 
 class RepositorySlot(SlotBase, Generic[R]):
@@ -86,3 +97,69 @@ class RepositorySlot(SlotBase, Generic[R]):
             # Stored only once built, so a failure caches nothing
             instance._repositories[self] = self.factory(instance)
         return cast(R, instance._repositories[self])
+
+
+def _factory(
+    target: object, generic: Callable[[Any, Any], Any]
+) -> Callable[[Any], Any]:
+    """
+    :param target: a mapped model, or a repository class that sets `_model`
+    :param generic: the repository class to build for a model
+    :return: a function building the repository from the active unit of work
+    :raises InvalidModelError: if the model is missing or not mapped
+    """
+    if isinstance(target, type) and issubclass(target, BaseRepository):
+        if not is_mapped_class(getattr(target, "_model", None)):
+            raise InvalidModelError(
+                f"{target.__name__} must set `_model` to a mapped class "
+                "to be used in a slot, or pass the model instead."
+            )
+        repository_class = target
+        return lambda uow: repository_class(uow)
+    if not is_mapped_class(target):
+        raise InvalidModelError(
+            f"{target!r} is neither a mapped model nor a repository class "
+            "that sets `_model`."
+        )
+    return lambda uow: generic(uow, target)
+
+
+# A repository class matches both overloads: the first, more specific one, wins
+@overload
+def repository(target: type[RB]) -> RepositorySlot[RB]: ...  # type: ignore[overload-overlap]
+
+
+@overload
+def repository(target: type[M]) -> RepositorySlot[SQLAlchemyRepository[M]]: ...
+
+
+def repository(target: type[Any]) -> RepositorySlot[Any]:
+    """
+    Declares a repository on a `UnitOfWork` class.
+
+    :param target: a mapped model, to use `SQLAlchemyRepository`, or a
+        repository class that sets `_model`
+    :raises InvalidModelError: if the model is missing or not mapped
+    """
+    return RepositorySlot(_factory(target, SQLAlchemyRepository), is_async=False)
+
+
+@overload
+def async_repository(target: type[RB]) -> RepositorySlot[RB]: ...  # type: ignore[overload-overlap]
+
+
+@overload
+def async_repository(
+    target: type[M],
+) -> RepositorySlot[SQLAlchemyAsyncRepository[M]]: ...
+
+
+def async_repository(target: type[Any]) -> RepositorySlot[Any]:
+    """
+    Declares a repository on an `AsyncUnitOfWork` class.
+
+    :param target: a mapped model, to use `SQLAlchemyAsyncRepository`, or a
+        repository class that sets `_model`
+    :raises InvalidModelError: if the model is missing or not mapped
+    """
+    return RepositorySlot(_factory(target, SQLAlchemyAsyncRepository), is_async=True)

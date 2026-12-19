@@ -50,6 +50,20 @@ UOW_REQUIRED_MESSAGE = (
 )
 
 
+def is_mapped_class(class_: object) -> bool:
+    """
+    :param class_: the object to check
+    :return: True if it is a class mapped in SQLAlchemy
+    """
+    if not isinstance(class_, type):
+        return False
+    try:
+        class_mapper(class_)
+        return True
+    except UnmappedClassError:
+        return False
+
+
 class BaseRepository(Generic[MODEL], ABC):
     _max_query_limit: int = 50
     _model: type[MODEL]
@@ -65,27 +79,12 @@ class BaseRepository(Generic[MODEL], ABC):
         if getattr(self, "_model", None) is None and model_class is not None:
             self._model = model_class
 
-        if getattr(self, "_model", None) is None or not self._is_mapped_class(
-            self._model
-        ):
+        if getattr(self, "_model", None) is None or not is_mapped_class(self._model):
             raise InvalidModelError(
                 "You need to supply a valid model class"
                 " either in the `model_class` parameter"
                 " or in the `_model` class property."
             )
-
-    def _is_mapped_class(self, class_: type[MODEL]) -> bool:
-        """Checks if the class is mapped in SQLAlchemy.
-
-        :param class_: the model class
-        :return: True if the Type is mapped, False otherwise
-        :rtype: bool
-        """
-        try:
-            class_mapper(class_)
-            return True
-        except UnmappedClassError:
-            return False
 
     def _validate_mapped_property(self, property_name: str) -> None:
         """Checks if a property is mapped in the model class.
