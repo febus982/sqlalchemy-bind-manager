@@ -460,8 +460,10 @@ transaction.
 
 Three rules follow:
 
-- **Boundaries belong to entry points**, meaning use cases, CLI commands and worker handlers,
-  not domain services. A service receives `tx` and never opens a transaction.
+- **Boundaries belong to entry points by default**, meaning use cases, CLI commands and worker
+  handlers, and a service receives `tx`. Transactions hold a connection, so keep them short. The
+  design can move a boundary into a service when the requirements call for it, as long as the
+  service is never called inside another transaction of the same unit of work.
 - **An independent transaction means a second unit of work instance.** For example, an audit row
   that must survive a rollback. The guard is per instance, so `AppUnitOfWork([bind])` created for
   that purpose is allowed, and makes the intent visible.
@@ -655,7 +657,7 @@ class Container(DeclarativeContainer):
 
 A container is not required. A module-level `uow = AppUnitOfWork([bind])` works the same way.
 
-The domain declares the slice it needs, and never opens a transaction:
+The domain declares the slice it needs:
 
 ```python
 class BooksUnitOfWork(Protocol):
@@ -674,7 +676,7 @@ A plain attribute in a protocol means "settable". A slot is read-only, so it doe
 `books: SQLAlchemyAsyncRepositoryInterface[BookModel]`, and mypy rejects it.
 ///
 
-The application layer is the only place that opens a transaction:
+In this structure, the application layer opens the transaction:
 
 ```python
 class CreateOrder:
@@ -694,6 +696,10 @@ class CreateOrder:
 
 Both `order.order_id` in the hook and `OrderDTO.from_model(order)` read the model after the commit, when
 the session is already closed. This works because binds default to `expire_on_commit=False`.
+
+A domain service can also receive the unit of work and open its own transactions, through a protocol for
+`transaction()`. [Depend on the repositories you use](../repository/dependency_injection.md) shows both
+structures.
 
 /// note | Applications can choose `expire_on_commit=True`
 
