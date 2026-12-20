@@ -1,7 +1,7 @@
 """
 The streaming pattern of the design document, on a SQLite file so that the
 pool has several connections: a public method yielding results outside
-`_session()`, which runs in a transaction of its own with a bind. The file
+`_get_session()`, which runs in a transaction of its own with a bind. The file
 uses WAL, so that a write can commit while a stream holds its cursor.
 """
 
@@ -32,14 +32,14 @@ class BookRepository(SQLAlchemyRepository[Book]):
     _model = Book
 
     def stream_all(self, batch_size: int = 2) -> Iterator[Book]:
-        with self._session() as session:
+        with self._get_session() as session:
             result = session.scalars(
                 self._find_query(order_by=["id"]).execution_options(
                     yield_per=batch_size
                 )
             )
         while True:
-            with self._session():
+            with self._get_session():
                 books = result.fetchmany(batch_size)
             if not books:
                 return
@@ -50,10 +50,10 @@ class AsyncBookRepository(SQLAlchemyAsyncRepository[Book]):
     _model = Book
 
     async def stream_all(self, batch_size: int = 2) -> AsyncIterator[Book]:
-        async with self._session() as session:
+        async with self._get_session() as session:
             result = await session.stream_scalars(self._find_query(order_by=["id"]))
         while True:
-            async with self._session():
+            async with self._get_session():
                 books = await result.fetchmany(batch_size)
             if not books:
                 return

@@ -341,7 +341,7 @@ class SQLAlchemyAsyncRepository(Generic[MODEL], BaseRepository[MODEL]):
 
     async def save(self, instance: MODEL) -> MODEL:
         self._fail_if_invalid_models([instance])
-        async with self._session() as session:
+        async with self._get_session() as session:
             session.add(instance)
             await session.flush()
         return instance
@@ -688,7 +688,7 @@ What the guard covers, inside a transaction:
 |---|---|
 | `await active_uow.books.get(1)`, then `await active_uow.books.get(2)`, in any tasks | runs |
 | `asyncio.gather(active_uow.books.get(1), active_uow.books.get(2))` | `ConcurrentSessionError`. `gather()` doesn't cancel the first call: it runs to its end, then closes the session and returns the connection. A `TaskGroup` cancels it instead |
-| `gather()` of repository calls inside a custom method's `_session()` block | `ConcurrentSessionError`: `gather()` runs each call in a child task, another owner |
+| `gather()` of repository calls inside a custom method's `_get_session()` block | `ConcurrentSessionError`: `gather()` runs each call in a child task, another owner |
 | `gather()` of `session.execute()` calls, with the session of one `use_session()` block | not detected, see below |
 
 To run queries in parallel, give each task its own transaction:
@@ -732,7 +732,7 @@ version of v1. If closing the session fails while an exception is already propag
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.
 
 The guard covers starting each `use_session()` block, not the statements inside it. Code that holds
-the session yielded by `use_session()`, or by a repository's `self._session()`, must not share it
+the session yielded by `use_session()`, or by a repository's `self._get_session()`, must not share it
 between tasks: the statements are queued silently, as described above.
 
 Starting and ending a `savepoint()` are guarded like two short operations. The code inside the block is
@@ -960,19 +960,19 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 
     async def find_active(self) -> list[OrderModel]:
         stmt = self._find_query({"status": "active"})
-        async with self._session() as session:
+        async with self._get_session() as session:
             return list((await session.execute(stmt)).scalars())
 
     async def archive(self, instance: OrderModel) -> None:
         self._fail_if_invalid_models([instance])
         instance.status = "archived"
-        async with self._session() as session:
+        async with self._get_session() as session:
             await session.flush()
 ```
 
 | Member | Purpose |
 |---|---|
-| `self._session()` | context manager that yields the session of the transaction, from the unit of work's `use_session()`, under the concurrency guard |
+| `self._get_session()` | context manager that yields the session of the transaction, from the unit of work's `use_session()`, under the concurrency guard |
 | `self._model` | the mapped class |
 | `self._max_query_limit` | pagination ceiling, overridable |
 | `self._find_query(search_params, order_by)` | build a filtered `Select` |
@@ -1018,16 +1018,16 @@ method joins the outer one: it runs on the bound copy, which doesn't open transa
 - Methods inherited from mixins are wrapped too, on the class that inherits them.
 - Generator methods use a new unit of work for each call instead of the repository's own, so that
   a stream paused between results doesn't block the repository's other calls.
-- A public method called from outside inside one of `self._session()`'s blocks raises
+- A public method called from outside inside one of `self._get_session()`'s blocks raises
   `TransactionAlreadyActiveError`, as in a unit of work. To group calls outside a public method, use
   a unit of work, or write another public method.
 
-/// details | Why wrap the public methods, and not a reentrant `_session()` or explicit blocks
+/// details | Why wrap the public methods, and not a reentrant `_get_session()` or explicit blocks
     type: tip
 
-- A `_session()` that joins the block it is nested in, like v0's scoped session, needs to know
+- A `_get_session()` that joins the block it is nested in, like v0's scoped session, needs to know
   that a block is open. Kept in a `ContextVar`, it leaks from generators: a generator runs in its
-  caller's context, so while one is paused inside `_session()`, the caller's other calls join its
+  caller's context, so while one is paused inside `_get_session()`, the caller's other calls join its
   transaction. Measured with a prototype, a save between the results of a read-only stream raised
   `ReadOnlyTransactionError`, and a save after a stream abandoned without `close()` was never
   committed, with no error. The wrapper writes nothing in the context: only the copy joins.
@@ -1040,7 +1040,7 @@ method joins the outer one: it runs on the bound copy, which doesn't open transa
 
 ### Methods that yield results
 
-Never `yield` inside `self._session()`. A generator pauses at each `yield`, so the transaction would stay
+Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, so the transaction would stay
 marked as in use while nothing is running. The next operation, or the end of the block, could then raise
 a false `ConcurrentSessionError`. This applies to any `yield`, whether the query is streamed or not.
 
@@ -1053,10 +1053,10 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _model = BookModel
 
     async def stream_all(self, batch_size: int = 100) -> AsyncIterator[BookModel]:
-        async with self._session() as session:
+        async with self._get_session() as session:
             result = await session.stream_scalars(self._find_query())
         while True:
-            async with self._session():
+            async with self._get_session():
                 books = await result.fetchmany(batch_size)
             if not books:
                 return
@@ -1116,7 +1116,7 @@ removes.
 | `with uow.transaction() as session:` | `with uow.transaction() as active_uow:`, with the session from `active_uow.use_session()` |
 | `uow.transaction(read_only=True)` | same call, but it also raises on detected writes |
 | `register_repository()` / `uow.repository(name)` | `repository()` / `async_repository()` slots |
-| `with self._get_session() as session:` in subclasses | `with self._session() as session:` |
+| `with self._get_session(commit=False) as session:` in subclasses | `with self._get_session() as session:`: same name, no `commit` parameter |
 | `RepositoryNotFoundError` | removed, a missing slot is an `AttributeError` |
 | `SessionHandler` / `AsyncSessionHandler` (private) | removed |
 
@@ -1342,7 +1342,7 @@ Each phase is one or more pull requests into the `v1` branch, tracked by issues 
    concurrency guard, exceptions, and the typed bind accessors. It is built in a private module and
    not exported, because the V0 repositories and unit of work depend on each other and must keep
    working until phase 2.
-2. **Repositories** on top of it: new constructor, `_session()`, flush on write.
+2. **Repositories** on top of it: new constructor, `_get_session()`, flush on write.
    The public names switch to the new unit of work, and the session handlers and the old
    construction paths are deleted here.
 3. **Slots**, with typing tests.

@@ -119,6 +119,6 @@ async def test_subclass_with_model_and_bind(
 async def test_nested_blocks_of_one_repository_are_refused(
     bind_repo, sync_async_cm_wrapper, sync_async_wrapper
 ):
-    async with sync_async_cm_wrapper(bind_repo._session()):
+    async with sync_async_cm_wrapper(bind_repo._get_session()):
         with pytest.raises(TransactionAlreadyActiveError):
             await sync_async_wrapper(bind_repo.find())

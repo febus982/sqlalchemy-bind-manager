@@ -215,6 +215,6 @@ async def test_call_inside_a_session_block_is_still_refused(
     custom_class, sa_bind, stored, sync_async_cm_wrapper, sync_async_wrapper
 ):
     repo = custom_class(bind=sa_bind)
-    async with sync_async_cm_wrapper(repo._session()):
+    async with sync_async_cm_wrapper(repo._get_session()):
         with pytest.raises(TransactionAlreadyActiveError):
             await sync_async_wrapper(repo.rename(stored.model_id, "b"))
