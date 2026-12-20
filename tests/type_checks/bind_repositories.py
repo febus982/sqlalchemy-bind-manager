@@ -39,9 +39,9 @@ async def check(manager: SQLAlchemyBindManager) -> None:
 
     assert_type(await BookRepository(bind=async_bind).get(1), BookModel)
 
-    async with BookRepository(bind=async_bind)._transaction() as bound:
+    async with BookRepository(bind=async_bind)._atomic() as bound:
         assert_type(bound, BookRepository)
-    with books._transaction(read_only=True) as sync_bound:
+    with books._atomic(read_only=True) as sync_bound:
         assert_type(sync_bound, SQLAlchemyRepository[BookModel])
 
     # A bind of the wrong kind

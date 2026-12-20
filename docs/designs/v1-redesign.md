@@ -360,7 +360,7 @@ methods follow one rule everywhere:
 - reads neither commit nor flush beyond SQLAlchemy's autoflush
 
 A repository built with `bind=` holds a unit of work of its own in `self._uow` instead, and the bind
-in `self._bind`, which is `None` otherwise. Only `_session()` and `_transaction()` open its
+in `self._bind`, which is `None` otherwise. Only `_session()` and `_atomic()` open its
 transactions, see [Repositories built with a bind](#repositories-built-with-a-bind).
 
 `save_many()` and `delete_many()` turn their input into a list before validating it. Today,
@@ -386,13 +386,13 @@ each block: committed when the block ends without errors, rolled back otherwise.
 read-only transaction, so they never commit and refuse writes. The methods are the same code in
 both modes, so `save()` flushes in both, and only the moment of the commit differs.
 
-`_session()` and `_transaction()` take `read_only` for this mode only. A repository built with a
+`_session()` and `_atomic()` take `read_only` for this mode only. A repository built with a
 unit of work ignores it: the transaction belongs to the caller, who chose it with
 `transaction(read_only=...)`.
 
 - Two calls are two transactions, with two snapshots: if the second fails, the first stays
   committed, and they may see different data. Use a unit of work when the calls must succeed or
-  fail together, or a custom method with `_transaction()`, see
+  fail together, or a custom method with `_atomic()`, see
   [Extending the repository](#extending-the-repository).
 - Returned models are detached. Their loaded attributes stay readable, because binds default to
   `expire_on_commit=False`; lazy relationships that were never loaded raise.
@@ -410,20 +410,20 @@ unit of work ignores it: the transaction belongs to the caller, who chose it wit
 
 A repository never decides alone what a transaction contains. There are three ways to run one:
 
-| | Unit of work | Repository built with a bind | `_transaction()` in a custom method |
+| | Unit of work | Repository built with a bind | `_atomic()` in a custom method |
 |---|---|---|---|
-| Code | `async with uow.transaction() as active_uow:` then `active_uow.books.save(...)` | `BookRepository(bind=bind).save(...)` | `async with self._transaction() as repo:` |
+| Code | `async with uow.transaction() as active_uow:` then `active_uow.books.save(...)` | `BookRepository(bind=bind).save(...)` | `async with self._atomic() as repo:` |
 | A transaction is | the block | each method call | the block |
 | Opened and committed by | the unit of work | a unit of work the repository creates | the caller's unit of work, or a new one with a bind |
 | Several repositories in one transaction | yes | no | no, one repository |
 | `after_commit()`, `savepoint()`, `active_uow.use_session()` | yes | no | the caller's, with a unit of work; none with a bind |
-| Read-only | `transaction(read_only=True)` | reads are read-only, writes commit | `_transaction(read_only=True)` with a bind |
+| Read-only | `transaction(read_only=True)` | reads are read-only, writes commit | `_atomic(read_only=True)` with a bind |
 
 All three end the same way: the semantics below, from the commit to closing the session and
 returning its connection, are those of `transaction()`, which the other two call.
 
 `read_only` is a parameter of the transaction. A repository built with a unit of work runs in
-the caller's transaction, so `_session(read_only=...)` and `_transaction(read_only=...)` ignore it:
+the caller's transaction, so `_session(read_only=...)` and `_atomic(read_only=...)` ignore it:
 the caller chose with `transaction(read_only=...)`. A repository built with a bind opens its own
 transactions, so it chooses: its read methods pass `read_only=True`, its write methods don't.
 
@@ -705,7 +705,7 @@ books = await asyncio.gather(load(1), load(2))     # two sessions, two connectio
 A repository built with a bind already works this way: `gather(books.get(1), books.get(2))` runs
 each call in its own transaction. Inside one of its `_session()` blocks, the calls gathered by a
 custom method still run in transactions of their own, not in the block's, because each child
-task is a new owner for the nesting guard. Run them inside `_transaction()` and call them on the
+task is a new owner for the nesting guard. Run them inside `_atomic()` and call them on the
 repository it yields, which is bound to one transaction, to have them refused like in a unit of
 work.
 
@@ -977,7 +977,7 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 | Member | Purpose |
 |---|---|
 | `self._session(read_only=False)` | context manager that yields the session of the active unit of work, from its `use_session()`, under the concurrency guard. For a repository built with a bind, each block is its own transaction, read-only if `read_only=True` |
-| `self._transaction(read_only=False)` | context manager that runs several operations in one transaction, and yields the repository to use inside it: `self` with a unit of work, a copy bound to a new transaction with a bind |
+| `self._atomic(read_only=False)` | context manager that runs several operations in one transaction, and yields the repository to use inside it: `self` with a unit of work, a copy bound to a new transaction with a bind |
 | `self._model` | the mapped class |
 | `self._max_query_limit` | pagination ceiling, overridable |
 | `self._find_query(search_params, order_by)` | build a filtered `Select` |
@@ -992,28 +992,44 @@ Everything else is internal and may change without notice. A subclass that overr
 `super().__init__(uow=uow)` before it can be used in a slot, which builds the repository with
 `uow=`.
 
-A custom method that runs several operations wraps them in `_transaction()`, so it behaves the
-same with a unit of work and with a bind:
+A custom method that runs several operations wraps them in `_atomic()`. It turns any repository into
+one built with a unit of work for the length of the block: a repository built with a unit of work
+yields itself, and one built with a bind yields a copy bound to a transaction of a new unit of work,
+committed when the block ends. The method then behaves the same in both modes:
 
 ```python
 class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _model = BookModel
 
     async def rename(self, book_id: int, title: str) -> BookModel:
-        async with self._transaction() as repo:
+        async with self._atomic() as repo:
             book = await repo.get(book_id)
             book.title = title
             return await repo.save(book)
 ```
 
 Inside the block, use `repo`, not `self`. With a bind, `self` would still open a transaction per
-call, independent of the block's. Without `_transaction()`, two `_session()` blocks of a
+call, independent of the block's. Without `_atomic()`, two `_session()` blocks of a
 repository built with a bind are two transactions, and calling another method inside a
 `_session()` block raises `TransactionAlreadyActiveError`.
 
-`_transaction()` creates a new unit of work for each block, rather than using the repository's
+`_atomic()` creates a new unit of work for each block, rather than using the repository's
 own: a generator paused inside the block leaves its transaction marked as active in the caller's
 context, where the nesting guard would refuse the repository's other calls.
+
+/// details | Why `_atomic()`, and not `_transaction()` or a reentrant `_session()`
+    type: tip
+
+- `_transaction()` said "open a transaction", but with a unit of work the block joins the
+  caller's transaction, and ignores `read_only`. `_atomic()` says what holds in both modes: the
+  operations of the block commit or roll back together.
+- A `_session()` that joins the block it is nested in, like v0's scoped session, would let custom
+  methods call `self.get()` and `self.save()` directly. But a generator runs in its caller's
+  context: while one is paused inside `_session()`, the caller's other calls would join its
+  transaction. Measured with a prototype, a save between the results of a read-only stream raises
+  `ReadOnlyTransactionError`, and a save after a stream abandoned without `close()` is never
+  committed, with no error. `_atomic()` yields a copy instead, so only the code that uses it joins.
+///
 
 ### Methods that yield results
 
@@ -1022,7 +1038,7 @@ marked as in use while nothing is running. The next operation, or the end of the
 a false `ConcurrentSessionError`. This applies to any `yield`, whether the query is streamed or not.
 
 Hold the session only while the method uses it, and yield outside it. Wrap the method in
-`_transaction()`, so that the result stays readable between the blocks when the repository is
+`_atomic()`, so that the result stays readable between the blocks when the repository is
 built with a bind:
 
 ```python
@@ -1030,7 +1046,7 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _model = BookModel
 
     async def stream_all(self, batch_size: int = 100) -> AsyncIterator[BookModel]:
-        async with self._transaction(read_only=True) as repo:
+        async with self._atomic(read_only=True) as repo:
             async with repo._session() as session:
                 result = await session.stream_scalars(repo._find_query())
             while True:

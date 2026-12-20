@@ -20,10 +20,10 @@ async def test_gathered_calls_run_in_transactions_of_their_own(async_bind):  # n
     assert async_bind.engine.pool.checkedout() == 0
 
 
-async def test_gathered_calls_on_a_transaction_are_refused(async_bind):  # noqa: F811
+async def test_gathered_calls_in_an_atomic_block_are_refused(async_bind):  # noqa: F811
     repo = AsyncBookRepository(bind=async_bind)
     with pytest.raises(ConcurrentSessionError):
-        async with repo._transaction() as bound:
+        async with repo._atomic() as bound:
             await asyncio.gather(bound.get(1), bound.get(2))
     # gather() doesn't cancel the first call: it ends, then closes the session
     async with asyncio.timeout(TIMEOUT):

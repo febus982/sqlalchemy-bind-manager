@@ -112,7 +112,7 @@ class SQLAlchemyRepository(
             an operation of this transaction
         :raises TransactionAlreadyActiveError: for a repository built with a
             bind, if a block of the same repository is already open in this
-            thread: use `_transaction()` to run several operations
+            thread: use `_atomic()` to run several operations
         """
         if self._bind is None:
             with self._uow.use_session() as session:
@@ -125,25 +125,29 @@ class SQLAlchemyRepository(
                 yield session
 
     @contextmanager
-    def _transaction(self, *, read_only: bool = False) -> Iterator[Self]:
+    def _atomic(self, *, read_only: bool = False) -> Iterator[Self]:
         """
-        Runs several operations in one transaction: use the repository it
-        yields, not `self`, inside the block.
+        Runs several operations atomically: in the caller's transaction if
+        there is one, otherwise in a transaction of their own. Use the
+        repository it yields, not `self`, inside the block.
 
-        For a repository built with a unit of work, yields `self`: the
-        operations already share the caller's transaction. For a repository
-        built with a bind, opens a transaction of a new unit of work, and
-        yields a copy of the repository bound to it, committed when the
-        block ends without errors.
+        It turns any repository into one built with a unit of work for the
+        length of the block, so the code inside behaves the same in both
+        modes.
+
+        For a repository built with a unit of work, joins the caller's
+        transaction and yields `self`. For a repository built with a bind,
+        opens a transaction of a new unit of work, and yields a copy of the
+        repository bound to it, committed when the block ends without errors.
 
         The block can contain `yield`, as long as `_session()` blocks don't:
         the transaction stays open, but not in use, while the generator is
         paused. With a bind it holds a connection until the generator ends
         or is closed.
 
-        :param read_only: for a repository built with a bind, roll back
-            instead of committing, and refuse writes. Ignored for a
-            repository built with a unit of work: its transaction decides.
+        :param read_only: applies only when the block opens the transaction,
+            with a bind: roll back instead of committing, and refuse writes.
+            With a unit of work, the caller's transaction decides.
         :return: a context manager that yields a repository bound to the
             transaction
         """

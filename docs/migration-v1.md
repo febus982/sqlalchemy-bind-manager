@@ -267,7 +267,7 @@ What you change, or may notice:
 * Each call gets a new session, rather than one from a registry per thread or asyncio task, which kept every
   task's session in v0.
 * In a custom method, several operations, or several `_session()` blocks, are several transactions. Wrap
-  them in `self._transaction()` and use the repository it yields, so that they share one. Calling another
+  them in `self._atomic()` and use the repository it yields, so that they share one. Calling another
   method of the repository inside a `_session()` block, without it, raises `TransactionAlreadyActiveError`.
   See [Extending the repository](designs/v1-redesign.md#extending-the-repository).
 
