@@ -1650,12 +1650,12 @@ manager if you have asynchronous engines. See <a href="../manager/config/#bind-e
 </thead>
 <tbody>
 <tr>
-<td><code>Repository(bind=...)</code>, committing on each call</td>
-<td><code>with uow.transaction() as tx:</code>, which commits at the end</td>
+<td><code>Repository(bind)</code>, committing on each call</td>
+<td><code>Repository(bind=...)</code>, still committing on each call, or <code>with uow.transaction() as active_uow:</code> to commit once at the end</td>
 </tr>
 <tr>
 <td><code>Repository(session=...)</code></td>
-<td>a repository declared on the unit of work, used as <code>tx.books</code></td>
+<td>a repository declared on the unit of work, used as <code>active_uow.books</code></td>
 </tr>
 <tr>
 <td><code>from sqlalchemy_bind_manager.repository import UnitOfWork</code></td>
@@ -1667,25 +1667,24 @@ manager if you have asynchronous engines. See <a href="../manager/config/#bind-e
 </tr>
 <tr>
 <td><code>with uow.transaction() as session:</code></td>
-<td><code>as tx</code>, with the session at <code>tx.session</code></td>
+<td><code>as active_uow</code>, with the session from <code>with active_uow.use_session() as session:</code></td>
 </tr>
 <tr>
 <td><code>register_repository()</code>, <code>uow.repository(name)</code></td>
-<td><code>books = repository(BookModel)</code> on the class, used as <code>tx.books</code></td>
+<td><code>books = repository(BookModel)</code> on the class, used as <code>active_uow.books</code></td>
 </tr>
 <tr>
 <td><code>RepositoryNotFoundError</code></td>
 <td>removed</td>
 </tr>
 <tr>
-<td><code>with self._get_session() as session:</code> in subclasses</td>
-<td><code>with self._session() as session:</code></td>
+<td><code>with self._get_session(commit=False) as session:</code> in subclasses</td>
+<td><code>with self._get_session() as session:</code>; without <code>commit=</code>, unchanged</td>
 </tr>
 </tbody>
 </table>
-<p>Repositories no longer commit, and no longer have their own session. They run in a transaction of a unit of
-work, which commits when its block ends without errors, and rolls back otherwise. In v0 the constructor
-arguments decided if <code>save()</code> committed, so the same call could behave in two ways.</p>
+<p>Repositories run in a transaction of a unit of work, which commits when its block ends without errors, and
+rolls back otherwise. A repository built with a bind still runs each call in its own transaction, as in v0.</p>
 <h3 id="imports">Imports</h3>
 <p><code>UnitOfWork</code> and <code>AsyncUnitOfWork</code> moved to <code>sqlalchemy_bind_manager.uow</code>, with the functions that declare
 repositories. <code>sqlalchemy_bind_manager.repository</code> exports only the repositories and their result types:</p>
@@ -1698,21 +1697,85 @@ repositories. <code>sqlalchemy_bind_manager.repository</code> exports only the r
 </code></pre></div>
 <p>Importing <code>UnitOfWork</code> or <code>AsyncUnitOfWork</code> from <code>sqlalchemy_bind_manager.repository</code> raises an <code>ImportError</code>.</p>
 <h3 id="repositories-created-with-a-bind">Repositories created with a bind</h3>
-<p>Declare the repository on a unit of work class, and use it on the object yielded by <code>transaction()</code>:</p>
+<p>Pass the bind with the <code>bind=</code> keyword. Each call still runs in its own transaction, committed before it
+returns:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
 <span class="n">repo</span> <span class="o">=</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">())</span>
 <span class="n">repo</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>        <span class="c1"># commits</span>
-<span class="n">repo</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">other_book</span><span class="p">)</span>  <span class="c1"># commits</span>
 
 <span class="c1"># v1, synchronous engines</span>
+<span class="n">repo</span> <span class="o">=</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">())</span>
+<span class="n">repo</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>        <span class="c1"># commits</span>
+
+<span class="c1"># v1, asynchronous engines</span>
+<span class="n">repo</span> <span class="o">=</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">())</span>
+<span class="k">await</span> <span class="n">repo</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>  <span class="c1"># commits</span>
+</code></pre></div>
+<p>The transactions behave as in v0, except that reads commit too:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>v0</th>
+<th>v1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A write (<code>save</code>, <code>save_many</code>, <code>delete</code>, <code>delete_many</code>)</td>
+<td>its own transaction, committed before the call returns, rolled back if it fails</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>A read (<code>get</code>, <code>get_many</code>, <code>find</code>, <code>paginated_find</code>, <code>cursor_paginated_find</code>)</td>
+<td>its own transaction, never committed</td>
+<td>its own transaction, committed: with no writes, the database is left the same</td>
+</tr>
+<tr>
+<td>A custom method</td>
+<td>each operation inside it, its own transaction</td>
+<td>one transaction for the whole method</td>
+</tr>
+<tr>
+<td>Returned models</td>
+<td>detached, with their loaded attributes readable</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>Two calls</td>
+<td>two transactions</td>
+<td>the same</td>
+</tr>
+</tbody>
+</table>
+<p>What you change, or may notice:</p>
+<ul>
+<li>Every constructor parameter is keyword-only: <code>bind=</code>, and <code>model_class=</code> for the generic repository. A bind
+  passed by position, as in <code>SQLAlchemyRepository(bind, model_class=MyModel)</code>, raises a <code>TypeError</code>. A bind of
+  the wrong kind raises <code>UnsupportedBindError</code>.</li>
+<li><code>get_bind()</code> is replaced by <code>get_sync_bind()</code> and <code>get_async_bind()</code>, see
+  <a href="#replace-get_bind-with-the-typed-accessors">Replace <code>get_bind()</code> with the typed accessors</a>.</li>
+<li>Reads commit instead of not committing. A custom read method that changes a model commits the change: v0
+  discarded it. To refuse writes, use the repository in a unit of work with <code>transaction(read_only=True)</code>.</li>
+<li>Write methods flush before committing. The result is the same, but an integrity error is raised by the flush.</li>
+<li>Each call gets a new session, rather than one from a registry per thread or asyncio task, which kept every
+  task's session in v0.</li>
+<li>A custom method is one transaction: the calls it makes on <code>self</code>, and its <code>_get_session()</code> blocks, share it.
+  In v0, each was a transaction of its own. See
+  <a href="../designs/v1-redesign/#extending-the-repository">Extending the repository</a>.</li>
+</ul>
+<p>Each call is a separate transaction: if the second of two calls fails, the first stays committed. When the
+calls must succeed or fail together, declare the repository on a unit of work class, and use it on the object
+yielded by <code>transaction()</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># v1, synchronous engines</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">UnitOfWork</span><span class="p">):</span>
     <span class="n">books</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">BookRepository</span><span class="p">)</span>
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()])</span>
 
-<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">other_book</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">other_book</span><span class="p">)</span>
 <span class="c1"># both are committed here</span>
 
 <span class="c1"># v1, asynchronous engines</span>
@@ -1721,32 +1784,32 @@ repositories. <code>sqlalchemy_bind_manager.repository</code> exports only the r
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">()])</span>
 
-<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
-    <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">other_book</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+    <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">other_book</span><span class="p">)</span>
 <span class="c1"># both are committed here</span>
 </code></pre></div>
 <p>The unit of work has no session of its own, so you can create it once and share it between threads and
-asyncio tasks. Repositories belong to one transaction: using <code>tx.books</code> after the block raises
+asyncio tasks. Repositories belong to one transaction: using <code>active_uow.books</code> after the block raises
 <code>NoActiveTransactionError</code>, and so does <code>uow.books</code>.</p>
-<p>Passing a bind to a repository raises <code>InvalidConfigError</code>.</p>
-<p>Pass <code>tx</code> to the functions you call inside the block. Opening a second transaction of the same unit of work
+<p>Pass <code>active_uow</code> to the functions you call inside the block. Opening a second transaction of the same unit of work
 there raises <code>TransactionAlreadyActiveError</code>.</p>
 <p>The next examples are synchronous. With asynchronous engines, use <code>async with</code> and <code>await</code> in the same places.</p>
 <h3 id="repositories-created-with-a-session">Repositories created with a session</h3>
-<p>The unit of work creates the session. Use <code>tx.session</code> for your own statements:</p>
+<p>The unit of work creates the session. Use <code>active_uow.use_session()</code> for your own statements:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
 <span class="k">with</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">,</span> <span class="n">session</span><span class="o">.</span><span class="n">begin</span><span class="p">():</span>
     <span class="n">BookRepository</span><span class="p">(</span><span class="n">session</span><span class="o">=</span><span class="n">session</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
     <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">update</span><span class="p">(</span><span class="n">AuthorModel</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 
 <span class="c1"># v1</span>
-<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">update</span><span class="p">(</span><span class="n">AuthorModel</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">update</span><span class="p">(</span><span class="n">AuthorModel</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 </code></pre></div>
 <p>Passing a session to a repository raises <code>InvalidConfigError</code>. Don't call <code>commit()</code> or <code>rollback()</code> on
-<code>tx.session</code>: the unit of work does it.</p>
+that session: the unit of work does it.</p>
 <h3 id="units-of-work">Units of work</h3>
 <p>Pass the bind in a list, and declare the repositories on the class instead of registering them by name:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
@@ -1766,17 +1829,22 @@ there raises <code>TransactionAlreadyActiveError</code>.</p>
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()])</span>
 
-<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">authors</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">author</span><span class="p">)</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">update</span><span class="p">(</span><span class="n">AuthorModel</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">authors</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">author</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">update</span><span class="p">(</span><span class="n">AuthorModel</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">active</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 </code></pre></div>
+<p><code>transaction()</code> now yields an active copy of the unit of work, of the same class, instead of a session: the
+repositories declared on the class are typed on it. Name it something other than <code>uow</code>, as the examples do with
+<code>active_uow</code>: in a function that uses a module-level <code>uow</code>, <code>as uow</code> makes <code>uow</code> local to the whole function, and
+<code>uow.transaction()</code> raises <code>UnboundLocalError</code>.</p>
 <p>The old code fails in these ways:</p>
 <ul>
 <li><code>UnitOfWork(bind)</code> raises <code>InvalidConfigError</code>, and <code>UnitOfWork(bind=bind)</code> raises a <code>TypeError</code>.</li>
 <li><code>register_repository()</code> and <code>repository()</code> raise an <code>AttributeError</code>.</li>
 <li><code>uow.transaction(True)</code> raises a <code>TypeError</code>. <code>read_only</code> is now keyword-only: use <code>read_only=True</code>.</li>
-<li>Using <code>tx</code> as a session, for example <code>tx.execute()</code>, raises an <code>AttributeError</code>.</li>
+<li>Using <code>active_uow</code> as a session, for example <code>active_uow.execute()</code>, raises an <code>AttributeError</code>.</li>
 <li>Importing <code>RepositoryNotFoundError</code> raises an <code>ImportError</code>. Remove the code that catches it.</li>
 </ul>
 <p><code>repository()</code> and <code>async_repository()</code> take one argument: the model, to use the generic repository, or your
@@ -1784,10 +1852,10 @@ repository class, which must set <code>_model</code>. A repository class without
 the unit of work class is defined. When the repository needs more constructor arguments, declare it with a
 factory:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">UnitOfWork</span><span class="p">):</span>
-    <span class="n">books</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="k">lambda</span> <span class="n">uow</span><span class="p">:</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">uow</span><span class="p">,</span> <span class="n">clock</span><span class="p">),</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="k">lambda</span> <span class="n">uow</span><span class="p">:</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">uow</span><span class="o">=</span><span class="n">uow</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">),</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="custom-repository-methods">Custom repository methods</h3>
-<p>Use <code>self._session()</code> instead of <code>self._get_session()</code>:</p>
+<p><code>self._get_session()</code> keeps its name. Drop the <code>commit</code> argument:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
@@ -1801,40 +1869,41 @@ factory:</p>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">count</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_count_query</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">()))</span><span class="o">.</span><span class="n">scalar_one</span><span class="p">()</span>
 </code></pre></div>
-<p>Calling <code>self._get_session()</code> raises an <code>AttributeError</code>. Its <code>commit</code> parameter has no replacement, because
-repositories never commit. A method that writes should call <code>session.flush()</code> inside the block, as <code>save()</code>
-does.</p>
-<p><code>self._session()</code> raises <code>ConcurrentSessionError</code> if another task or thread is running an operation of the
+<p>Passing <code>commit</code> raises a <code>TypeError</code>, and it has no replacement: the transaction commits when the method
+returns with a bind, and belongs to the caller with <code>uow=</code>. A method that writes should
+call <code>session.flush()</code> inside the block, as <code>save()</code> does.</p>
+<p><code>self._get_session()</code> raises <code>ConcurrentSessionError</code> if another task or thread is running an operation of the
 same transaction. A custom method must not <code>yield</code> inside it, see
 <a href="../designs/v1-redesign/#methods-that-yield-results">methods that yield results</a>.</p>
-<p>If your subclass has its own <code>__init__</code>, it must accept the unit of work and pass it to <code>super().__init__()</code>.
-Passing <code>bind=</code> or <code>session=</code> there raises a <code>TypeError</code>.</p>
+<p>If your subclass has its own <code>__init__</code>, it must accept the active unit of work as the <code>uow</code> keyword and pass it on with
+<code>super().__init__(uow=uow)</code>, because slots build repositories with <code>uow=</code>. To also allow repositories built with a
+bind, accept <code>bind=</code> and pass it on too. Passing <code>session=</code> raises <code>InvalidConfigError</code>.</p>
 <h3 id="what-behaves-differently">What behaves differently</h3>
 <ul>
 <li>
 <p><strong>Changed models are stored without calling <code>save()</code>.</strong> This one raises no error. In v0, a repository created
   with a bind stored a changed model only if you passed it to <code>save()</code>. Now every model loaded in the block is
   tracked, and its changes are written by the next flush or by the commit:</p>
-<div class="highlight"><pre><span></span><code><span class="n">one</span><span class="p">,</span> <span class="n">two</span> <span class="o">=</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">one</span><span class="p">,</span> <span class="n">two</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
 <span class="n">two</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"display only"</span>
 <span class="n">one</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"changed"</span>
-<span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">one</span><span class="p">)</span>  <span class="c1"># v0 stores only `one`, v1 stores both</span>
+<span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">one</span><span class="p">)</span>  <span class="c1"># v0 stores only `one`, v1 stores both</span>
 </code></pre></div>
 <p>Use <code>uow.transaction(read_only=True)</code> for blocks that only read. Leaving such a block with unsaved changes
 raises <code>ReadOnlyTransactionError</code>.</p>
 <p>A transaction holds a database connection until its block ends, so keep blocks short. Unless the work must
 happen in a single transaction, the recommended pattern is to read in one transaction, run the domain logic
 outside any transaction, and write in a second one:</p>
-<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>   <span class="c1"># 1. read the data you need</span>
-    <span class="n">book</span> <span class="o">=</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>   <span class="c1"># 1. read the data you need</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 
 <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">book</span><span class="o">.</span><span class="n">title</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>               <span class="c1"># 2. domain logic, no connection held</span>
 
-<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>                 <span class="c1"># 3. save the changes</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>                 <span class="c1"># 3. save the changes</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
 </code></pre></div>
 <p>Between the two blocks the model is detached. Its columns are loaded by default, but lazy loaded data, such as
 relationships and deferred columns, is not: load what step 2 needs in step 1, because reading it later raises
@@ -1859,7 +1928,7 @@ overwritten. Use a single read-write transaction when that matters, for example 
 <li><strong>Read-only transactions refuse writes.</strong> With <code>uow.transaction(read_only=True)</code>, v0 discarded the changes
   without an error. Now <code>save()</code> raises <code>ReadOnlyTransactionError</code>.</li>
 <li><strong>One transaction can't be used by two tasks at the same time.</strong> Calling repository methods of the same
-  <code>tx</code> with <code>asyncio.gather()</code> raises <code>ConcurrentSessionError</code>. Open a transaction in each task instead.</li>
+  <code>active_uow</code> with <code>asyncio.gather()</code> raises <code>ConcurrentSessionError</code>. Open a transaction in each task instead.</li>
 </ul>
 <p>To catch an error of a repository method that writes, and continue the transaction, use a savepoint around the
 call. Catch the error outside the <code>savepoint()</code> block:</p>
@@ -1871,11 +1940,11 @@ call. Catch the error outside the <code>savepoint()</code> block:</p>
     <span class="o">...</span>
 
 <span class="c1"># v1</span>
-<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="k">with</span> <span class="n">tx</span><span class="o">.</span><span class="n">savepoint</span><span class="p">():</span>
-            <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">duplicate</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">savepoint</span><span class="p">():</span>
+            <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">duplicate</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">IntegrityError</span><span class="p">:</span>
         <span class="o">...</span>  <span class="c1"># `book` is committed at the end of the transaction</span>
 </code></pre></div>

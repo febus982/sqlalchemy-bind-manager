@@ -1094,6 +1094,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Unit of work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-active-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The active unit of work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1116,6 +1133,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#repositories-built-with-a-bind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repositories built with a bind
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -1134,6 +1168,17 @@
   
     <nav class="md-nav" aria-label="Transaction semantics">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-opens-the-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who opens the transaction
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#a-clean-exit-commits" class="md-nav__link">
@@ -1524,6 +1569,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Unit of work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-active-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The active unit of work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1546,6 +1608,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#repositories-built-with-a-bind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repositories built with a bind
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -1564,6 +1643,17 @@
   
     <nav class="md-nav" aria-label="Transaction semantics">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-opens-the-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who opens the transaction
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#a-clean-exit-commits" class="md-nav__link">
@@ -1802,10 +1892,10 @@ method is the only way to run a transaction, and each call gets its own session:
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">bind</span><span class="p">])</span>                                 <span class="c1"># can be global</span>
 
-<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>                            <span class="c1"># BookModel</span>
-    <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">))</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="n">publish_order_created</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>                            <span class="c1"># BookModel</span>
+    <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">))</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="n">publish_order_created</span><span class="p">)</span>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">This replaces an earlier plan</p>
@@ -1948,8 +2038,8 @@ their metadata, and only uses it to answer <code>get_bind_mappers_metadata()</co
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">transaction</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Self</span><span class="p">]:</span> <span class="o">...</span>
 
     <span class="c1"># available on the object yielded by transaction()</span>
-    <span class="nd">@property</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">session</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncSession</span><span class="p">:</span> <span class="o">...</span>
+    <span class="nd">@asynccontextmanager</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">use_session</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">AsyncSession</span><span class="p">]:</span> <span class="o">...</span>
 
     <span class="nd">@asynccontextmanager</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">savepoint</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
@@ -1965,19 +2055,68 @@ their metadata, and only uses it to answer <code>get_bind_mappers_metadata()</co
 <li>The object you construct only holds binds. It is cheap to create, has no session, and can be
   shared by threads and asyncio tasks.</li>
 <li><code>transaction()</code> yields a <strong>new object of the same class</strong> that owns one session and one
-  transaction, so <code>tx.books</code> is as precisely typed as the class declares it. The session is a
+  transaction, so <code>active_uow.books</code> is as precisely typed as the class declares it. The session is a
   <strong>plain</strong> one, created from the bind's <code>session_class</code>. There is no session registry.</li>
-<li><code>session</code> is a deliberate escape hatch for raw SQL and bulk operations. It belongs to the
-  same transaction, so it composes rather than bypasses.</li>
-<li>Using <code>session</code>, <code>savepoint()</code>, <code>after_commit()</code> or any repository on an object without an
-  active transaction raises <code>NoActiveTransactionError</code>. That covers the shared object, and <code>tx</code>
+<li><code>use_session()</code> is the escape hatch for raw SQL and bulk operations: it yields the transaction's
+  session for one operation, under the <a href="#concurrency">concurrency guard</a>, the same way repositories
+  get it. It belongs to the same transaction, so it composes rather than bypasses. Never <code>yield</code>
+  inside its block. There is no unguarded <code>session</code> property: it would be a second way to reach
+  the session, and the one that lets two tasks use it at once.</li>
+<li>Using <code>use_session()</code>, <code>savepoint()</code>, <code>after_commit()</code> or any repository on an object without an
+  active transaction raises <code>NoActiveTransactionError</code>. That covers the shared object, and <code>active_uow</code>
   after its block. The message says to use the object yielded by <code>transaction()</code>.</li>
 </ul>
+<h4 id="the-active-unit-of-work">The active unit of work</h4>
+<p>There is one class, with two kinds of objects:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>The unit of work you create</th>
+<th>The object yielded by <code>transaction()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Called in the examples</td>
+<td><code>uow</code></td>
+<td><code>active_uow</code></td>
+</tr>
+<tr>
+<td>Lifetime</td>
+<td>the application, shared by threads and tasks</td>
+<td>one <code>transaction()</code> block</td>
+</tr>
+<tr>
+<td>Session, repositories, hooks, savepoints</td>
+<td>raise <code>NoActiveTransactionError</code></td>
+<td>available until the block ends</td>
+</tr>
+<tr>
+<td><code>transaction()</code></td>
+<td>opens a transaction; refused with <code>TransactionAlreadyActiveError</code> inside a block of the same unit of work</td>
+<td>the same: a second unit of work gives an independent transaction</td>
+</tr>
+</tbody>
+</table>
+<p>The yielded object is an active copy of the unit of work, not a separate transaction class, so the
+repositories declared on the application's unit of work stay typed on it. Pass it to the code that
+runs inside the block, and repositories take it as <code>uow=</code>.</p>
+<details class="tip">
+<summary>Why <code>active_uow</code>, and not <code>uow</code> or <code>tx</code></summary>
+<ul>
+<li><code>tx</code> suggests a separate transaction object, with its own class and members. There is none.</li>
+<li><code>as uow</code> in a function that uses a module-level <code>uow</code> makes <code>uow</code> local to the whole function, so
+  <code>uow.transaction()</code> raises <code>UnboundLocalError</code> before the block starts (ruff reports it as F823).
+  At module level, it replaces the shared object with a copy that is inactive after the block.</li>
+<li><code>as _uow</code> reads as an unused variable, and ruff's RUF052, in preview, flags reading it.</li>
+</ul>
+</details>
 <p>These are the same API, so use whichever suits the application:</p>
 <div class="highlight"><pre><span></span><code><span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">bind</span><span class="p">])</span>                             <span class="c1"># module global, or container singleton</span>
-<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span> <span class="o">...</span>
+<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span> <span class="o">...</span>
 
-<span class="k">async</span> <span class="k">with</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">bind</span><span class="p">])</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span> <span class="o">...</span>   <span class="c1"># one-liner, for scripts and tests</span>
+<span class="k">async</span> <span class="k">with</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">bind</span><span class="p">])</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span> <span class="o">...</span>   <span class="c1"># one-liner, for scripts and tests</span>
 </code></pre></div>
 <details class="tip">
 <summary>Implementation note</summary>
@@ -1998,13 +2137,13 @@ given in exactly one place. They return a descriptor, so the attribute has a pre
 <ul>
 <li><strong>Lazy.</strong> A repository is built on first access. A transaction that never touches
   <code>orders</code> never builds an <code>OrderRepository</code>.</li>
-<li><strong>Cached per transaction.</strong> <code>tx.books is tx.books</code>.</li>
+<li><strong>Cached per transaction.</strong> <code>active_uow.books is active_uow.books</code>.</li>
 <li><strong>Replaceable by subclassing.</strong> Redeclaring the attribute on a subclass replaces the slot.
   This is the supported way to swap a repository in an integration test. There is no
   override API.</li>
 <li><strong>Extensible.</strong> When a repository needs extra constructor arguments, or a generic custom
   repository is used for one model, use the underlying class with a factory:
-  <code>RepositorySlot(lambda uow: OrderRepository(uow, clock), is_async=True)</code>.</li>
+  <code>RepositorySlot(lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True)</code>.</li>
 </ul>
 <p>Mistakes fail as early as possible:</p>
 <table>
@@ -2022,7 +2161,7 @@ given in exactly one place. They return a descriptor, so the attribute has a pre
 <td>class creation</td>
 </tr>
 <tr>
-<td>slot named like a unit of work member, such as <code>session</code></td>
+<td>slot named like a unit of work member, such as <code>use_session</code></td>
 <td><code>TypeError</code></td>
 <td>class creation</td>
 </tr>
@@ -2048,11 +2187,17 @@ so a missing <code>_model</code> is caught when the slot is declared, at import 
 </details>
 <h3 id="repository">Repository</h3>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SQLAlchemyAsyncRepository</span><span class="p">(</span><span class="n">Generic</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span> <span class="n">BaseRepository</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]):</span>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">uow</span><span class="p">:</span> <span class="n">AsyncUnitOfWork</span><span class="p">,</span> <span class="n">model_class</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">uow</span><span class="p">:</span> <span class="n">AsyncUnitOfWork</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">model_class</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">bind</span><span class="p">:</span> <span class="n">SQLAlchemyAsyncBind</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
             <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">instance</span>
@@ -2061,17 +2206,104 @@ so a missing <code>_model</code> is caught when the slot is declared, at import 
         <span class="n">instances</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>         <span class="c1"># validation would consume a generator</span>
         <span class="o">...</span>
 </code></pre></div>
-<p>The repository holds its active unit of work, not a session, and follows one rule everywhere:</p>
+<p>The repository holds the transaction it was given with <code>uow=</code>, as <code>self._uow</code>, not a session. Its
+methods follow one rule everywhere:</p>
 <ul>
 <li><strong>never</strong> begin, commit, roll back or close</li>
 <li><strong>always</strong> flush on write (<code>save</code>, <code>save_many</code>, <code>delete</code>, <code>delete_many</code>), so primary keys
   are populated and integrity errors raise at the call site</li>
 <li>reads neither commit nor flush beyond SQLAlchemy's autoflush</li>
 </ul>
+<p>A repository built with <code>bind=</code> holds a unit of work of its own in <code>self._uow</code> instead, and the bind
+in <code>self._bind</code>, which is <code>None</code> otherwise. Its public methods then run in transactions of their
+own, see <a href="#repositories-built-with-a-bind">Repositories built with a bind</a>.</p>
 <p><code>save_many()</code> and <code>delete_many()</code> turn their input into a list before validating it. Today,
 validation consumes a generator, so nothing is saved or deleted and no error is raised.</p>
 <p><code>SQLAlchemyRepositoryInterface</code> and <code>SQLAlchemyAsyncRepositoryInterface</code> are unchanged.</p>
+<h4 id="repositories-built-with-a-bind">Repositories built with a bind</h4>
+<p>A repository can be built with <code>bind=</code> instead of a unit of work, when each call is a complete
+operation on its own:</p>
+<div class="highlight"><pre><span></span><code><span class="n">books</span> <span class="o">=</span> <span class="n">SQLAlchemyAsyncRepository</span><span class="p">(</span><span class="n">model_class</span><span class="o">=</span><span class="n">BookModel</span><span class="p">,</span> <span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">())</span>
+
+<span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>       <span class="c1"># a transaction, committed</span>
+<span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"New title"</span>
+<span class="k">await</span> <span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>          <span class="c1"># another transaction, committed</span>
+</code></pre></div>
+<p>The repository creates a unit of work of its own, and each call of a public method runs in a
+transaction of it: committed when the method returns, rolled back if it raises. Reads commit too:
+with no writes, a commit and a rollback leave the database the same. The method runs on a copy of
+the repository bound to that transaction, so the calls it makes on <code>self</code> join it. Custom methods
+are therefore atomic without doing anything, see
+<a href="#extending-the-repository">Extending the repository</a>. The methods are the same code in both modes,
+so <code>save()</code> flushes in both, and only the moment of the commit differs.</p>
+<p>Read-only transactions are a capability of the unit of work: <code>transaction(read_only=True)</code> rolls
+back at the end and refuses writes, for every repository used in the block. A repository built
+with a bind always commits, and a custom method that writes inside a read method is the
+repository author's responsibility.</p>
+<ul>
+<li>Two calls are two transactions, with two snapshots: if the second fails, the first stays
+  committed, and they may see different data. Use a unit of work when the calls must succeed or
+  fail together, or a custom method that makes both calls, see
+  <a href="#extending-the-repository">Extending the repository</a>.</li>
+<li>Returned models are detached. Their loaded attributes stay readable, because binds default to
+  <code>expire_on_commit=False</code>; lazy relationships that were never loaded raise.</li>
+<li>Calling it inside a transaction of a unit of work opens a second, independent transaction:
+  its own unit of work is not the one whose transaction is active, so the nesting guard can't
+  see it. Inside a transaction, use the repositories of <code>active_uow</code>.</li>
+<li>Each call returns its connection to the pool when it ends, also when it fails or its task is
+  cancelled.</li>
+<li>Passing both <code>uow</code> and <code>bind</code>, or neither, raises <code>InvalidConfigError</code>. A bind of the wrong kind
+  raises <code>UnsupportedBindError</code>. <code>session=</code> is still refused.</li>
+</ul>
 <h2 id="transaction-semantics">Transaction semantics</h2>
+<h3 id="who-opens-the-transaction">Who opens the transaction</h3>
+<p>A repository never decides alone what a transaction contains. There are two ways to run one:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Unit of work</th>
+<th>Repository built with a bind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Code</td>
+<td><code>async with uow.transaction() as active_uow:</code> then <code>active_uow.books.save(...)</code></td>
+<td><code>BookRepository(bind=bind).save(...)</code></td>
+</tr>
+<tr>
+<td>A transaction is</td>
+<td>the block</td>
+<td>each call of a public method, including the calls it makes on <code>self</code></td>
+</tr>
+<tr>
+<td>Opened and committed by</td>
+<td>the unit of work</td>
+<td>a unit of work the repository creates</td>
+</tr>
+<tr>
+<td>Several repositories in one transaction</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>after_commit()</code>, <code>savepoint()</code>, <code>active_uow.use_session()</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Read-only</td>
+<td><code>transaction(read_only=True)</code></td>
+<td>no: every call commits</td>
+</tr>
+</tbody>
+</table>
+<p>Both end the same way: the semantics below, from the commit to closing the session and returning
+its connection, are those of <code>transaction()</code>, which the repository calls.</p>
+<p>Prefer the unit of work when an operation spans several calls or several repositories. A repository
+built with a bind suits code where each call is a complete operation, such as scripts or simple
+endpoints. See <a href="#repositories-built-with-a-bind">Repositories built with a bind</a>.</p>
 <h3 id="a-clean-exit-commits">A clean exit commits</h3>
 <table>
 <thead>
@@ -2130,13 +2362,13 @@ succeeds and the database refuses the <code>COMMIT</code>, such as for a deferre
 not say so, ends with a <code>COMMIT</code> that has nothing in it. See
 <a href="#design-decisions">Why not commit only when something was written?</a></p>
 <h3 id="read-only-transactions">Read-only transactions</h3>
-<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 </code></pre></div>
 <p><code>read_only=True</code> replaces the final commit with a rollback. Nothing persists, whatever ran
 inside the block. Models loaded inside it stay readable afterwards.</p>
 <p>The unit of work owns the commit and the rollback, so code in any block must not call
-<code>commit()</code> or <code>rollback()</code> on <code>tx.session</code>. In a read-only block, such a commit would persist
+<code>commit()</code> or <code>rollback()</code> on the session yielded by <code>use_session()</code>. In a read-only block, such a commit would persist
 textual SQL.</p>
 <p>So that a mistaken write is an error rather than a silent rollback, these raise
 <code>ReadOnlyTransactionError</code>:</p>
@@ -2163,9 +2395,9 @@ itself, and without every caller having to pass events back up:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">after_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hook</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Awaitable</span><span class="p">[</span><span class="kc">None</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
 
 <span class="c1"># domain service, possibly several calls below the use case that opened the transaction</span>
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">tx</span><span class="p">:</span> <span class="n">OrdersUnitOfWork</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="n">OrderModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">publisher</span><span class="o">.</span><span class="n">order_created</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">active_uow</span><span class="p">:</span> <span class="n">OrdersUnitOfWork</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="n">OrderModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">publisher</span><span class="o">.</span><span class="n">order_created</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
 </code></pre></div>
 <ul>
 <li>Hooks run only after a successful commit, sequentially, in registration order.</li>
@@ -2197,9 +2429,9 @@ SQL.</p>
 </details>
 <h3 id="one-call-one-transaction">One call, one transaction</h3>
 <p>Every <code>uow.transaction()</code> call opens a separate session and a separate transaction. Opening one
-inside another is refused with <code>TransactionAlreadyActiveError</code>, whether it is called on <code>tx</code> or
+inside another is refused with <code>TransactionAlreadyActiveError</code>, whether it is called on <code>active_uow</code> or
 on the shared <code>uow</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
     <span class="k">await</span> <span class="n">some_service</span><span class="p">()</span>        <span class="c1"># calls uow.transaction() inside: TransactionAlreadyActiveError</span>
 </code></pre></div>
 <p>Without this, the inner writes would commit separately, and could block on locks held by the outer
@@ -2207,7 +2439,7 @@ transaction.</p>
 <p>Three rules follow:</p>
 <ul>
 <li><strong>Boundaries belong to entry points by default</strong>, meaning use cases, CLI commands and worker
-  handlers, and a service receives <code>tx</code>. Transactions hold a connection, so keep them short. The
+  handlers, and a service receives <code>active_uow</code>. Transactions hold a connection, so keep them short. The
   design can move a boundary into a service when the requirements call for it, as long as the
   service is never called inside another transaction of the same unit of work.</li>
 <li><strong>An independent transaction means a second unit of work instance.</strong> For example, an audit row
@@ -2215,12 +2447,12 @@ transaction.</p>
   that purpose is allowed, and makes the intent visible.</li>
 <li><strong>Partial rollback means <code>savepoint()</code>.</strong></li>
 </ul>
-<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 
     <span class="k">try</span><span class="p">:</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="n">tx</span><span class="o">.</span><span class="n">savepoint</span><span class="p">():</span>
-            <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">audit</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>      <span class="c1"># can fail without losing the order</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">savepoint</span><span class="p">():</span>
+            <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">audit</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>      <span class="c1"># can fail without losing the order</span>
     <span class="k">except</span> <span class="n">IntegrityError</span><span class="p">:</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"audit entry skipped"</span><span class="p">)</span>
 </code></pre></div>
@@ -2259,7 +2491,7 @@ can run the exit in a different context, where resetting the token fails.</p>
   handler runs in a different context.</li>
 <li><strong>A nested one-liner</strong>, <code>AppUnitOfWork([bind]).transaction()</code>, because it is a new instance.</li>
 </ul>
-<p>Passing <code>tx</code> down to services, rather than importing <code>uow</code>, avoids all of them.</p>
+<p>Passing <code>active_uow</code> down to services, rather than importing <code>uow</code>, avoids all of them.</p>
 </details>
 <details class="tip">
 <summary>Why savepoints are not optional sugar</summary>
@@ -2280,14 +2512,80 @@ transaction: the exit tries to commit, raises <code>PendingRollbackError</code>,
 <p>A session cannot serve two operations at once, and SQLAlchemy does not reliably detect it.
 The active unit of work marks itself as busy while a repository method runs, and raises
 <code>ConcurrentSessionError</code> if a second asyncio task, or a second thread, starts another:</p>
-<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span><span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>   <span class="c1"># ConcurrentSessionError</span>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span><span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>   <span class="c1"># ConcurrentSessionError</span>
 </code></pre></div>
 <p>Concurrent calls to <code>uow.transaction()</code> from different tasks or threads are fine, because each has
 its own session.</p>
 <p>Sequential use from a child task is fine, and a repository method calling another is
 re-entrant. The guard applies to the sync unit of work too, because an explicit object can be
 handed to a <code>ThreadPoolExecutor</code> worker.</p>
+<details class="tip">
+<summary>Why a transaction can't run two queries at once</summary>
+<p>A transaction runs on one database connection, and a connection runs one statement at a time.
+Queries that must run in parallel need several connections, so several transactions.</p>
+<p>SQLAlchemy only partly detects concurrent use of a session. Measured with <code>gather()</code> of three
+queries on one <code>AsyncSession</code>, with aiosqlite, and with asyncpg and psycopg on PostgreSQL:</p>
+<table>
+<thead>
+<tr>
+<th>The session</th>
+<th>SQLAlchemy 2.0.49</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>has not acquired its connection yet</td>
+<td>raises <code>InvalidRequestError</code> ("provisioning a new connection"), and the session is left broken: closing it raises <code>IllegalStateChangeError</code>, and the connection is not returned to the pool</td>
+</tr>
+<tr>
+<td>already has its connection</td>
+<td>raises nothing: the statements are queued one after another, three <code>pg_sleep(0.3)</code> take 0.9 seconds</td>
+</tr>
+</tbody>
+</table>
+<p>So the guard costs no parallelism, which a transaction never had. It replaces the broken
+session with a <code>ConcurrentSessionError</code> raised before the session is touched, so the transaction
+stays usable, and it refuses the silent case, where tasks would take turns on the same ORM state:
+one task's autoflush could write the half-finished changes of another.</p>
+</details>
+<p>What the guard covers, inside a transaction:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>await active_uow.books.get(1)</code>, then <code>await active_uow.books.get(2)</code>, in any tasks</td>
+<td>runs</td>
+</tr>
+<tr>
+<td><code>asyncio.gather(active_uow.books.get(1), active_uow.books.get(2))</code></td>
+<td><code>ConcurrentSessionError</code>. <code>gather()</code> doesn't cancel the first call: it runs to its end, then closes the session and returns the connection. A <code>TaskGroup</code> cancels it instead</td>
+</tr>
+<tr>
+<td><code>gather()</code> of repository calls inside a custom method's <code>_get_session()</code> block</td>
+<td><code>ConcurrentSessionError</code>: <code>gather()</code> runs each call in a child task, another owner</td>
+</tr>
+<tr>
+<td><code>gather()</code> of <code>session.execute()</code> calls, with the session of one <code>use_session()</code> block</td>
+<td>not detected, see below</td>
+</tr>
+</tbody>
+</table>
+<p>To run queries in parallel, give each task its own transaction:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
+
+<span class="n">books</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span><span class="n">load</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">load</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>     <span class="c1"># two sessions, two connections</span>
+</code></pre></div>
+<p>A repository built with a bind already works this way: <code>gather(books.get(1), books.get(2))</code> runs
+each call in its own transaction. Inside a custom method, <code>self</code> is bound to the method's
+transaction, so calls gathered there are refused like in a unit of work.</p>
 <p>The same mark is checked when the block exits. If a repository method is still running in a child
 task or another thread, the block raises <code>ConcurrentSessionError</code> at once. Committing there would
 succeed silently, with no certainty about what was included. If the block is already failing, its
@@ -2309,8 +2607,9 @@ operation is not safe either, because a stuck task would block the exit forever.
 transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, which is the minimum
 version of v1. If closing the session fails while an exception is already propagating, the error
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.</p>
-<p>Direct use of <code>tx.session</code> is not guarded. Repository methods get the session from
-<code>self._session()</code>, which is guarded.</p>
+<p>The guard covers starting each <code>use_session()</code> block, not the statements inside it. Code that holds
+the session yielded by <code>use_session()</code>, or by a repository's <code>self._get_session()</code>, must not share it
+between tasks: the statements are queued silently, as described above.</p>
 <p>Starting and ending a <code>savepoint()</code> are guarded like two short operations. The code inside the block is
 not, so child tasks can use the transaction there, one at a time. If another task or thread is running
 an operation:</p>
@@ -2339,7 +2638,7 @@ an operation:</p>
 <p>The whole transaction is over because the savepoint cannot be rolled back while its connection is in
 use. Going on could commit the changes it should undo. Catching the exception does not change this:</p>
 <ul>
-<li><code>tx</code> raises <code>NoActiveTransactionError</code> from then on.</li>
+<li><code>active_uow</code> raises <code>NoActiveTransactionError</code> from then on.</li>
 <li>The enclosing savepoints and the transaction block raise <code>ConcurrentSessionError</code> when they end,
   even if the other operation has finished. If they are already failing, their own exception
   propagates.</li>
@@ -2407,7 +2706,7 @@ With <code>dependency-injector</code>, for example:</p>
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">books</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span> <span class="o">...</span>
 
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">reserve_book</span><span class="p">(</span><span class="n">tx</span><span class="p">:</span> <span class="n">BooksUnitOfWork</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span> <span class="o">...</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">reserve_book</span><span class="p">(</span><span class="n">active_uow</span><span class="p">:</span> <span class="n">BooksUnitOfWork</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span> <span class="o">...</span>
 </code></pre></div>
 <p><code>AppUnitOfWork</code> satisfies every such slice structurally. To keep the library out of the
 domain completely, type the member with your own repository protocol.</p>
@@ -2424,10 +2723,10 @@ domain completely, type the member with your own repository protocol.</p>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderDTO</span><span class="p">:</span>
         <span class="n">quote</span> <span class="o">=</span> <span class="k">await</span> <span class="n">pricing</span><span class="o">.</span><span class="n">get_quote</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>        <span class="c1"># slow I/O, no transaction open</span>
 
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-            <span class="k">await</span> <span class="n">reserve_book</span><span class="p">(</span><span class="n">tx</span><span class="p">,</span> <span class="n">book_id</span><span class="p">)</span>
-            <span class="n">order</span> <span class="o">=</span> <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book_id</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="n">quote</span><span class="p">))</span>
-            <span class="n">tx</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">publisher</span><span class="o">.</span><span class="n">order_created</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">reserve_book</span><span class="p">(</span><span class="n">active_uow</span><span class="p">,</span> <span class="n">book_id</span><span class="p">)</span>
+            <span class="n">order</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book_id</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="n">quote</span><span class="p">))</span>
+            <span class="n">active_uow</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">publisher</span><span class="o">.</span><span class="n">order_created</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
 
         <span class="k">return</span> <span class="n">OrderDTO</span><span class="o">.</span><span class="n">from_model</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
 </code></pre></div>
@@ -2487,15 +2786,15 @@ to load the value during the flush.</p>
 
 <span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()])</span>
 
-<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="n">tx</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">UserModel</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Federico"</span><span class="p">))</span>
+<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">UserModel</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Federico"</span><span class="p">))</span>
 </code></pre></div>
 <h3 id="request-scoped-transactions">Request-scoped transactions</h3>
 <p>One transaction per HTTP request is possible, but is not the recommended default. It holds a
 connection for the whole request, including any slow I/O.</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">request_transaction</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">AppUnitOfWork</span><span class="p">]:</span>
-    <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-        <span class="k">yield</span> <span class="n">tx</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="n">active_uow</span>
 </code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Check when your framework commits</p>
@@ -2558,7 +2857,7 @@ no bind is needed, and attributes set by a custom <code>__init__</code> are miss
 <p class="admonition-title">What the fake cannot tell you</p>
 <p>Anything that depends on a real session is not reproduced: constraints, generated keys, queries,
 detection of writes in a read-only transaction, and the concurrency guard inside repository methods.
-<code>tx.session</code> raises an error in a fake. Test that code with the real unit of work and a test database.</p>
+<code>active_uow.use_session()</code> raises an error in a fake. Test that code with the real unit of work and a test database.</p>
 </div>
 <p>Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
 slice. Test repositories themselves against a real database, with a unit of work subclass
@@ -2571,13 +2870,13 @@ API those methods need was never documented. V1 defines that contract:</p>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">find_active</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderModel</span><span class="p">]:</span>
         <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"active"</span><span class="p">})</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">return</span> <span class="nb">list</span><span class="p">((</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalars</span><span class="p">())</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">archive</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">OrderModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
         <span class="n">instance</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"archived"</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
 </code></pre></div>
 <table>
@@ -2589,8 +2888,8 @@ API those methods need was never documented. V1 defines that contract:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>self._session()</code></td>
-<td>context manager that yields the session of the active unit of work, under the concurrency guard</td>
+<td><code>self._get_session()</code></td>
+<td>context manager that yields the session of the transaction, from the unit of work's <code>use_session()</code>, under the concurrency guard</td>
 </tr>
 <tr>
 <td><code>self._model</code></td>
@@ -2627,37 +2926,98 @@ API those methods need was never documented. V1 defines that contract:</p>
 </tbody>
 </table>
 <p>Everything else is internal and may change without notice. A subclass that overrides
-<code>__init__</code> must accept the unit of work and pass it to <code>super().__init__()</code> before it can be
-used in a slot.</p>
+<code>__init__</code> must accept the active unit of work as the <code>uow</code> keyword and pass it on with
+<code>super().__init__(uow=uow)</code> before it can be used in a slot, which builds the repository with
+<code>uow=</code>.</p>
+<p>A custom method can call the repository's other methods on <code>self</code>, and they share one transaction,
+whichever way the repository was built:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">rename</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
+        <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
+        <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">title</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+</code></pre></div>
+<p>With a unit of work, the calls run in the caller's transaction. With a bind, the public methods of
+the class are wrapped when it is defined: each call runs in a transaction of the repository's own
+unit of work, on a copy of the repository bound to it, so <code>self</code> inside the method is that copy.
+<code>rename()</code> commits once, or rolls back both calls if one fails. Calling it inside another public
+method joins the outer one: it runs on the bound copy, which doesn't open transactions.</p>
+<ul>
+<li>Every public method of an async repository must be async: a coroutine or an async generator
+  function. A sync one would have to become a coroutine to run in an async transaction, which would
+  change what it returns, so defining it raises a <code>TypeError</code> that names the method.</li>
+<li>Every public method of a sync repository must be sync: a plain function or a generator. An async
+  one would block the event loop on every query, and an async application should extend
+  <code>SQLAlchemyAsyncRepository</code> instead. Defining it raises a <code>TypeError</code> too. A sync repository used
+  from async code runs in a worker thread, through <code>asyncio.to_thread()</code>, where its methods are sync.</li>
+<li>Protected methods, whose names start with <code>_</code>, are not wrapped and can be of either kind, such as a
+  sync helper that builds a query in an async repository.</li>
+<li>Methods inherited from mixins are wrapped too, on the class that inherits them.</li>
+<li>Generator methods use a new unit of work for each call instead of the repository's own, so that
+  a stream paused between results doesn't block the repository's other calls.</li>
+<li>A public method called from outside inside one of <code>self._get_session()</code>'s blocks raises
+  <code>TransactionAlreadyActiveError</code>, as in a unit of work. To group calls outside a public method, use
+  a unit of work, or write another public method.</li>
+</ul>
+<details class="tip">
+<summary>Why wrap the public methods, and not a reentrant <code>_get_session()</code> or explicit blocks</summary>
+<ul>
+<li>A <code>_get_session()</code> that joins the block it is nested in, like v0's scoped session, needs to know
+  that a block is open. Kept in a <code>ContextVar</code>, it leaks from generators: a generator runs in its
+  caller's context, so while one is paused inside <code>_get_session()</code>, the caller's other calls join its
+  transaction. Measured with a prototype, a save between the results of a read-only stream raised
+  <code>ReadOnlyTransactionError</code>, and a save after a stream abandoned without <code>close()</code> was never
+  committed, with no error. The wrapper writes nothing in the context: only the copy joins.</li>
+<li>An explicit context manager in each custom method, <code>async with self._atomic() as repo:</code>, yielding
+  the bound copy, works too, and was the previous design. But every method must remember it and use
+  <code>repo</code> instead of <code>self</code>, and forgetting it makes the method silently non-atomic with a bind.</li>
+<li>The wrapper is applied once, when the class is defined, not in <code>__getattribute__</code>, so attribute
+  access costs nothing. Measured on SQLite, a <code>get()</code> takes 115 µs wrapped against 113 µs before.</li>
+</ul>
+</details>
 <h3 id="methods-that-yield-results">Methods that yield results</h3>
-<p>Never <code>yield</code> inside <code>self._session()</code>. A generator pauses at each <code>yield</code>, so the transaction would stay
+<p>Never <code>yield</code> inside <code>self._get_session()</code>. A generator pauses at each <code>yield</code>, so the transaction would stay
 marked as in use while nothing is running. The next operation, or the end of the block, could then raise
 a false <code>ConcurrentSessionError</code>. This applies to any <code>yield</code>, whether the query is streamed or not.</p>
-<p>Hold the session only while the method uses it, and yield outside it:</p>
+<p>Hold the session only while the method uses it, and yield outside it. With a bind, a public
+generator method runs in a transaction that lasts until the generator ends or is closed, so the
+result stays readable between the blocks:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_all</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">stream_scalars</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">())</span>
         <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-            <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session</span><span class="p">():</span>
+            <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">():</span>
                 <span class="n">books</span> <span class="o">=</span> <span class="k">await</span> <span class="n">result</span><span class="o">.</span><span class="n">fetchmany</span><span class="p">(</span><span class="n">batch_size</span><span class="p">)</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">books</span><span class="p">:</span>
                 <span class="k">return</span>
             <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">books</span><span class="p">:</span>
-                <span class="k">yield</span> <span class="n">book</span>      <span class="c1"># not in use: the caller can pause or stop here</span>
+                <span class="k">yield</span> <span class="n">book</span>  <span class="c1"># not in use: the caller can pause or stop here</span>
 </code></pre></div>
 <p>With <code>books = async_repository(BookRepository)</code> on the unit of work, the caller iterates inside
 the transaction:</p>
-<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-    <span class="k">async</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_all</span><span class="p">():</span>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_all</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">==</span> <span class="s2">"Dune"</span><span class="p">:</span>
+            <span class="k">break</span>
+</code></pre></div>
+<p>With a repository built with a bind, the method holds one transaction, and one connection, until
+the loop ends. A caller that leaves the loop early closes the generator, so that the connection
+is returned at once rather than when the generator is garbage-collected:</p>
+<div class="highlight"><pre><span></span><code><span class="n">books</span> <span class="o">=</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">())</span>
+
+<span class="k">async</span> <span class="k">with</span> <span class="n">aclosing</span><span class="p">(</span><span class="n">books</span><span class="o">.</span><span class="n">stream_all</span><span class="p">())</span> <span class="k">as</span> <span class="n">stream</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">==</span> <span class="s2">"Dune"</span><span class="p">:</span>
             <span class="k">break</span>
 </code></pre></div>
 <p>The sync version uses <code>session.scalars()</code>, with <code>.execution_options(yield_per=batch_size)</code> on the
-query so that the rows are not all loaded at once. Fetching a batch after the block raises
-<code>NoActiveTransactionError</code>. When the result is small, return a list instead.</p>
+query so that the rows are not all loaded at once, and <code>contextlib.closing()</code>. Fetching a batch
+after the block raises <code>NoActiveTransactionError</code>. When the result is small, return a list instead.</p>
 <div class="admonition note">
 <p class="admonition-title">Future improvement</p>
 <p>The library does not provide a streaming method yet, and nothing enforces this rule. Both are tracked in
@@ -2696,8 +3056,8 @@ removes.</p>
 <td><code>bind.metadata</code>, passed to the manager with <code>metadata=...</code></td>
 </tr>
 <tr>
-<td><code>Repository(bind=...)</code>, committing per operation</td>
-<td>a slot on a unit of work, which commits on exit</td>
+<td><code>Repository(bind)</code>, committing per operation</td>
+<td><code>Repository(bind=...)</code>, still committing per operation, or a slot on a unit of work, which commits on exit</td>
 </tr>
 <tr>
 <td><code>Repository(session=...)</code></td>
@@ -2709,7 +3069,7 @@ removes.</p>
 </tr>
 <tr>
 <td><code>with uow.transaction() as session:</code></td>
-<td><code>with uow.transaction() as tx:</code>, with the session at <code>tx.session</code></td>
+<td><code>with uow.transaction() as active_uow:</code>, with the session from <code>active_uow.use_session()</code></td>
 </tr>
 <tr>
 <td><code>uow.transaction(read_only=True)</code></td>
@@ -2720,8 +3080,8 @@ removes.</p>
 <td><code>repository()</code> / <code>async_repository()</code> slots</td>
 </tr>
 <tr>
-<td><code>with self._get_session() as session:</code> in subclasses</td>
-<td><code>with self._session() as session:</code></td>
+<td><code>with self._get_session(commit=False) as session:</code> in subclasses</td>
+<td><code>with self._get_session() as session:</code>: same name, no <code>commit</code> parameter</td>
 </tr>
 <tr>
 <td><code>RepositoryNotFoundError</code></td>
@@ -2734,15 +3094,18 @@ removes.</p>
 </tbody>
 </table>
 <p>Old code must fail loudly rather than behave differently. In particular, constructing a
-repository from a bind or a session raises <code>InvalidConfigError</code>, with a message that points to the
-unit of work.</p>
+repository from a session raises <code>InvalidConfigError</code>, with a message that points to the
+unit of work. A repository built with <code>bind=</code> keeps the V0 behaviour, one transaction per call,
+so that code keeps working with the same meaning.</p>
 <details class="tip">
 <summary>Implementation note</summary>
-<p>The new constructor has no <code>bind</code> or <code>session</code> parameter, so Python alone would raise a generic
-<code>TypeError</code>. Check for those keywords in <code>BaseRepository.__new__</code>, which runs before the constructor
+<p>The new constructor has no <code>session</code> parameter, so Python alone would raise a generic
+<code>TypeError</code>. Check for that keyword in <code>BaseRepository.__new__</code>, which runs before the constructor
 signature is applied and also covers subclasses with their own <code>__init__</code>. mypy still checks calls
-against <code>__init__</code>, so it reports the old keywords too. A bind or session passed by position is
-rejected in <code>__init__</code>.</p>
+against <code>__init__</code>, so it reports the old keyword too.</p>
+<p>Every parameter is keyword-only: <code>uow=</code>, <code>bind=</code> and <code>model_class=</code>. A call always says which kind
+of repository it builds, and the name says what is expected: the object yielded by
+<code>transaction()</code>, not the unit of work. Arguments passed by position raise a <code>TypeError</code>.</p>
 </details>
 <p>The <a href="../../migration-v1/">V0 to V1 migration guide</a> is updated by every pull request that changes what
 an application has to do to upgrade.</p>
@@ -2781,6 +3144,43 @@ map the models again or silently had no tables to give to Alembic.</p>
 </table>
 <p>The metadata is an argument of the manager, and not a field of <code>SQLAlchemyConfig</code>, because the
 configuration is often loaded from environment variables, which cannot contain Python objects.</p>
+</details>
+<details class="tip">
+<summary>Why keep <code>bind=</code> on repositories?</summary>
+<p>A repository used on its own, for example in a script or a simple CRUD endpoint, would otherwise
+need a unit of work class and a <code>with</code> block around every call. V0 code built with a bind keeps
+working, with the same meaning.</p>
+<p>The reasons V0's bind mode was a problem don't apply to it:</p>
+<ul>
+<li><code>save()</code> flushes in both modes, so the methods have one contract; only the moment of the commit
+  differs.</li>
+<li>There is no session registry: each block gets a new session from its own <code>transaction()</code>, with
+  the same commit, rollback and close handling.</li>
+<li>The mode is chosen by an explicit keyword, <code>uow=</code> or <code>bind=</code>, and a unit of work without an
+  active transaction is still refused, so passing <code>uow</code> where <code>active_uow</code> was meant still fails.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accept a bind as the first argument</td>
+<td>The first argument would mean two things, and mypy could not tell a forgotten unit of work from an intended bind. Every parameter is keyword-only instead</td>
+</tr>
+<tr>
+<td>A <code>standalone=True</code> slot on the unit of work</td>
+<td>Declarative, but a slot used outside a block would stop raising <code>NoActiveTransactionError</code>, and V0 code would still need rewriting</td>
+</tr>
+<tr>
+<td>A bind declared on the repository class</td>
+<td>Binds are created at runtime, after the classes: it needs a global registry of managers</td>
+</tr>
+</tbody>
+</table>
 </details>
 <details class="tip">
 <summary>Why not an ambient transaction scope?</summary>
@@ -2853,7 +3253,7 @@ rolled back when it found none. Measured on SQLAlchemy 2.0.49, that loses data s
 </tr>
 </tbody>
 </table>
-<p>The middle rows are what the <code>session</code> escape hatch is for. The last one is worse: the block
+<p>The middle rows are what the <code>use_session()</code> escape hatch is for. The last one is worse: the block
 would look successful and run its hooks, announcing a row that does not exist. Committing
 makes it fail loudly with <code>PendingRollbackError</code>.</p>
 <p>The cost of always committing is an empty <code>COMMIT</code> after a block that only reads, which
@@ -2926,7 +3326,7 @@ one bind is refused, because the block would look atomic without being so.</p>
    concurrency guard, exceptions, and the typed bind accessors. It is built in a private module and
    not exported, because the V0 repositories and unit of work depend on each other and must keep
    working until phase 2.</li>
-<li><strong>Repositories</strong> on top of it: new constructor, <code>_session()</code>, flush on write.
+<li><strong>Repositories</strong> on top of it: new constructor, <code>_get_session()</code>, flush on write.
    The public names switch to the new unit of work, and the session handlers and the old
    construction paths are deleted here.</li>
 <li><strong>Slots</strong>, with typing tests.</li>
@@ -2949,8 +3349,8 @@ exported from <code>sqlalchemy_bind_manager.uow</code>, the repositories from
   using the transaction rolls back</li>
 <li>tests show that the V0 construction paths raise the documented errors</li>
 <li>mypy checks a module that uses <code>assert_type</code> to prove that <code>transaction()</code>
-  yields <code>AppUnitOfWork</code>, that <code>tx.books</code> is <code>SQLAlchemyAsyncRepository[BookModel]</code>, that
-  <code>await tx.books.get(1)</code> is <code>BookModel</code>, that a
+  yields <code>AppUnitOfWork</code>, that <code>active_uow.books</code> is <code>SQLAlchemyAsyncRepository[BookModel]</code>, that
+  <code>await active_uow.books.get(1)</code> is <code>BookModel</code>, that a
   custom repository resolves to its own class, that <code>FakeAsyncUnitOfWork(AppUnitOfWork).uow</code> is
   <code>AppUnitOfWork</code>, and that <code>AppUnitOfWork</code> satisfies a protocol
   with a <code>@property</code> member</li>

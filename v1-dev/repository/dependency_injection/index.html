@@ -1199,12 +1199,12 @@ and the domain depends on what it uses, not on the whole application.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">books</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span> <span class="o">...</span>
 
 
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">reserve_book</span><span class="p">(</span><span class="n">tx</span><span class="p">:</span> <span class="n">BooksUnitOfWork</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
-    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">reserve_book</span><span class="p">(</span><span class="n">active_uow</span><span class="p">:</span> <span class="n">BooksUnitOfWork</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">book</span><span class="o">.</span><span class="n">available</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">BookUnavailableError</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
     <span class="n">book</span><span class="o">.</span><span class="n">available</span> <span class="o">=</span> <span class="kc">False</span>
-    <span class="k">return</span> <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+    <span class="k">return</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
 </code></pre></div>
 <p><code>AppUnitOfWork</code> never mentions <code>BooksUnitOfWork</code>. It satisfies the protocol because it has a <code>books</code>
 attribute of the right type, and it satisfies the protocols of other domains the same way.</p>
@@ -1231,7 +1231,7 @@ can change where it starts and ends, for example when several operations must co
 </thead>
 <tbody>
 <tr>
-<td>the caller, which passes <code>tx</code> to the domain</td>
+<td>the caller, which passes <code>active_uow</code> to the domain</td>
 <td>several domain operations must commit together</td>
 </tr>
 <tr>
@@ -1242,11 +1242,11 @@ can change where it starts and ends, for example when several operations must co
 </table>
 <p>Both can live in the same application: <code>reserve_book()</code> above runs inside a transaction opened by either.</p>
 <h3 id="the-caller-opens-it">The caller opens it</h3>
-<p>The caller opens the transaction, and passes <code>tx</code> to the domain functions it combines:</p>
+<p>The caller opens the transaction, and passes <code>active_uow</code> to the domain functions it combines:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">checkout</span><span class="p">(</span><span class="n">uow</span><span class="p">:</span> <span class="n">AppUnitOfWork</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderModel</span><span class="p">:</span>
-    <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-        <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">reserve_book</span><span class="p">(</span><span class="n">tx</span><span class="p">,</span> <span class="n">book_id</span><span class="p">)</span>
-        <span class="k">return</span> <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">))</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+        <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">reserve_book</span><span class="p">(</span><span class="n">active_uow</span><span class="p">,</span> <span class="n">book_id</span><span class="p">)</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">))</span>
 </code></pre></div>
 <p>The book and the order are committed together when the block ends, or neither is if it raises.
 <code>reserve_book()</code> saves the book, and leaves the commit to whoever opened the transaction.</p>
@@ -1267,12 +1267,12 @@ The transaction yields an object with the repositories the domain uses:</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span> <span class="o">=</span> <span class="n">uow</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">reserve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-            <span class="k">return</span> <span class="k">await</span> <span class="n">reserve_book</span><span class="p">(</span><span class="n">tx</span><span class="p">,</span> <span class="n">book_id</span><span class="p">)</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+            <span class="k">return</span> <span class="k">await</span> <span class="n">reserve_book</span><span class="p">(</span><span class="n">active_uow</span><span class="p">,</span> <span class="n">book_id</span><span class="p">)</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">is_available</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">tx</span><span class="p">:</span>
-            <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">tx</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+            <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">book</span><span class="o">.</span><span class="n">available</span>
 </code></pre></div>
 <p>The infrastructure passes the whole unit of work, <code>BookService(uow)</code>, and the service decides where each
@@ -1281,8 +1281,8 @@ transaction starts and ends.</p>
 <p class="admonition-title">Don't open a transaction inside another one</p>
 <p>Calling <code>BookService.reserve()</code> inside an open transaction of the same unit of work raises
 <code>TransactionAlreadyActiveError</code>, because each transaction has its own session and they would commit
-separately. To run it as part of a larger transaction, call <code>reserve_book(tx, ...)</code> with the caller's
-<code>tx</code> instead.</p>
+separately. To run it as part of a larger transaction, call <code>reserve_book(active_uow, ...)</code> with the caller's
+<code>active_uow</code> instead.</p>
 </div>
 <h2 id="testing-the-domain">Testing the domain</h2>
 <p>In unit tests, <code>reserve_book()</code> accepts any object with a <code>books</code> attribute, so it can run without a
