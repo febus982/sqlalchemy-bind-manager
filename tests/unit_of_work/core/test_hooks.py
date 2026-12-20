@@ -190,15 +190,26 @@ async def test_cancelled_hook(
     if not isinstance(sa_bind, SQLAlchemyAsyncBind):
         pytest.skip("Only asynchronous hooks can be cancelled")
 
+    started = asyncio.Event()
+
     async def waiting() -> None:
+        started.set()
         await asyncio.Event().wait()
 
-    with pytest.raises(TimeoutError):
-        async with asyncio.timeout(0.05):
-            async with uow_class([sa_bind]).transaction() as active_uow:
-                session_of(active_uow).add(model_class(name="a"))
-                active_uow.after_commit(waiting)
-                active_uow.after_commit(recorder("b"))
+    async def block() -> None:
+        async with uow_class([sa_bind]).transaction() as active_uow:
+            session_of(active_uow).add(model_class(name="a"))
+            active_uow.after_commit(waiting)
+            active_uow.after_commit(recorder("b"))
+
+    # Cancel only once the hook runs: a cancellation during the commit would
+    # invalidate the in-memory database's only connection, and lose the table.
+    task = asyncio.create_task(block())
+    async with asyncio.timeout(TIMEOUT):
+        await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
     assert calls == []
     assert await count_rows() == 1
