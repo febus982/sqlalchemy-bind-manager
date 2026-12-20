@@ -80,6 +80,8 @@ async def test_calls_on_self_share_the_method_transaction(
 
     assert engine_events == ["commit"]
     assert (await sync_async_wrapper(repo.get(stored.model_id))).name == "b"
+    # The bound copy is discarded: the repository keeps its own transactions
+    assert repo._bind is sa_bind
 
 
 async def test_failing_method_rolls_back_its_calls(

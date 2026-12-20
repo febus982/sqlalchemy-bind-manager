@@ -114,8 +114,12 @@ class SQLAlchemyAsyncRepository(
                         async for result in results:
                             yield result
                     return
+                # A new unit of work, not `self._uow`: the generator runs in
+                # its caller's context, so while it is paused its transaction
+                # would be marked as active there, and refuse the caller's
+                # other calls
                 async with (
-                    self._atomic() as repo,
+                    self._bound_to(AsyncUnitOfWork([self._bind])) as repo,
                     aclosing(method(repo, *args, **kwargs)) as results,
                 ):
                     async for result in results:
@@ -129,7 +133,7 @@ class SQLAlchemyAsyncRepository(
         async def coroutine(self: Self, *args: Any, **kwargs: Any) -> Any:
             if self._bind is None:
                 return await method(self, *args, **kwargs)
-            # The repository's own unit of work, unlike `_atomic()`: a call
+            # The repository's own unit of work, unlike generators: a call
             # inside one of its `_session()` blocks is refused, not run in a
             # transaction of its own
             async with self._bound_to(self._uow) as repo:
@@ -176,44 +180,6 @@ class SQLAlchemyAsyncRepository(
         async with uow.transaction() as active_uow:
             bound = copy.copy(self)
             bound._uow, bound._bind = active_uow, None
-            yield bound
-
-    @asynccontextmanager
-    async def _atomic(self) -> AsyncIterator[Self]:
-        """
-        Runs several operations atomically: in the caller's transaction if
-        there is one, otherwise in a transaction of their own. Use the
-        repository it yields, not `self`, inside the block.
-
-        Public methods already run this way, so `self` inside them is bound
-        to their transaction: they don't need it. It is for code that runs
-        outside them, and it is how public generator methods keep their
-        transaction while they are paused.
-
-        It turns any repository into one built with a unit of work for the
-        length of the block, so the code inside behaves the same in both
-        modes.
-
-        For a repository built with a unit of work, joins the caller's
-        transaction and yields `self`. For a repository built with a bind,
-        opens a transaction of a new unit of work, and yields a copy of the
-        repository bound to it, committed when the block ends without errors.
-
-        The block can contain `yield`, as long as `_session()` blocks don't:
-        the transaction stays open, but not in use, while the generator is
-        paused. With a bind it holds a connection until the generator ends
-        or is closed.
-
-        :return: a context manager that yields a repository bound to the
-            transaction
-        """
-        if self._bind is None:
-            yield self
-            return
-        # A new unit of work, not `self._uow`: a generator paused inside the
-        # block leaves its transaction marked as active in the caller's
-        # context, where it would refuse the repository's other calls.
-        async with self._bound_to(AsyncUnitOfWork([self._bind])) as bound:
             yield bound
 
     async def get(self, identifier: PRIMARY_KEY) -> MODEL:

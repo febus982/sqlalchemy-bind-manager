@@ -973,7 +973,6 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 | Member | Purpose |
 |---|---|
 | `self._session()` | context manager that yields the session of the transaction, from the unit of work's `use_session()`, under the concurrency guard |
-| `self._atomic()` | context manager that yields the repository bound to a transaction: `self` with a unit of work, a copy bound to a transaction of a new unit of work with a bind. Public methods already run this way; it is for code outside them |
 | `self._model` | the mapped class |
 | `self._max_query_limit` | pagination ceiling, overridable |
 | `self._find_query(search_params, order_by)` | build a filtered `Select` |
@@ -1012,9 +1011,9 @@ method joins the outer one: it runs on the bound copy, which doesn't open transa
 - Methods inherited from mixins are wrapped too, on the class that inherits them.
 - Generator methods use a new unit of work for each call instead of the repository's own, so that
   a stream paused between results doesn't block the repository's other calls.
-- Code that runs outside a public method can use `self._atomic()` for the same effect, and must use
-  the repository it yields. A public method called from outside inside one of `self._session()`'s
-  blocks raises `TransactionAlreadyActiveError`, as in a unit of work.
+- A public method called from outside inside one of `self._session()`'s blocks raises
+  `TransactionAlreadyActiveError`, as in a unit of work. To group calls outside a public method, use
+  a unit of work, or write another public method.
 
 /// details | Why wrap the public methods, and not a reentrant `_session()` or explicit blocks
     type: tip
@@ -1025,9 +1024,9 @@ method joins the outer one: it runs on the bound copy, which doesn't open transa
   transaction. Measured with a prototype, a save between the results of a read-only stream raised
   `ReadOnlyTransactionError`, and a save after a stream abandoned without `close()` was never
   committed, with no error. The wrapper writes nothing in the context: only the copy joins.
-- Explicit `async with self._atomic() as repo:` blocks in each custom method work, but every method
-  must remember them and use `repo` instead of `self`, and forgetting one makes the method
-  silently non-atomic with a bind.
+- An explicit context manager in each custom method, `async with self._atomic() as repo:`, yielding
+  the bound copy, works too, and was the previous design. But every method must remember it and use
+  `repo` instead of `self`, and forgetting it makes the method silently non-atomic with a bind.
 - The wrapper is applied once, when the class is defined, not in `__getattribute__`, so attribute
   access costs nothing. Measured on SQLite, a `get()` takes 115 µs wrapped against 113 µs before.
 ///
