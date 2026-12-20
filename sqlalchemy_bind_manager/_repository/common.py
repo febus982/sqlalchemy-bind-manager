@@ -49,43 +49,29 @@ def get_model_pk_name(model_class: type) -> str:
 
 
 class PageInfo(BaseModel):
-    """
-    Paginated query metadata.
-
-    :param page: The current page number
-    :type page: int
-    :param items_per_page: The maximum number of items in a page.
-    :type items_per_page: int
-    :param total_pages: The number of available pages.
-    :type total_pages: int
-    :param total_items: The total items in all the pages.
-    :type total_items: int
-    :param has_next_page: True if there is a next page.
-    :type has_next_page: bool
-    :param has_previous_page: True if there is a previous page.
-    :type has_previous_page: bool
-    """
+    """Paginated query metadata."""
 
     page: int
+    """The current page number."""
     items_per_page: int
+    """The maximum number of items in a page."""
     total_pages: int
+    """The number of available pages."""
     total_items: int
+    """The total items in all the pages."""
     has_next_page: bool
+    """True if there is a next page."""
     has_previous_page: bool
+    """True if there is a previous page."""
 
 
 class PaginatedResult(BaseModel, Generic[MODEL]):
-    """
-    The result of a paginated query.
-
-    :param items: The models returned by the query
-    :type items: list[MODEL]
-    :param page_info: The pagination metadata
-    :type page_info: PageInfo
-    """
+    """The result of a paginated query."""
 
     items: list[MODEL]
+    """The models returned by the query."""
     page_info: PageInfo
+    """The pagination metadata."""
 
 
 class CursorReference(BaseModel, Generic[CURSOR_VALUE]):
@@ -103,42 +89,26 @@ class CursorReference(BaseModel, Generic[CURSOR_VALUE]):
 
 
 class CursorPageInfo(BaseModel):
-    """
-    Cursor-paginated query metadata.
-
-    :param items_per_page: The maximum number of items in a page.
-    :type items_per_page: int
-    :param total_items: The total items in all the pages.
-    :type total_items: int
-    :param has_next_page: True if there is a next page.
-    :type has_next_page: bool
-    :param has_previous_page: True if there is a previous page.
-    :type has_previous_page: bool
-    :param start_cursor: The cursor pointing to the first item in the page,
-    if at least one item is returned.
-    :type start_cursor: CursorReference | None
-    :param end_cursor: The cursor pointing to the last item in the page,
-    if at least one item is returned.
-    :type end_cursor: CursorReference | None
-    """
+    """Cursor-paginated query metadata."""
 
     items_per_page: int
+    """The maximum number of items in a page."""
     total_items: int
+    """The total items in all the pages."""
     has_next_page: bool = False
+    """True if there is a next page."""
     has_previous_page: bool = False
+    """True if there is a previous page."""
     start_cursor: CursorReference | None = None
+    """The cursor of the first item in the page, if the page has items."""
     end_cursor: CursorReference | None = None
+    """The cursor of the last item in the page, if the page has items."""
 
 
 class CursorPaginatedResult(BaseModel, Generic[MODEL]):
-    """
-    The result of a cursor paginated query.
-
-    :param items: The models returned by the query
-    :type items: list[MODEL]
-    :param page_info: The pagination metadata
-    :type page_info: CursorPageInfo
-    """
+    """The result of a cursor paginated query."""
 
     items: list[MODEL]
+    """The models returned by the query."""
     page_info: CursorPageInfo
+    """The pagination metadata."""

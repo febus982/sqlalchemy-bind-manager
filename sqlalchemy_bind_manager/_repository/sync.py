@@ -295,20 +295,17 @@ class SQLAlchemyRepository(
 
         E.g.
 
-            # find all models with name = John
-            paginated_find(search_params={"name":"John"})
-
             # find first 50 models with name = John
             paginated_find(50, search_params={"name":"John"})
 
             # find 50 models with name = John, skipping 2 pages (100)
             paginated_find(50, 3, search_params={"name":"John"})
 
-            # find all models ordered by `name` column
-            paginated_find(order_by=["name"])
+            # find the first 10 models ordered by `name` column
+            paginated_find(10, order_by=["name"])
 
-            # find all models with reversed order by `name` column
-            paginated_find(order_by=[("name", "desc")])
+            # find the first 10 models in reverse order of the `name` column
+            paginated_find(10, order_by=[("name", "desc")])
 
         :param items_per_page: Number of models to retrieve
         :param page: Page to retrieve
@@ -342,9 +339,6 @@ class SQLAlchemyRepository(
         do include pagination metadata.
 
         E.g.
-
-            # finds all models with name = John
-            cursor_paginated_find(search_params={"name":"John"})
 
             # finds first 50 models with name = John
             cursor_paginated_find(50, search_params={"name":"John"})

@@ -79,7 +79,8 @@ class UnmappedPropertyError(Exception):
 
 class NoActiveTransactionError(Exception):
     """
-    Raised when the session of a unit of work is requested outside of a transaction.
+    Raised when the session, a repository, a savepoint or `after_commit()` of a
+    unit of work is used outside of a transaction.
     """
 
     pass

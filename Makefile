@@ -1,4 +1,4 @@
-.PHONY: dev-dependencies update-dependencies test docs fix check typing lint format ci-test ci-coverage qlty
+.PHONY: dev-dependencies update-dependencies test docs fix check typing lint format ci-test ci-coverage
 
 #########################
 ###### dev commands #####
@@ -17,9 +17,6 @@ fix:
 	uv run ruff format .
 	uv run ruff check . --fix
 	uv run ruff format .
-
-qlty:
-	qlty smells --all
 
 check:
 	uv run tox
@@ -41,4 +38,4 @@ ci-test:
 	uv run pytest
 
 ci-coverage:
-	uv run pytest --cov --cov-report lcov
+	uv run pytest --cov

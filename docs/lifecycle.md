@@ -1,75 +1,80 @@
-/// admonition | This page still describes version 0
-    type: warning
+# Components life cycle
 
-Repositories and units of work changed in v1. See the [migration guide](migration-v1.md).
+/// admonition | Version 1
+    type: note
+
+This page describes version 1, still in development. See the [migration guide](migration-v1.md).
 ///
 
-## When should you create each component?
+| Component | Create it | Share it between threads and tasks |
+|---|---|---|
+| `SQLAlchemyBindManager` | once, when the application starts | yes |
+| Models | once, when their module is imported | yes |
+| Unit of work | once, with the bind | yes |
+| `active_uow`, yielded by `transaction()` | for each transaction | no |
+| Repositories | never: the unit of work builds them in each transaction | no |
 
-### Bind manager
+## Bind manager
 
-The `SQLAlchemyBindManager` object holds all the SQLAlchemy Engines, which
-are supposed to be global objects, therefore it should be created on application
-startup and be globally accessible.
-
-From SQLAlchemy documentation:
+The `SQLAlchemyBindManager` holds the SQLAlchemy engines, which are meant to last as long as the application.
+From the SQLAlchemy documentation:
 
 > The Engine is intended to normally be a permanent fixture established up-front
 > and maintained throughout the lifespan of an application.
 
-Use it as a context manager around the execution of your application, to
+Create it when the application starts, and use it as a context manager around the execution of your application, to
 [close the connections on shutdown](manager/config.md#bind-engines-lifecycle).
 
-### Models
+## Models
 
-Models are mapped once per process, usually when their module is imported, and don't depend on the
-bind manager. If you need to create the manager again, for example in each test or when an
-application restarts in the same process, [provide the same metadata](manager/models.md) to the new one.
+Models are mapped once per process, usually when their module is imported, and don't depend on the bind manager. If
+you need to create the manager again, for example in each test or when an application restarts in the same process,
+[provide the same metadata](manager/models.md) to the new one.
 
-### Repositories
+## Unit of work
 
-[SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/session_basics.html#when-do-i-construct-a-session-when-do-i-commit-it-and-when-do-i-close-it)
-recommends we create `Session` object at the beginning of a logical operation where
-database access is potentially anticipated.
+The [unit of work](repository/uow.md) you create holds only the bind, and has no session. Create it once, in a module
+or in your dependency injection container, and share it between threads and asyncio tasks:
 
-The repository keeps a `Session` object scoped to its lifecycle to avoid unnecessary queries,
-and executes a transaction for each _operation_ to maintain isolation. This means you can create
-a repository object almost whenever you want, as long as you don't run parallel operations.
+```python
+uow = AppUnitOfWork([sa_manager.get_async_bind()])
+```
 
-The repository is safe in multithreaded applications and in concurrent asyncio tasks, this means
-that potentially you can save it in a global variable, and it will have a different `Session`
-in each thread or asyncio task.
+Creating it is cheap, so scripts and tests can also create one where they need it.
 
-Even if the repository can be used with concurrency or parallelism, remember SQLAlchemy models
-belong to a single `Session`, so sharing the same models in multiple threads or asyncio tasks
-will cause problems.
+## Transactions
 
-What you can do is:
+Each call to `uow.transaction()` creates a session, and yields an active unit of work, `active_uow`, that belongs to
+that block. The session is closed, and its connection goes back to the pool, when the block ends.
 
-* Save the repositories in global variables and start a thread / asyncio task to handle
-  a scoped request (e.g. one thread per HTTP request)
+[SQLAlchemy recommends](https://docs.sqlalchemy.org/en/20/orm/session_basics.html#when-do-i-construct-a-session-when-do-i-commit-it-and-when-do-i-close-it)
+keeping the session life cycle separate from the functions that access the data. Open the transaction at the start
+of a logical operation, such as a use case, a CLI command or a message handler, and pass `active_uow` to the code that
+runs inside it. See [Depend on the repositories you use](repository/dependency_injection.md).
 
-What you should not do is:
+Don't keep `active_uow` after its block, and don't use it from several tasks or threads at the same time: give each
+task its own transaction.
 
-* Get a list of models
-* Save the models using `save()` in parallel threads / tasks (each task will have a different session)
+/// tip | Keep transactions short
 
-/// warning | Remember: Concurrent writes to the db can cause undesired scenarios like locks and deadlocks!
-
+A transaction holds a database connection until its block ends. Do slow work, such as calls to other services,
+before or after the block.
 ///
 
-/// tip | The recommendation is to try to use a single repository instance, where possible.
+## Repositories
 
-For example a strategy similar to this would be optimal, if possible:
+Don't create repositories yourself, and don't keep them in global variables: declare them on the unit of work class,
+and use them as `active_uow.books`. The repository is built the first time the block uses it, and belongs to that
+transaction.
 
-* Create repositories
-* Retrieve all the models you need
-* Do the changes you need, as per business logic, eventually using multiple threads / tasks
-* Save all the changed models as needed
+[Repositories built with a bind](repository/usage.md#repositories-built-with-a-bind) have no session of their own:
+each call opens and closes a transaction. They can be created once and shared, but models they return are detached,
+and two calls never share a transaction.
 
-///
+## Models and sessions
 
-### Unit of work
+A model belongs to the session that loaded it. After the block, it is detached: the attributes that were loaded stay
+readable, because the bind manager sets `expire_on_commit=False`, but relationships that were not loaded raise.
 
-The Unit of Work session management follows the **same exact rules as the repository**,
-therefore you should approach the creation af a `UnitOfWork` object in the same way.
+Don't share models loaded in one transaction with other threads or tasks while the transaction is open. To change a
+model loaded in an earlier block, save it in a new block, without loading the same row again there.

@@ -13,10 +13,10 @@ Most application code can be tested without a database. What to use depends on w
 | an object with repositories, such as `active_uow`, typed with a protocol | any object with those attributes, holding [repository mocks](#code-that-receives-a-repository) |
 | the unit of work, and opens its own transactions, even to use a single repository | [`FakeUnitOfWork`](#code-that-opens-transactions) |
 | a repository, for example one built with a bind | a [repository mock](#code-that-receives-a-repository) |
+| nothing to replace: it is a repository, or runs SQL with `use_session()` | the real unit of work and a [test database](#repositories-and-sql) |
 
 Prefer passing the unit of work, even to code that uses a single repository: see
 [why](#code-that-reads-or-writes-a-single-repository).
-| nothing to replace: it is a repository, or runs SQL with `use_session()` | the real unit of work and a [test database](#repositories-and-sql) |
 
 The examples on this page use these models and this unit of work:
 
@@ -158,7 +158,7 @@ tests all of them:
 - **`transaction(read_only=True)`** rolls back at the end, and makes an accidental write raise instead of
   being committed. A repository built with a bind commits every call, reads included.
 - **The code decides where a transaction starts and ends.** Several calls can commit together, or fail
-  together, and read from the same snapshot. With a bind, each call is a transaction of its own.
+  together. With a bind, each call is a transaction of its own.
 - **Adding a second repository later** is a new slot on the unit of work, not a new constructor parameter.
 
 ## Code that receives a repository

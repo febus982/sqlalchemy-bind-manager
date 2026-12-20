@@ -3,8 +3,7 @@
 /// admonition | Version 1 is in development
     type: warning
 
-This page lists the changes already available in v1, and grows with each one.
-The [V1 redesign](designs/v1-redesign.md#breaking-changes) describes the ones still to come.
+This page lists every change needed to upgrade from v0. It is reviewed again before v1 is released.
 ///
 
 ## Update SQLAlchemy
@@ -202,7 +201,7 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 
 | v0 | v1 |
 |---|---|
-| `Repository(bind)`, committing on each call | `Repository(bind=...)`, still committing on each call, or `with uow.transaction() as active_uow:` to commit once at the end |
+| `Repository(bind)`, committing on each call | a repository declared on a unit of work, used in `with uow.transaction() as active_uow:` and committed once at the end, or `Repository(bind=...)`, still committing on each call |
 | `Repository(session=...)` | a repository declared on the unit of work, used as `active_uow.books` |
 | `from sqlalchemy_bind_manager.repository import UnitOfWork` | `from sqlalchemy_bind_manager.uow import UnitOfWork` |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
@@ -213,6 +212,14 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 
 Repositories run in a transaction of a unit of work, which commits when its block ends without errors, and
 rolls back otherwise. A repository built with a bind still runs each call in its own transaction, as in v0.
+
+/// tip | Move to a unit of work
+
+`Repository(bind=...)` is the shortest upgrade, but we recommend moving to a unit of work, even for code that uses
+a single repository: it types the repositories, lets the code decide where each transaction starts and ends, adds
+read-only transactions and after-commit hooks, and can be replaced by `FakeUnitOfWork` in tests. See
+[Units of work](#units-of-work).
+///
 
 ### Imports
 
@@ -255,8 +262,8 @@ A repository built with a bind is the shortest upgrade, but a [unit of work](#un
 more control, at the cost of a class declaration:
 
 * `transaction(read_only=True)` rolls back at the end and refuses writes. With a bind, reads commit.
-* The code decides where a transaction ends: several calls can commit or fail together, and read from one
-  snapshot. With a bind, each call is a transaction of its own.
+* The code decides where a transaction ends: several calls can commit or fail together. With a bind, each call
+  is a transaction of its own.
 * Code that receives the unit of work can be tested with `FakeUnitOfWork`, see [Testing](testing.md).
 ///
 
@@ -284,7 +291,7 @@ What you change, or may notice:
   task's session in v0.
 * A custom method is one transaction: the calls it makes on `self`, and its `_get_session()` blocks, share it.
   In v0, each was a transaction of its own. See
-  [Extending the repository](designs/v1-redesign.md#extending-the-repository).
+  [Custom repositories](repository/custom.md#methods-share-the-transaction).
 
 Each call is a separate transaction: if the second of two calls fails, the first stays committed. When the
 calls must succeed or fail together, declare the repository on a unit of work class, and use it on the object
@@ -423,7 +430,7 @@ call `session.flush()` inside the block, as `save()` does.
 
 `self._get_session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
 same transaction. A custom method must not `yield` inside it, see
-[methods that yield results](designs/v1-redesign.md#methods-that-yield-results).
+[methods that yield results](repository/custom.md#methods-that-yield-results).
 
 If your subclass has its own `__init__`, it must accept the active unit of work as the `uow` keyword and pass it on with
 `super().__init__(uow=uow)`, because slots build repositories with `uow=`. To also allow repositories built with a

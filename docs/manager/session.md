@@ -1,11 +1,13 @@
-Using the session is the same as standard SQLAlchemy, except that you have to begin
-the transaction explicitly. The recommended approach is using the `get_session()` and
-`session.begin()` context managers, so you don't need to manage the session life cycle.
+`get_session()` returns a session that can be used exactly like a plain SQLAlchemy session, except that you have
+to begin the transaction explicitly. The recommendation, however, is to use a [unit of work](../repository/uow.md):
+it creates and closes the session for you, with typed repositories, read-only transactions and after-commit hooks.
+
+When you need a plain session, use the `get_session()` and `session.begin()` context managers, so you don't need to
+manage the session life cycle:
 
 ```python
 # Persist an object
-o = ImperativeModel()
-o.name = "John"
+o = MyModel(name="John")
 with sa_manager.get_session() as session, session.begin():
     session.add(o)
 
@@ -73,19 +75,6 @@ do_something()
 As long as the `session` variable has no global scope it will be safe.
 ///
 
-If you truly need to have a long-lived session in a variable with global scope,
-you'll need to use a scoped session like this:
-
-```python
-from sqlalchemy.orm import scoped_session
-
-session = scoped_session(sa_manager.get_sync_bind().session_class)
-```
-
-Handling the life cycle of scoped sessions is not supported by this documentations.
-Please refer to [SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/contextual.html)
-about this.
-
-/// tip | The unit of work will handle the session life cycle for you
-
-///
+To share a session between the functions of one operation, use a [unit of work](../repository/uow.md): each
+`transaction()` block has its own session, also when blocks run concurrently in different threads or tasks, and
+closes it when the block ends.

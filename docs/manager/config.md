@@ -14,9 +14,9 @@ config = SQLAlchemyConfig(
 sa_manager = SQLAlchemyBindManager(config)
 ```
 
-The `engine_url` and `engine_options` dictionaries accept the same parameters as SQLAlchemy [create_engine()](https://docs.sqlalchemy.org/en/14/core/engines.html#sqlalchemy.create_engine)
+The `engine_url` and the `engine_options` dictionary accept the same parameters as SQLAlchemy [create_engine()](https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine)
 
-The `session_options` dictionary accepts the same parameters as SQLALchemy [sessionmaker()](https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker)
+The `session_options` dictionary accepts the same parameters as SQLAlchemy [sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker)
 
 Once the bind manager is initialised we can retrieve the bind using one of these methods:
 
@@ -29,10 +29,11 @@ kinds: it returns all the binds in a dictionary, by name.
 The `SQLAlchemyBind` class has the following attributes:
 
 * `engine`: The initialised SQLALchemy `Engine`
-* `session_class`: The class built by [sessionmaker()](https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker), either `Session` or `AsyncSession`
+* `session_class`: The session factory, a [sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker) for synchronous binds, or an [async_sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#sqlalchemy.ext.asyncio.async_sessionmaker) for asynchronous binds
 * `metadata`: The `MetaData` provided to the manager for this bind, or `None`. See [models setup](models.md)
 
-The `SQLAlchemyBindManager` provides the `get_session` helper method to get a `Session` object without using the `SQLAlchemyBind`.
+`get_session()` returns a plain `Session` or `AsyncSession`, outside any unit of work: you manage its transaction and
+its life cycle, see [Session usage](session.md). Prefer a [unit of work](../repository/uow.md) for application code.
 
 ### Using models after a commit
 
@@ -82,7 +83,7 @@ config = {
 sa_manager = SQLAlchemyBindManager(config)
 ```
 
-All the `SQLAlchemyBindManager` helper methods accept the `bind_name` optional parameter:
+These `SQLAlchemyBindManager` methods accept the optional `bind_name` parameter:
 
 * `get_sync_bind(bind_name="default")`
 * `get_async_bind(bind_name="default")`
@@ -138,8 +139,9 @@ The engines are disposed also when the block raises an exception, and the except
 | Only synchronous | Supported | Supported |
 | Only asynchronous, or both kinds | Raises `UnsupportedBindError` | Supported |
 
-Close the sessions you use before leaving the block: disposing an engine doesn't close the connections
-that are still in use.
+Let transactions end before leaving the block: disposing an engine doesn't close the connections still in use.
+A [unit of work](../repository/uow.md) closes its session when the `transaction()` block ends. Close the sessions
+you get from `get_session()` yourself, and wait for background tasks and open streams to finish.
 
 The same manager can be entered again, because SQLAlchemy engines open new connections when they are used
 after disposal. This allows a global manager to be used by an application that restarts in the same process,

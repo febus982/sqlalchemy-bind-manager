@@ -1,7 +1,7 @@
 nav:
   - Home: index.md
   - Bind manager: manager
-  - Repository: repository
+  - Unit of work and repositories: repository
   - Components life cycle: lifecycle.md
   - Testing: testing.md
   - Migrating to v1: migration-v1.md
