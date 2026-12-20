@@ -323,12 +323,18 @@ class SQLAlchemyAsyncRepository(Generic[MODEL], BaseRepository[MODEL]):
         ...
 ```
 
-The repository holds its active unit of work, not a session, and follows one rule everywhere:
+The repository holds the transaction it was given with `tx=`, as `self._tx`, not a session. Its
+methods follow one rule everywhere:
 
 - **never** begin, commit, roll back or close
 - **always** flush on write (`save`, `save_many`, `delete`, `delete_many`), so primary keys
   are populated and integrity errors raise at the call site
 - reads neither commit nor flush beyond SQLAlchemy's autoflush
+
+A repository built with `bind=` holds a unit of work of its own instead, as `self._own_uow`, and
+only `_session()` and `_transaction()` open its transactions, see
+[Repositories built with a bind](#repositories-built-with-a-bind). Exactly one of the two
+attributes is set.
 
 `save_many()` and `delete_many()` turn their input into a list before validating it. Today,
 validation consumes a generator, so nothing is saved or deleted and no error is raised.

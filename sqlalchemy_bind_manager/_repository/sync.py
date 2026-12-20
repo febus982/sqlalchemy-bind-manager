@@ -26,6 +26,7 @@ from typing import (
     Generic,
     Literal,
     Self,
+    cast,
 )
 
 from sqlalchemy import select
@@ -52,9 +53,10 @@ class SQLAlchemyRepository(
     Generic[MODEL],
     BaseRepository[MODEL],
 ):
-    _uow: UnitOfWork
-    # True when built with a bind: each `_session()` block is a transaction
-    _owns_uow: bool
+    # Exactly one is set: the caller's transaction, built with `tx=`, or a
+    # unit of work of the repository's own, built with `bind=`
+    _tx: UnitOfWork | None
+    _own_uow: UnitOfWork | None
 
     def __init__(
         self,
@@ -83,10 +85,10 @@ class SQLAlchemyRepository(
             # Fails here instead of at the first query. The session is not
             # kept, so the repository can't be used after the block.
             _ = tx.session
-            self._uow, self._owns_uow = tx, False
+            self._tx, self._own_uow = tx, None
         elif tx is None and bind is not None:
             super().__init__(model_class=model_class)
-            self._uow, self._owns_uow = UnitOfWork([bind]), True
+            self._tx, self._own_uow = None, UnitOfWork([bind])
         else:
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
 
@@ -110,14 +112,15 @@ class SQLAlchemyRepository(
             bind, if a block of the same repository is already open in this
             thread: use `_transaction()` to run several operations
         """
-        if self._owns_uow:
-            with (
-                self._uow.transaction(read_only=read_only) as tx,
-                tx._session() as session,
-            ):
+        if self._own_uow is None:
+            # Built with `tx=`: the constructor sets exactly one of the two
+            with cast(UnitOfWork, self._tx)._session() as session:
                 yield session
         else:
-            with self._uow._session() as session:
+            with (
+                self._own_uow.transaction(read_only=read_only) as tx,
+                tx._session() as session,
+            ):
                 yield session
 
     @contextmanager
@@ -143,15 +146,15 @@ class SQLAlchemyRepository(
         :return: a context manager that yields a repository bound to the
             transaction
         """
-        if not self._owns_uow:
+        if self._own_uow is None:
             yield self
             return
-        # A new unit of work, not `self._uow`: a generator paused inside the
+        # A new unit of work, not `self._own_uow`: a generator paused inside the
         # block leaves its transaction marked as active in the caller's
         # context, where it would refuse the repository's other calls.
-        with UnitOfWork([self._uow._bind]).transaction(read_only=read_only) as tx:
+        with UnitOfWork([self._own_uow._bind]).transaction(read_only=read_only) as tx:
             bound = copy.copy(self)
-            bound._uow, bound._owns_uow = tx, False
+            bound._tx, bound._own_uow = tx, None
             yield bound
 
     def get(self, identifier: PRIMARY_KEY) -> MODEL:

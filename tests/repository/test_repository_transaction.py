@@ -98,4 +98,4 @@ async def test_bind_repository_stays_independent(
     async with sync_async_cm_wrapper(bind_repo._transaction()):
         pass
     await sync_async_wrapper(bind_repo.save(model_class(name="a")))
-    assert bind_repo._owns_uow
+    assert bind_repo._own_uow is not None
