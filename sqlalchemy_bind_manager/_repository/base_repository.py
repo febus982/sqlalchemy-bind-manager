@@ -26,6 +26,7 @@ from typing import (
     Generic,
     Literal,
     Self,
+    TypeGuard,
 )
 
 from sqlalchemy import asc, desc, func, select
@@ -55,7 +56,7 @@ UOW_REQUIRED_MESSAGE = (
 WRAPPED_MARK = "__sqlalchemy_bind_manager_wrapped__"
 
 
-def is_mapped_class(class_: object) -> bool:
+def is_mapped_class(class_: object) -> TypeGuard[type[Any]]:
     """
     :param class_: the object to check
     :return: True if it is a class mapped in SQLAlchemy

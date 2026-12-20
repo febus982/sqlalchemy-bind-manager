@@ -106,7 +106,10 @@ class RepositorySlot(SlotBase, Generic[R]):
         return cast(R, instance._repositories[self])
 
 
-def _factory(target: object, generic: type[Any]) -> Callable[[Any], Any]:
+def _factory(
+    target: object,
+    generic: type[SQLAlchemyRepository[Any]] | type[SQLAlchemyAsyncRepository[Any]],
+) -> Callable[[Any], Any]:
     """
     :param target: a mapped model, or a repository class that sets `_model`
     :param generic: the repository class to build for a model, which a
@@ -131,9 +134,7 @@ def _factory(target: object, generic: type[Any]) -> Callable[[Any], Any]:
                 f"{target.__name__} must set `_model` to a mapped class "
                 "to be used in a slot, or pass the model instead."
             )
-        # A subclass of `generic`, checked above: mypy only narrows to BaseRepository
-        repository_class = cast(type[Any], target)
-        return lambda uow: repository_class(uow=uow)
+        return lambda uow: target(uow=uow)
     if not is_mapped_class(target):
         raise InvalidModelError(
             f"{target!r} is neither a mapped model nor a repository class "
