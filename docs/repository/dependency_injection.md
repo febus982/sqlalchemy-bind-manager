@@ -187,7 +187,7 @@ async def test_reserve_commits() -> None:
 
 - `fake.uow` is typed as `AppUnitOfWork`, so it can be passed wherever the application's unit of work is
   expected.
-- `fake.repos.books` is the stand-in for the `books` slot: by default a mock built by `mock_repository()`
+- `fake.repos.books` is the stand-in for the `books` slot: by default a mock built with `create_autospec`
   from the class the slot declares, so a misspelled method or a wrong call signature raises. `fake.repos` is
   typed as `Any`, so mock attributes such as `get.return_value` type check. Every return value is set by
   the test, `save()` included: the real one can populate primary keys and defaults, so the mock doesn't
@@ -204,10 +204,10 @@ so attributes set by a custom `__init__` are missing. The same class fakes a syn
 ### Code that receives a repository
 
 Code that receives a repository, such as one built with a bind, is tested with a mock of that repository.
-`mock_repository()` builds the same mocks the fake unit of work uses for its slots:
+Build it with `create_autospec` from the standard library, as the fake unit of work does for its slots:
 
 ```python
-from sqlalchemy_bind_manager.testing import mock_repository
+from unittest.mock import create_autospec
 
 
 class BookCatalog:
@@ -225,14 +225,17 @@ catalog = BookCatalog(
 
 
 async def test_reserved_book_is_unavailable() -> None:
-    books = mock_repository(SQLAlchemyAsyncRepository)
+    books = create_autospec(SQLAlchemyAsyncRepository, instance=True)
     books.get.return_value = BookModel(id=1, available=False)
 
     assert not await BookCatalog(books).is_available(book_id=1)
     books.get.assert_awaited_once_with(1)
 ```
 
-Pass a custom repository class to mock its own methods too: `mock_repository(OrderRepository)`.
+`instance=True` mocks an object of the class rather than the class itself. The mock has the methods of the
+class with their signatures, so a misspelled method or a wrong call signature raises, and async methods
+return awaitables. Pass a custom repository class to mock its own methods too:
+`create_autospec(OrderRepository, instance=True)`.
 
 /// warning | What the fakes can't tell you
 

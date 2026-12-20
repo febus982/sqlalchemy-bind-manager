@@ -39,7 +39,6 @@ from sqlalchemy_bind_manager.repository import (
 )
 from sqlalchemy_bind_manager.testing import (
     FakeUnitOfWork,
-    mock_repository,
 )
 from sqlalchemy_bind_manager.uow import (
     AsyncUnitOfWork,
@@ -241,55 +240,6 @@ async def test_return_values_are_left_to_the_test(make_fake, sync_async_wrapper)
     saved = BookModel(book_id=2)
     repo.save.return_value = saved
     assert await sync_async_wrapper(repo.save(book)) is saved
-
-
-# mock_repository()
-
-
-@pytest.fixture
-def repository_classes(is_async):
-    if is_async:
-        return SQLAlchemyAsyncRepository, AsyncOrderRepository
-    return SQLAlchemyRepository, OrderRepository
-
-
-async def test_mock_repository_of_a_generic_class(
-    repository_classes, sync_async_wrapper
-):
-    generic, _ = repository_classes
-    books = mock_repository(generic)
-    book = BookModel(book_id=1)
-    books.get.return_value = book
-
-    assert isinstance(books, generic)
-    assert await sync_async_wrapper(books.get(1)) is book
-    books.save.assert_not_called()
-
-
-async def test_mock_repository_of_a_custom_class(
-    repository_classes, sync_async_wrapper
-):
-    _, custom = repository_classes
-    orders = mock_repository(custom)
-    orders.find_open.return_value = []
-
-    assert isinstance(orders, custom)
-    assert await sync_async_wrapper(orders.find_open(3)) == []
-    with pytest.raises(TypeError):
-        orders.find_open(3, 4)
-    with pytest.raises(AttributeError):
-        orders.find_opne
-
-
-def test_mock_repositories_are_independent(repository_classes):
-    generic, _ = repository_classes
-    assert mock_repository(generic) is not mock_repository(generic)
-
-
-@pytest.mark.parametrize("wrong", [BookModel, BookModel(), object, "books"])
-def test_mock_repository_of_a_non_repository_raises(wrong):
-    with pytest.raises(TypeError, match="mock_repository"):
-        mock_repository(wrong)
 
 
 # Stand-ins
@@ -559,7 +509,7 @@ async def test_documented_examples_run():
 
 
 def test_exports():
-    assert sorted(testing.__all__) == ["FakeUnitOfWork", "mock_repository"]
+    assert testing.__all__ == ["FakeUnitOfWork"]
 
 
 def test_runtime_package_does_not_import_testing():

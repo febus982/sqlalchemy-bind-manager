@@ -902,7 +902,7 @@ been converted to a 500 response, so the block exits cleanly and commits a faile
 
 ### Testing
 
-`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork` and `mock_repository()`, to test
+`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork`, to test
 application code without a database and without patching. The runtime package never imports it.
 
 ```python
@@ -947,7 +947,7 @@ detection of writes in a read-only transaction, and the concurrency guard inside
 ///
 
 Code that receives a repository, such as one built with a bind, needs no unit of work:
-`mock_repository(BookRepository)` builds the same mock the fakes use for a slot. A fake bind would not
+`create_autospec(BookRepository, instance=True)` builds the same mock the fakes use for a slot. A fake bind would not
 help, because a repository built with a bind creates a unit of work of its own, which requires a real one.
 
 Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol

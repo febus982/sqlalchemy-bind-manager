@@ -5,7 +5,7 @@ The example of docs/repository/dependency_injection.md, checked by
 
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, create_autospec
 
 import pytest
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -15,7 +15,7 @@ from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyAsyncRepositoryInterface,
 )
-from sqlalchemy_bind_manager.testing import FakeUnitOfWork, mock_repository
+from sqlalchemy_bind_manager.testing import FakeUnitOfWork
 from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, async_repository
 
 
@@ -140,7 +140,7 @@ def make_catalog(sa_manager: SQLAlchemyBindManager) -> BookCatalog:
 
 
 async def test_reserved_book_is_unavailable() -> None:
-    books = mock_repository(SQLAlchemyAsyncRepository)
+    books = create_autospec(SQLAlchemyAsyncRepository, instance=True)
     books.get.return_value = BookModel(id=1, available=False)
 
     assert not await BookCatalog(books).is_available(book_id=1)

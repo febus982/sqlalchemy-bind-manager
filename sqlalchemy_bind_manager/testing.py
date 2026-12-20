@@ -40,17 +40,13 @@ from unittest.mock import create_autospec
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from sqlalchemy_bind_manager._repository import (
-    SQLAlchemyAsyncRepository,
-    SQLAlchemyRepository,
-)
 from sqlalchemy_bind_manager._unit_of_work import AsyncUnitOfWork, UnitOfWork
 from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork
 from sqlalchemy_bind_manager._unit_of_work.guard import NO_TRANSACTION_MESSAGE
 from sqlalchemy_bind_manager._wiring import RepositorySlot
 from sqlalchemy_bind_manager.exceptions import NoActiveTransactionError
 
-__all__ = ["FakeUnitOfWork", "mock_repository"]
+__all__ = ["FakeUnitOfWork"]
 
 U = TypeVar("U", bound=UnitOfWork | AsyncUnitOfWork)
 
@@ -108,38 +104,6 @@ def _no_session(self: BaseUnitOfWork[Any, Any, Any]) -> NoReturn:
         "A fake unit of work has no session: test the code that uses "
         "use_session() with the real unit of work and a test database."
     )
-
-
-def mock_repository(
-    repository_class: type[SQLAlchemyRepository[Any]]
-    | type[SQLAlchemyAsyncRepository[Any]],
-) -> Any:
-    """
-    Builds a mock of a repository, with the signatures of its class: a
-    misspelled method or a wrong call signature raises, and async methods
-    return awaitables. Return values are set by the test: none is guessed,
-    not even for `save()`, whose real implementation can populate primary
-    keys and defaults.
-
-    Use it for code that receives a repository, such as one built with a
-    bind. The fake units of work use the same mocks for their slots.
-
-    :param repository_class: `SQLAlchemyRepository`,
-        `SQLAlchemyAsyncRepository`, or a subclass of either
-    :return: the mock, typed as `Any` so that mock attributes type check
-    :raises TypeError: if `repository_class` is not a repository class
-    """
-    if not (
-        isinstance(repository_class, type)
-        and issubclass(
-            repository_class, SQLAlchemyRepository | SQLAlchemyAsyncRepository
-        )
-    ):
-        raise TypeError(
-            "mock_repository() requires SQLAlchemyRepository, "
-            f"SQLAlchemyAsyncRepository or a subclass, got {repository_class!r}."
-        )
-    return create_autospec(repository_class, instance=True)
 
 
 def _slots(uow_class: type) -> dict[str, RepositorySlot[Any]]:
@@ -200,7 +164,7 @@ class FakeUnitOfWork(Generic[U]):
     in a transaction.
 
     Each repository slot is replaced by a stand-in, shared by all the
-    transactions: a mock built by `mock_repository()` from the class the slot
+    transactions: a mock built with `create_autospec` from the class the slot
     declares, unless one is given by slot name. Slots built by a custom
     factory need one.
     """
@@ -231,7 +195,7 @@ class FakeUnitOfWork(Generic[U]):
             self._check_name(name)
         self._counts = _Counts()
         self._stand_ins: dict[str, object] = {
-            name: mock_repository(slot.repository_class)
+            name: create_autospec(slot.repository_class, instance=True)
             for name, slot in self._slots.items()
             if slot.repository_class is not None
         }
@@ -297,7 +261,9 @@ class FakeUnitOfWork(Generic[U]):
         """
         The stand-ins, as attributes named like the slots:
         `fake.repos.books.get.return_value = book`. By default each one is
-        a mock built by `mock_repository()` from the class the slot declares.
+        a mock built with `create_autospec` from the class the slot declares,
+        so a misspelled method or a wrong call signature raises. Return values
+        are left to the test.
 
         Typed as `Any`, so that mock attributes type check. Reading a name
         that is not a slot raises `AttributeError`, and reading a slot with

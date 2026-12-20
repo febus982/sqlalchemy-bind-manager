@@ -163,7 +163,7 @@ manager don't connect to a database.
 
 Code that receives a unit of work can be tested without a database, and without patching, with
 `FakeUnitOfWork` from `sqlalchemy_bind_manager.testing`, and code that receives
-a repository with `mock_repository()`. See
+a repository with a mock built by `create_autospec`. See
 [Testing the domain](repository/dependency_injection.md#code-that-opens-transactions).
 
 ## Replace `dispose_engines()` with a context manager
