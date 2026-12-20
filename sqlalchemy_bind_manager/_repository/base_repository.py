@@ -19,7 +19,7 @@
 #  DEALINGS IN THE SOFTWARE.
 
 import inspect
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from typing import (
     Any,
@@ -80,6 +80,10 @@ class BaseRepository(Generic[MODEL], ABC):
         transaction of its own, on a copy of the repository bound to it.
         Inside the method, `self` is that copy, and its calls join the
         transaction.
+
+        :raises TypeError: if a public method can't run in the repository's
+            kind of transaction: a sync method of an async repository, or an
+            async one of a sync repository
         """
         super().__init_subclass__(**kwargs)
         for name in dir(cls):
@@ -90,19 +94,22 @@ class BaseRepository(Generic[MODEL], ABC):
                 or getattr(method, WRAPPED_MARK, False)
             ):
                 continue
-            wrapper = cls._wrap_method(method)
-            if wrapper is not None:
-                setattr(wrapper, WRAPPED_MARK, True)
-                setattr(cls, name, wrapper)
+            wrapper = cls._wrap_method_in_transaction(method)
+            setattr(wrapper, WRAPPED_MARK, True)
+            setattr(cls, name, wrapper)
 
     @staticmethod
-    def _wrap_method(method: Callable[..., Any]) -> Callable[..., Any] | None:
+    @abstractmethod
+    def _wrap_method_in_transaction(
+        method: Callable[..., Any],
+    ) -> Callable[..., Any]:
         """
         :param method: a public method of the class
         :return: the wrapper running it in a transaction of its own on a
-            repository built with a bind, or None to leave it unchanged
+            repository built with a bind
+        :raises TypeError: if the method can't run in this kind of
+            transaction
         """
-        return None
 
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         # Checked here because a subclass with its own constructor would raise

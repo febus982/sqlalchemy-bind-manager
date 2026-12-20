@@ -7,7 +7,10 @@ join it.
 import pytest
 
 from sqlalchemy_bind_manager.exceptions import TransactionAlreadyActiveError
-from sqlalchemy_bind_manager.repository import SQLAlchemyAsyncRepository
+from sqlalchemy_bind_manager.repository import (
+    SQLAlchemyAsyncRepository,
+    SQLAlchemyRepository,
+)
 
 
 def custom_repository(base_class, model_class):
@@ -30,10 +33,6 @@ def custom_repository(base_class, model_class):
             async def find(self, *args, **kwargs):
                 return await super().find(*args, **kwargs)
 
-            def bound_to(self):
-                # Not a coroutine: left as it is
-                return self
-
         return AsyncCustom
 
     class Custom(base_class):
@@ -51,10 +50,6 @@ def custom_repository(base_class, model_class):
 
         def find(self, *args, **kwargs):
             return super().find(*args, **kwargs)
-
-        async def bound_to(self):
-            # A coroutine: left as it is
-            return self
 
     return Custom
 
@@ -108,22 +103,98 @@ async def test_override_calling_super_runs_once(
 async def test_mixin_methods_are_wrapped(
     repository_class, model_class, sa_bind, stored, sync_async_wrapper, engine_events
 ):
-    mixin = custom_repository(repository_class, model_class)
+    if issubclass(repository_class, SQLAlchemyAsyncRepository):
 
-    class WithMixin(mixin):
-        pass
+        class AsyncMixin:
+            async def rename(self, model_id, name):
+                model = await self.get(model_id)
+                model.name = name
+                return await self.save(model)
+
+        mixin = AsyncMixin
+    else:
+
+        class Mixin:
+            def rename(self, model_id, name):
+                model = self.get(model_id)
+                model.name = name
+                return self.save(model)
+
+        mixin = Mixin
+
+    class WithMixin(mixin, repository_class):
+        _model = model_class
 
     engine_events.clear()
     await sync_async_wrapper(WithMixin(bind=sa_bind).rename(stored.model_id, "b"))
     assert engine_events == ["commit"]
 
 
-async def test_methods_of_the_other_kind_are_left_unchanged(custom_class, sa_bind):
-    repo = custom_class(bind=sa_bind)
-    result = repo.bound_to()
-    if not isinstance(result, custom_class):
-        result = await result
-    assert result is repo
+def test_sync_public_method_of_an_async_repository_is_refused(model_class):
+    with pytest.raises(TypeError, match=r"Books\.cache_key is not async") as error:
+
+        class Books(SQLAlchemyAsyncRepository):
+            _model = model_class
+
+            def cache_key(self, model_id):  # pragma: no cover
+                return f"book:{model_id}"
+
+    assert "every public method of an async repository must be" in str(error.value)
+
+
+def test_sync_generator_of_an_async_repository_is_refused(model_class):
+    with pytest.raises(TypeError, match=r"Books\.names is not async"):
+
+        class Books(SQLAlchemyAsyncRepository):
+            _model = model_class
+
+            def names(self):  # pragma: no cover
+                yield "a"
+
+
+@pytest.mark.parametrize("kind", ["coroutine", "async generator"])
+def test_async_public_method_of_a_sync_repository_is_refused(model_class, kind):
+    with pytest.raises(TypeError, match=r"Books\.names is async") as error:
+        if kind == "coroutine":
+
+            class Books(SQLAlchemyRepository):
+                _model = model_class
+
+                async def names(self):  # pragma: no cover
+                    return ["a"]
+
+        else:
+
+            class Books(SQLAlchemyRepository):
+                _model = model_class
+
+                async def names(self):  # pragma: no cover
+                    yield "a"
+
+    assert "Extend SQLAlchemyAsyncRepository" in str(error.value)
+
+
+async def test_methods_of_the_other_kind_are_allowed_when_protected(
+    repository_class, model_class, sa_bind
+):
+    if issubclass(repository_class, SQLAlchemyAsyncRepository):
+
+        class AsyncBooks(repository_class):
+            _model = model_class
+
+            def _cache_key(self, model_id):
+                return f"book:{model_id}"
+
+        assert AsyncBooks(bind=sa_bind)._cache_key(1) == "book:1"
+    else:
+
+        class Books(repository_class):
+            _model = model_class
+
+            async def _cache_key(self, model_id):
+                return f"book:{model_id}"
+
+        assert await Books(bind=sa_bind)._cache_key(1) == "book:1"
 
 
 def test_wrapper_keeps_the_method_name_and_docstring(custom_class):

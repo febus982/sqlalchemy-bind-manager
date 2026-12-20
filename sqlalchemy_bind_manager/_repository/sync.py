@@ -97,15 +97,23 @@ class SQLAlchemyRepository(
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
 
     @staticmethod
-    def _wrap_method(method: Callable[..., Any]) -> Callable[..., Any] | None:
+    def _wrap_method_in_transaction(
+        method: Callable[..., Any],
+    ) -> Callable[..., Any]:
         """
         :param method: a public method of the class
         :return: the wrapper running it in a transaction of its own on a
-            repository built with a bind, or None for a coroutine function,
-            which can't run in a sync transaction
+            repository built with a bind
+        :raises TypeError: if the method is async
         """
         if inspect.iscoroutinefunction(method) or inspect.isasyncgenfunction(method):
-            return None
+            raise TypeError(
+                f"{method.__qualname__} is async, and the public methods of a "
+                "sync repository must not be: a sync repository blocks the "
+                "event loop on every query. Extend SQLAlchemyAsyncRepository "
+                "for async methods, or make the method protected, with a name "
+                "starting with `_`."
+            )
         if inspect.isgeneratorfunction(method):
 
             @functools.wraps(method)

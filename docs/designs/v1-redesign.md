@@ -1006,8 +1006,15 @@ unit of work, on a copy of the repository bound to it, so `self` inside the meth
 `rename()` commits once, or rolls back both calls if one fails. Calling it inside another public
 method joins the outer one: it runs on the bound copy, which doesn't open transactions.
 
-- Coroutine functions and async generators are wrapped on an async repository, plain functions and
-  generators on a sync one. Methods of the other kind, and protected methods, are left as they are.
+- Every public method of an async repository must be async: a coroutine or an async generator
+  function. A sync one would have to become a coroutine to run in an async transaction, which would
+  change what it returns, so defining it raises a `TypeError` that names the method.
+- Every public method of a sync repository must be sync: a plain function or a generator. An async
+  one would block the event loop on every query, and an async application should extend
+  `SQLAlchemyAsyncRepository` instead. Defining it raises a `TypeError` too. A sync repository used
+  from async code runs in a worker thread, through `asyncio.to_thread()`, where its methods are sync.
+- Protected methods, whose names start with `_`, are not wrapped and can be of either kind, such as a
+  sync helper that builds a query in an async repository.
 - Methods inherited from mixins are wrapped too, on the class that inherits them.
 - Generator methods use a new unit of work for each call instead of the repository's own, so that
   a stream paused between results doesn't block the repository's other calls.
