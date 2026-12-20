@@ -175,20 +175,20 @@ from sqlalchemy_bind_manager.testing import FakeUnitOfWork
 
 async def test_reserve_commits() -> None:
     fake = FakeUnitOfWork(AppUnitOfWork)
-    fake.repo("books").get.return_value = BookModel(id=1, available=True)
+    fake.repos.books.get.return_value = BookModel(id=1, available=True)
 
     book = await BookService(fake.uow).reserve(book_id=1)
 
     assert not book.available
-    fake.repo("books").save.assert_awaited_once_with(book)
+    fake.repos.books.save.assert_awaited_once_with(book)
     assert fake.commits == 1
 ```
 
 - `fake.uow` is typed as `AppUnitOfWork`, so it can be passed wherever the application's unit of work is
   expected.
-- `fake.repo(name)` is the stand-in for a repository slot: by default a mock created with
-  `create_autospec` from the class the slot declares, so a misspelled method or a wrong call signature
-  raises. `save()` and `save_many()` return what they were given, and every other return value is set by
+- `fake.repos.books` is the stand-in for the `books` slot: by default a mock built by `mock_repository()`
+  from the class the slot declares, so a misspelled method or a wrong call signature raises. `fake.repos` is
+  typed as `Any`, so mock attributes such as `get.return_value` type check. `save()` and `save_many()` return what they were given, and every other return value is set by
   the test.
 - To use your own stand-in, pass it by slot name: `FakeUnitOfWork(AppUnitOfWork, books=my_books)`.
   This is required for a `RepositorySlot` built by a custom factory, whose class is not known.

@@ -17,12 +17,12 @@ class CreateOrder:
 def check_async() -> None:
     fake = FakeUnitOfWork(AppUnitOfWork)
     assert_type(fake.uow, AppUnitOfWork)
-    assert_type(fake.repo("books"), Any)
+    assert_type(fake.repos.books, Any)
     assert_type(fake.commits, int)
     assert_type(fake.rollbacks, int)
     CreateOrder(fake.uow)
     # Mock attributes type check
-    fake.repo("books").get.return_value = None
+    fake.repos.books.get.return_value = None
 
 
 def check_sync() -> None:

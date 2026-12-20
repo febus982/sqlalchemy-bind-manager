@@ -909,18 +909,18 @@ application code without a database and without patching. The runtime package ne
 from sqlalchemy_bind_manager.testing import FakeUnitOfWork
 
 fake = FakeUnitOfWork(AppUnitOfWork)
-fake.repo("books").get.return_value = BookModel(book_id=1)
+fake.repos.books.get.return_value = BookModel(book_id=1)
 
 await CreateOrder(fake.uow)(book_id=1)
 
-fake.repo("orders").save.assert_awaited_once()
+fake.repos.orders.save.assert_awaited_once()
 assert fake.commits == 1
 ```
 
 | Member | Purpose |
 |---|---|
 | `fake.uow` | the object to inject, statically typed as `AppUnitOfWork` |
-| `fake.repo(name)` | the stand-in for a slot, typed as `Any` so that mock attributes type check |
+| `fake.repos.books` | the stand-in for the `books` slot; `fake.repos` is typed as `Any` so that mock attributes type check |
 | `fake.commits`, `fake.rollbacks` | how many transactions ended each way, a read-only exit being a rollback |
 
 - **Repositories are mocked automatically**, with `create_autospec` on the class each slot declares.
@@ -930,7 +930,7 @@ assert fake.commits == 1
 - **A stand-in can be supplied by slot name**: `FakeUnitOfWork(AppUnitOfWork, books=my_fake)`.
   This is required for a `RepositorySlot` with a custom factory, because its class is not known. Using
   such a slot without one raises an error that says so.
-- **An unknown slot name raises immediately**, in the constructor and in `repo()`.
+- **An unknown slot name raises immediately**: `ValueError` in the constructor, `AttributeError` from `fake.repos`.
 - **Stand-ins are shared by all the transactions of one fake**, so they can be inspected after the block.
 
 `fake.uow` is an instance of a generated subclass of `AppUnitOfWork`, with its slots replaced and no

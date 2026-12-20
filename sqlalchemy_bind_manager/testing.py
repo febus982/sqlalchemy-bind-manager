@@ -23,11 +23,11 @@ Fake units of work, to test application code without a database and without
 patching. The runtime package never imports this module.
 
     fake = FakeUnitOfWork(AppUnitOfWork)
-    fake.repo("books").get.return_value = BookModel(book_id=1)
+    fake.repos.books.get.return_value = BookModel(book_id=1)
 
     await CreateOrder(fake.uow)(book_id=1)
 
-    fake.repo("orders").save.assert_awaited_once()
+    fake.repos.orders.save.assert_awaited_once()
     assert fake.commits == 1
 """
 
@@ -159,6 +159,34 @@ def _slots(uow_class: type) -> dict[str, RepositorySlot[Any]]:
     return slots
 
 
+class _Repositories:
+    """
+    `fake.repos`: the stand-ins, as attributes named like the slots. Every
+    attribute but dunders is a slot name, so a slot can't be shadowed.
+    """
+
+    __slots__ = ("_fake",)
+
+    def __init__(self, fake: "FakeUnitOfWork[Any]") -> None:
+        object.__setattr__(self, "_fake", fake)
+
+    def __getattribute__(self, name: str) -> Any:
+        if name.startswith("__") and name.endswith("__"):
+            return object.__getattribute__(self, name)
+        fake: FakeUnitOfWork[Any] = object.__getattribute__(self, "_fake")
+        return fake._stand_in(name, missing=AttributeError)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise AttributeError(
+            "Stand-ins can't be replaced: pass them to FakeUnitOfWork, "
+            f"e.g. FakeUnitOfWork(AppUnitOfWork, {name}=...)."
+        )
+
+    def __dir__(self) -> list[str]:
+        fake: FakeUnitOfWork[Any] = object.__getattribute__(self, "_fake")
+        return sorted(fake._slots)
+
+
 def _make_slot(factory: Any, is_async: bool) -> RepositorySlot[Any]:
     # Two calls: `is_async` must be a literal for RepositorySlot's overloads
     if is_async:
@@ -215,6 +243,7 @@ class FakeUnitOfWork(Generic[U]):
             if slot.repository_class is not None
         }
         self._stand_ins.update(stand_ins)
+        self._repos = _Repositories(self)
 
         namespace: dict[str, object] = {
             name: _make_slot(functools.partial(self._stand_in_for, name), is_async)
@@ -243,25 +272,23 @@ class FakeUnitOfWork(Generic[U]):
 
     def _stand_in_for(self, name: str, uow: object = None) -> Any:
         """The factory of the fake's slots: every transaction shares the stand-ins."""
-        return self.repo(name)
+        return self._stand_in(name)
 
-    def _check_name(self, name: str) -> None:
+    def _check_name(self, name: str, missing: type[Exception] = ValueError) -> None:
         if name not in self._slots:
             slots = ", ".join(sorted(self._slots)) or "none"
-            raise ValueError(
+            raise missing(
                 f"{self._uow_class.__name__} has no repository slot named "
                 f"{name!r}. Its slots: {slots}."
             )
 
-    def repo(self, name: str) -> Any:
+    def _stand_in(self, name: str, missing: type[Exception] = ValueError) -> Any:
         """
-        :param name: the name of a repository slot
-        :return: the stand-in of the slot, an automatic mock unless one was
-            given to the constructor
-        :raises ValueError: if `name` is not a slot, or is a slot with a
-            custom factory that was given no stand-in
+        :raises missing: if `name` is not a slot
+        :raises ValueError: if the slot has a custom factory and was given
+            no stand-in
         """
-        self._check_name(name)
+        self._check_name(name, missing)
         try:
             return self._stand_ins[name]
         except KeyError:
@@ -271,6 +298,19 @@ class FakeUnitOfWork(Generic[U]):
                 "a stand-in, e.g. FakeUnitOfWork("
                 f"{self._uow_class.__name__}, {name}=...)."
             ) from None
+
+    @property
+    def repos(self) -> Any:
+        """
+        The stand-ins, as attributes named like the slots:
+        `fake.repos.books.get.return_value = book`. By default each one is
+        a mock built by `mock_repository()` from the class the slot declares.
+
+        Typed as `Any`, so that mock attributes type check. Reading a name
+        that is not a slot raises `AttributeError`, and reading a slot with
+        a custom factory that was given no stand-in raises `ValueError`.
+        """
+        return self._repos
 
     @property
     def commits(self) -> int:
