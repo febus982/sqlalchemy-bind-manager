@@ -194,3 +194,25 @@ def test_create_engine_builds_a_new_engine_like_the_binds(tmp_path, async_engine
 def test_create_engine_raises_on_unknown_bind(single_config):
     with pytest.raises(KeyError):
         SQLAlchemyBindManager(config=single_config)._create_engine("unknown")
+
+
+def test_create_engine_does_not_share_a_pool_instance(tmp_path):
+    from sqlalchemy.pool import QueuePool
+
+    path = tmp_path / "db.sqlite"
+    import sqlite3
+
+    pool = QueuePool(lambda: sqlite3.connect(path), pool_size=2)
+    sa_manager = SQLAlchemyBindManager(
+        config=SQLAlchemyConfig(
+            engine_url=f"sqlite:///{path}", engine_options={"pool": pool}
+        )
+    )
+
+    engine = sa_manager._create_engine("default")
+
+    assert engine.pool is not pool
+    assert type(engine.pool) is QueuePool
+    assert engine.pool.size() == 2
+    engine.dispose()
+    sa_manager.get_sync_bind().engine.dispose()

@@ -27,9 +27,9 @@ which is not a dependency of this package.
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping, Sequence
+import threading
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Protocol, TypeVar, cast
@@ -38,6 +38,7 @@ from alembic import context
 from sqlalchemy import URL, MetaData
 from sqlalchemy.engine import Connection, Engine, Transaction, TwoPhaseTransaction
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.pool import StaticPool
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyBindManager
 from sqlalchemy_bind_manager.exceptions import InvalidConfigError
@@ -99,25 +100,46 @@ def run_migrations(
     # Read by script.py.mako, to generate the functions of each bind
     context.config.set_main_option("databases", ",".join(metadata))
 
+    app_engines = {name: bind.engine for name, bind in manager.get_binds().items()}
     if context.is_offline_mode():
-        engines = {name: bind.engine for name, bind in manager.get_binds().items()}
-        _run_offline(engines, metadata, configure_kwargs)
+        _run_offline(app_engines, metadata, configure_kwargs)
         return
 
-    engines = {}
+    has_async_binds = any(isinstance(e, AsyncEngine) for e in app_engines.values())
+    # With a running loop in this thread (e.g. an async application calling
+    # Alembic's API), async binds are migrated in another thread
+    in_another_thread = has_async_binds and _event_loop_is_running()
+    if in_another_thread:
+        _check_in_memory_sqlite_can_change_thread(app_engines)
+
+    engines: dict[str, Engine | AsyncEngine] = {}
     owned_engines = []
-    for name, bind in manager.get_binds().items():
-        if _is_in_memory_sqlite(bind.engine.url):
+    for name, engine in app_engines.items():
+        if _is_in_memory_sqlite(engine.url):
             # The database exists only in the application's connection
-            engines[name] = bind.engine
+            engines[name] = engine
         else:
             # Its own engine and pool, so the migration never uses or closes
             # connections the application opened, maybe in another event loop
             engines[name] = manager._create_engine(name)
             owned_engines.append(engines[name])
-    _run_coroutine(
-        _run_online(engines, owned_engines, metadata, use_twophase, configure_kwargs)
+    migration = _run_online(
+        engines,
+        owned_engines,
+        metadata,
+        use_twophase,
+        configure_kwargs,
+        in_event_loop=has_async_binds,
     )
+
+    if not has_async_binds:
+        # No event loop: Ctrl-C interrupts the migration at once, and it runs
+        # in this thread, where in-memory SQLite has its database
+        _run_without_event_loop(migration)
+    elif in_another_thread:
+        _run_in_thread(migration)
+    else:
+        asyncio.run(migration)
 
 
 def _is_in_memory_sqlite(url: URL) -> bool:
@@ -192,6 +214,7 @@ class _OpenBind:
     name: str
     connection: _BindConnection
     transaction: Transaction | None = None
+    committed: bool = False
 
 
 def _migrate(
@@ -217,11 +240,27 @@ async def _run_online(
     metadata: Mapping[str, MetaData],
     use_twophase: bool,
     configure_kwargs: Mapping[str, Any],
+    *,
+    in_event_loop: bool,
 ) -> None:
+    """
+    :param in_event_loop: False when only sync binds are migrated, and the
+        coroutine is run without an event loop
+    """
+
+    async def checkpoint() -> None:
+        # Lets a pending cancellation (Ctrl-C under `asyncio.run()`) stop the
+        # migration before its next step: sync calls never give it the chance
+        if in_event_loop:
+            await asyncio.sleep(0)
+
     def begin(connection: Connection) -> Transaction:
         return connection.begin_twophase() if use_twophase else connection.begin()
 
     opened: list[_OpenBind] = []
+    # With two-phase transactions, once all are prepared the decision is to
+    # commit: a failure must leave the others prepared, not roll them back
+    commit_decided = False
     try:
         for name, engine in engines.items():
             bind = _OpenBind(name, await _connect(engine))
@@ -229,6 +268,7 @@ async def _run_online(
             bind.transaction = await bind.connection.call(begin)
 
         for bind in opened:
+            await checkpoint()
             logger.info("Migrating bind %s", bind.name)
             await bind.connection.call(
                 partial(
@@ -239,51 +279,138 @@ async def _run_online(
                 )
             )
 
+        await checkpoint()
         if use_twophase:
             for bind in opened:
                 twophase = cast(TwoPhaseTransaction, bind.transaction)
                 await bind.connection.call(lambda _: twophase.prepare())
+            commit_decided = True
 
         for bind in opened:
             transaction = cast(Transaction, bind.transaction)
             await bind.connection.call(lambda _: transaction.commit())
+            bind.committed = True
     except BaseException:
-        for bind in opened:
-            await _rollback(bind)
+        if commit_decided:
+            _log_prepared_transactions(opened)
+        else:
+            for bind in opened:
+                await _rollback(bind)
         raise
     finally:
         for bind in opened:
-            await bind.connection.close()
+            await _cleanup(
+                f"closing the connection of bind {bind.name}", bind.connection.close()
+            )
         # Close the pooled connections in the event loop that opened them:
         # closing async connections at exit, outside the loop, fails.
         for engine in owned_engines:
             if isinstance(engine, AsyncEngine):
-                await engine.dispose()
+                await _cleanup(
+                    f"disposing the engine of {engine.url}", engine.dispose()
+                )
             else:
-                engine.dispose()
+                await _cleanup(
+                    f"disposing the engine of {engine.url}", _call(engine.dispose)
+                )
 
 
 async def _rollback(bind: _OpenBind) -> None:
     transaction = bind.transaction
-    if transaction is None:
+    if transaction is None or bind.committed:
         return
     # A failed rollback must not hide the error that caused it
-    with suppress(Exception):
-        await bind.connection.call(lambda _: transaction.rollback())
+    await _cleanup(
+        f"rolling back bind {bind.name}",
+        bind.connection.call(lambda _: transaction.rollback()),
+    )
 
 
-def _run_coroutine(coroutine: Any) -> None:
+def _log_prepared_transactions(opened: Sequence[_OpenBind]) -> None:
+    for bind in opened:
+        if not bind.committed:
+            twophase = cast(TwoPhaseTransaction, bind.transaction)
+            logger.error(
+                "Bind %s: the prepared transaction %s was not committed. "
+                "The other binds are committed: commit it on the database "
+                "to complete the migration.",
+                bind.name,
+                twophase.xid,
+            )
+
+
+async def _call(fn: Callable[[], None]) -> None:
+    fn()
+
+
+async def _cleanup(action: str, step: Awaitable[Any]) -> None:
+    """
+    Runs a cleanup step, logging its failure: the next steps still run, and
+    the error that caused the cleanup, if any, is the one raised.
+    """
+    try:
+        await step
+    except Exception:
+        logger.warning("Failed %s", action, exc_info=True)
+
+
+def _event_loop_is_running() -> bool:
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        loop_is_running = False
-    else:
-        loop_is_running = True
+        return False
+    return True
 
-    if not loop_is_running:
-        asyncio.run(coroutine)
+
+def _run_without_event_loop(coroutine: Coroutine[Any, Any, None]) -> None:
+    """
+    Runs a migration of sync binds only: nothing in it is awaited for real,
+    so it finishes without suspending, and needs no event loop.
+    """
+    try:
+        coroutine.send(None)
+    except StopIteration:
         return
-    # A loop is running in this thread (e.g. an async application calling
-    # Alembic's API): run in another thread, with its own loop, and wait.
+    coroutine.close()
+    raise RuntimeError("The migration suspended without an event loop")
+
+
+def _check_in_memory_sqlite_can_change_thread(
+    engines: Mapping[str, Engine | AsyncEngine],
+) -> None:
+    for name, engine in engines.items():
+        if (
+            isinstance(engine, Engine)
+            and _is_in_memory_sqlite(engine.url)
+            and not isinstance(engine.pool, StaticPool)
+        ):
+            raise InvalidConfigError(
+                f"Bind `{name}` is an in-memory SQLite database, which this "
+                "migration has to reach from another thread, because of the "
+                "running event loop and the asynchronous binds. Use "
+                "`poolclass=StaticPool` for it, so every thread uses the same "
+                "connection, and the same database."
+            )
+
+
+def _run_in_thread(coroutine: Coroutine[Any, Any, None]) -> None:
+    started = threading.Event()
+    worker: dict[str, Any] = {}
+
+    async def main() -> None:
+        worker["loop"] = asyncio.get_running_loop()
+        worker["task"] = asyncio.current_task()
+        started.set()
+        await coroutine
+
     with ThreadPoolExecutor(max_workers=1) as executor:
-        executor.submit(asyncio.run, coroutine).result()
+        future = executor.submit(asyncio.run, main())
+        try:
+            future.result()
+        except BaseException:
+            if not future.done():
+                # Interrupted while waiting (Ctrl-C): cancel the migration,
+                # which rolls back, and wait for it when leaving this block
+                started.wait()
+                worker["loop"].call_soon_threadsafe(worker["task"].cancel)
+            raise

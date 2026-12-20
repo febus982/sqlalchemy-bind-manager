@@ -87,16 +87,25 @@ bind. Bind names must be valid in a Python function name (letters, digits and un
 ## How migrations run
 
 Online, every bind gets a connection and a transaction. After every bind is migrated, all the
-transactions are committed; if one fails, all are rolled back. The commits are separate, so a
-failure during the commits can leave some databases migrated and others not: use two-phase
-transactions to avoid it.
+transactions are committed; if a migration fails, or you interrupt it, all are rolled back. The
+commits are separate, so a failure during the commits can leave some databases migrated and others
+not. With two-phase transactions, every database first confirms it can commit: if a commit then
+fails, the others stay committed and the failed one stays prepared, and the error log names its
+transaction, for you to commit on the database.
 
 `run_migrations()` doesn't use your manager's engines. It creates its own engine for each bind,
 with the same configuration, and disposes it when the migrations end. Your engines' connections are
 neither used nor closed, so you can run migrations from your application, for example with Alembic's
-`command.upgrade()`, from synchronous code, asynchronous code or `asyncio.to_thread()`. An in-memory
-SQLite database is the exception: it exists only in your engine's connection, so `run_migrations()`
-uses your engine for it, and doesn't dispose it.
+`command.upgrade()`, from synchronous code, asynchronous code or `asyncio.to_thread()`.
+
+* Event listeners you registered on your engines, for example to set a schema or a password when
+  connecting, are not on these engines. Configure them with `engine_options` instead, for example
+  `connect_args`, or with the `creator` and `pool` options.
+* An in-memory SQLite database exists only in your engine's connection, so `run_migrations()` uses
+  your engine for it, and doesn't dispose it. If your manager also has asynchronous binds, and you
+  run migrations from asynchronous code, they run in another thread: give the in-memory database
+  `poolclass=StaticPool`, so every thread gets the same connection, or `run_migrations()` raises
+  `InvalidConfigError`.
 
 Offline (`alembic upgrade --sql`), the SQL of each bind is written to `<bind name>.sql`, in the
 working directory.

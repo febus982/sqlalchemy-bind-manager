@@ -318,14 +318,19 @@ class SQLAlchemyBindManager:
     def _create_engine(self, bind_name: str) -> Engine | AsyncEngine:
         """
         Creates a new engine configured like the bind's engine, with its own
-        pool. The caller disposes it.
+        pool. Event listeners registered on the bind's engine are not copied.
+        The caller disposes it.
 
         :param bind_name: A registered bind name
         :return: A new `Engine`, or `AsyncEngine` for an asynchronous bind
         :raises KeyError: if the bind name is not configured
         """
         config = self.__engine_configs[bind_name]
-        engine_options = config.engine_options or {}
+        engine_options = dict(config.engine_options or {})
+        if "pool" in engine_options:
+            # A pool instance belongs to the bind's engine: build a new one
+            # with the same configuration
+            engine_options["pool"] = engine_options["pool"].recreate()
         if config.async_engine:
             return create_async_engine(config.engine_url, **engine_options)
         return create_engine(config.engine_url, **engine_options)
