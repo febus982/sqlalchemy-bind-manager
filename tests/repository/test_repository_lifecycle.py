@@ -10,13 +10,12 @@ from sqlalchemy_bind_manager.exceptions import (
 from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, UnitOfWork
 
 
-@pytest.mark.parametrize("keyword", ["bind", "session"])
-def test_v0_keywords_are_refused(repository_class, model_class, keyword):
+def test_session_keyword_is_refused(repository_class, model_class):
     with pytest.raises(InvalidConfigError, match=r"transaction\(\)"):
-        repository_class(**{keyword: MagicMock()}, model_class=model_class)
+        repository_class(session=MagicMock(), model_class=model_class)
 
 
-def test_v0_keywords_are_refused_with_a_custom_constructor(
+def test_session_keyword_is_refused_with_a_custom_constructor(
     repository_class, model_class
 ):
     class CustomRepository(repository_class):
@@ -26,7 +25,19 @@ def test_v0_keywords_are_refused_with_a_custom_constructor(
             super().__init__(uow)  # pragma: no cover
 
     with pytest.raises(InvalidConfigError, match=r"transaction\(\)"):
-        CustomRepository(bind=MagicMock(), clock=None)
+        CustomRepository(session=MagicMock(), clock=None)
+
+
+async def test_uow_and_bind_together_are_refused(
+    repository_class, model_class, sa_bind, tx
+):
+    with pytest.raises(InvalidConfigError, match=r"transaction\(\)"):
+        repository_class(tx, model_class, bind=sa_bind)
+
+
+def test_bind_that_is_not_a_bind_is_refused(repository_class, model_class):
+    with pytest.raises(InvalidConfigError, match="bind manager"):
+        repository_class(model_class=model_class, bind=MagicMock())
 
 
 async def test_other_objects_are_refused(repository_class, model_class, sa_bind, tx):

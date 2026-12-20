@@ -197,7 +197,7 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 
 | v0 | v1 |
 |---|---|
-| `Repository(bind=...)`, committing on each call | `with uow.transaction() as tx:`, which commits at the end |
+| `Repository(bind)`, committing on each call | `Repository(bind=...)`, still committing on each call, or `with uow.transaction() as tx:` to commit once at the end |
 | `Repository(session=...)` | a repository declared on the unit of work, used as `tx.books` |
 | `from sqlalchemy_bind_manager.repository import UnitOfWork` | `from sqlalchemy_bind_manager.uow import UnitOfWork` |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
@@ -206,9 +206,8 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 | `RepositoryNotFoundError` | removed |
 | `with self._get_session() as session:` in subclasses | `with self._session() as session:` |
 
-Repositories no longer commit, and no longer have their own session. They run in a transaction of a unit of
-work, which commits when its block ends without errors, and rolls back otherwise. In v0 the constructor
-arguments decided if `save()` committed, so the same call could behave in two ways.
+Repositories run in a transaction of a unit of work, which commits when its block ends without errors, and
+rolls back otherwise. A repository built with a bind still runs each call in its own transaction, as in v0.
 
 ### Imports
 
@@ -228,14 +227,54 @@ Importing `UnitOfWork` or `AsyncUnitOfWork` from `sqlalchemy_bind_manager.reposi
 
 ### Repositories created with a bind
 
-Declare the repository on a unit of work class, and use it on the object yielded by `transaction()`:
+Pass the bind with the `bind=` keyword. Each call still runs in its own transaction, committed before it
+returns:
 
 ```python
 # v0
 repo = BookRepository(bind=sa_manager.get_bind())
 repo.save(book)        # commits
-repo.save(other_book)  # commits
 
+# v1, synchronous engines
+repo = BookRepository(bind=sa_manager.get_sync_bind())
+repo.save(book)        # commits
+
+# v1, asynchronous engines
+repo = BookRepository(bind=sa_manager.get_async_bind())
+await repo.save(book)  # commits
+```
+
+The transactions behave as in v0:
+
+| | v0 and v1 |
+|---|---|
+| A write (`save`, `save_many`, `delete`, `delete_many`) | its own transaction, committed before the call returns, rolled back if it fails |
+| A read (`get`, `get_many`, `find`, `paginated_find`, `cursor_paginated_find`) | its own transaction, never committed |
+| Returned models | detached, with their loaded attributes readable |
+| Two calls | two transactions |
+
+What you change, or may notice:
+
+* `bind` is keyword-only. A bind passed by position, as in `SQLAlchemyRepository(bind, model_class=MyModel)`,
+  raises `InvalidConfigError`. A bind of the wrong kind raises `UnsupportedBindError`.
+* `get_bind()` is replaced by `get_sync_bind()` and `get_async_bind()`, see
+  [Replace `get_bind()` with the typed accessors](#replace-get_bind-with-the-typed-accessors).
+* Reads are read-only transactions: they roll back instead of not committing. In a custom method, a block
+  opened with `self._session(read_only=True)` raises `ReadOnlyTransactionError` on a write, such as a changed
+  model that would be flushed, instead of discarding it.
+* Write methods flush before committing. The result is the same, but an integrity error is raised by the flush.
+* Each call gets a new session, rather than one from a registry per thread or asyncio task, which kept every
+  task's session in v0.
+* In a custom method, several operations, or several `_session()` blocks, are several transactions. Wrap
+  them in `self._transaction()` and use the repository it yields, so that they share one. Calling another
+  method of the repository inside a `_session()` block, without it, raises `TransactionAlreadyActiveError`.
+  See [Extending the repository](designs/v1-redesign.md#extending-the-repository).
+
+Each call is a separate transaction: if the second of two calls fails, the first stays committed. When the
+calls must succeed or fail together, declare the repository on a unit of work class, and use it on the object
+yielded by `transaction()`:
+
+```python
 # v1, synchronous engines
 class AppUnitOfWork(UnitOfWork):
     books = repository(BookRepository)
@@ -262,8 +301,6 @@ async with uow.transaction() as tx:
 The unit of work has no session of its own, so you can create it once and share it between threads and
 asyncio tasks. Repositories belong to one transaction: using `tx.books` after the block raises
 `NoActiveTransactionError`, and so does `uow.books`.
-
-Passing a bind to a repository raises `InvalidConfigError`.
 
 Pass `tx` to the functions you call inside the block. Opening a second transaction of the same unit of work
 there raises `TransactionAlreadyActiveError`.

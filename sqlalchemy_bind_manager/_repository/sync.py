@@ -18,17 +18,20 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import Iterable, Mapping
-from contextlib import AbstractContextManager
+import copy
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from typing import (
     Any,
     Generic,
     Literal,
+    Self,
 )
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .._bind_manager import SQLAlchemyBind
 from .._unit_of_work.sync import UnitOfWork
 from ..exceptions import InvalidConfigError, ModelNotFoundError
 from .base_repository import (
@@ -50,40 +53,106 @@ class SQLAlchemyRepository(
     BaseRepository[MODEL],
 ):
     _uow: UnitOfWork
+    # True when built with a bind: each `_session()` block is a transaction
+    _owns_uow: bool
 
     def __init__(
         self,
-        uow: UnitOfWork,
+        uow: UnitOfWork | None = None,
         model_class: type[MODEL] | None = None,
+        *,
+        bind: SQLAlchemyBind | None = None,
     ) -> None:
         """
-        :param uow: the object yielded by `transaction()`
+        Pass either `uow` or `bind`.
+
+        :param uow: the object yielded by `transaction()`: the methods run in
+            that transaction
         :param model_class: the mapped class, unless `_model` is set
-        :raises InvalidConfigError: if `uow` is not a unit of work of the same
-            kind (sync/async)
+        :param bind: a bind from `get_sync_bind()`: each method runs in its
+            own transaction, committed before it returns
+        :raises InvalidConfigError: if both or neither of `uow` and `bind` are
+            given, or if `uow` is not a unit of work of the same kind
+            (sync/async)
+        :raises UnsupportedBindError: if `bind` is an async bind
         :raises InvalidModelError: if the model class is missing or not mapped
         :raises NoActiveTransactionError: if `uow` has no active transaction
         """
-        if not isinstance(uow, UnitOfWork):
+        if isinstance(uow, UnitOfWork) and bind is None:
+            super().__init__(model_class=model_class)
+            # Fails here instead of at the first query. The session is not
+            # kept, so the repository can't be used after the block.
+            _ = uow.session
+            self._uow, self._owns_uow = uow, False
+        elif uow is None and bind is not None:
+            super().__init__(model_class=model_class)
+            self._uow, self._owns_uow = UnitOfWork([bind]), True
+        else:
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
-        super().__init__(model_class=model_class)
-        # Fails here instead of at the first query. The session is not kept, so
-        # the repository can't be used after the block.
-        _ = uow.session
-        self._uow = uow
 
-    def _session(self) -> AbstractContextManager[Session]:
+    @contextmanager
+    def _session(self, *, read_only: bool = False) -> Iterator[Session]:
         """
         Guards the use of the session: every method uses the session inside
         this context manager. Never `yield` inside it.
 
-        :return: a context manager that yields the session of the active
-            transaction
+        A repository built with a bind runs each block in its own
+        transaction, committed when the block ends without errors.
+
+        :param read_only: for a repository built with a bind, roll back
+            instead of committing, and refuse writes. Ignored for a
+            repository built with a unit of work: its transaction decides.
+        :return: a context manager that yields the session of the transaction
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
+        :raises TransactionAlreadyActiveError: for a repository built with a
+            bind, if a block of the same repository is already open in this
+            thread: use `_transaction()` to run several operations
         """
-        return self._uow._session()
+        if self._owns_uow:
+            with (
+                self._uow.transaction(read_only=read_only) as tx,
+                tx._session() as session,
+            ):
+                yield session
+        else:
+            with self._uow._session() as session:
+                yield session
+
+    @contextmanager
+    def _transaction(self, *, read_only: bool = False) -> Iterator[Self]:
+        """
+        Runs several operations in one transaction: use the repository it
+        yields, not `self`, inside the block.
+
+        For a repository built with a unit of work, yields `self`: the
+        operations already share the caller's transaction. For a repository
+        built with a bind, opens a transaction of a new unit of work, and
+        yields a copy of the repository bound to it, committed when the
+        block ends without errors.
+
+        The block can contain `yield`, as long as `_session()` blocks don't:
+        the transaction stays open, but not in use, while the generator is
+        paused. With a bind it holds a connection until the generator ends
+        or is closed.
+
+        :param read_only: for a repository built with a bind, roll back
+            instead of committing, and refuse writes. Ignored for a
+            repository built with a unit of work: its transaction decides.
+        :return: a context manager that yields a repository bound to the
+            transaction
+        """
+        if not self._owns_uow:
+            yield self
+            return
+        # A new unit of work, not `self._uow`: a generator paused inside the
+        # block leaves its transaction marked as active in the caller's
+        # context, where it would refuse the repository's other calls.
+        with UnitOfWork([self._uow._bind]).transaction(read_only=read_only) as tx:
+            bound = copy.copy(self)
+            bound._uow, bound._owns_uow = tx, False
+            yield bound
 
     def get(self, identifier: PRIMARY_KEY) -> MODEL:
         """Get a model by primary key.
@@ -92,7 +161,7 @@ class SQLAlchemyRepository(
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
         """
-        with self._session() as session:
+        with self._session(read_only=True) as session:
             model = session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
@@ -108,7 +177,7 @@ class SQLAlchemyRepository(
             getattr(self._model, self._model_pk()).in_(identifiers)
         )
 
-        with self._session() as session:
+        with self._session(read_only=True) as session:
             return [x for x in session.execute(stmt).scalars()]
 
     def save(self, instance: MODEL) -> MODEL:
@@ -182,7 +251,7 @@ class SQLAlchemyRepository(
         """
         stmt = self._find_query(search_params, order_by)
 
-        with self._session() as session:
+        with self._session(read_only=True) as session:
             result = session.execute(stmt)
             return [x for x in result.scalars()]
 
@@ -223,7 +292,7 @@ class SQLAlchemyRepository(
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
-        with self._session() as session:
+        with self._session(read_only=True) as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
             result_items = [x for x in session.execute(paginated_stmt).scalars()]
 
@@ -275,7 +344,7 @@ class SQLAlchemyRepository(
             items_per_page=items_per_page,
         )
 
-        with self._session() as session:
+        with self._session(read_only=True) as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
             result_items = [x for x in session.execute(paginated_stmt).scalars()]
 

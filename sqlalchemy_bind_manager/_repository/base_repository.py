@@ -45,8 +45,8 @@ from .common import (
 )
 
 UOW_REQUIRED_MESSAGE = (
-    "Repositories need an active unit of work: pass the object yielded by "
-    "transaction(), not a bind or a session."
+    "Repositories need an active unit of work, the object yielded by "
+    "transaction(), or a bind passed as bind=, not a session."
 )
 
 
@@ -71,7 +71,7 @@ class BaseRepository(Generic[MODEL], ABC):
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         # Checked here because a subclass with its own constructor would raise
         # a TypeError that doesn't explain what to pass instead
-        if "bind" in kwargs or "session" in kwargs:
+        if "session" in kwargs:
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
         return super().__new__(cls)
 
