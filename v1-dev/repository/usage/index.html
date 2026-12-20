@@ -13,10 +13,10 @@
       
       
       
-        <link rel="prev" href="../../manager/alembic/">
+        <link rel="prev" href="../uow/">
       
       
-        <link rel="next" href="../uow/">
+        <link rel="next" href="../custom/">
       
       
         
@@ -80,7 +80,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#repository-unit-of-work" class="md-skip">
+        <a href="#repository-usage" class="md-skip">
           Skip to content
         </a>
       
@@ -503,7 +503,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -519,11 +519,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -537,6 +565,8 @@
       
       <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
       
+      
+        
       
       
         <label class="md-nav__link md-nav__link--active" for="__toc">
@@ -580,6 +610,8 @@
   
   
   
+    
+  
   
     <label class="md-nav__title" for="__toc">
       <span class="md-nav__icon md-icon"></span>
@@ -588,15 +620,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#repository-unit-of-work" class="md-nav__link">
+  <a href="#methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Repository / Unit of work
+        Methods
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Repository / Unit of work">
+    <nav class="md-nav" aria-label="Methods">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -616,10 +648,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#session-lifecycle-in-repositories" class="md-nav__link">
+  <a href="#repositories-built-with-a-bind" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Session lifecycle in repositories
+        Repositories built with a bind
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#typing-and-interfaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Typing and interfaces
       
     </span>
   </a>
@@ -642,14 +685,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../uow/" class="md-nav__link">
+      <a href="../custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -863,14 +906,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/repository/" class="md-nav__link">
+      <a href="../../api_reference/uow/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Repository
+    Uow
   
 
     
@@ -891,14 +934,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/exceptions/" class="md-nav__link">
+      <a href="../../api_reference/repository/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Exceptions
+    Repository
   
 
     
@@ -947,14 +990,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/uow/" class="md-nav__link">
+      <a href="../../api_reference/exceptions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Uow
+    Exceptions
   
 
     
@@ -1076,6 +1119,8 @@
   
   
   
+    
+  
   
     <label class="md-nav__title" for="__toc">
       <span class="md-nav__icon md-icon"></span>
@@ -1084,15 +1129,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#repository-unit-of-work" class="md-nav__link">
+  <a href="#methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Repository / Unit of work
+        Methods
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Repository / Unit of work">
+    <nav class="md-nav" aria-label="Methods">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1112,10 +1157,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#session-lifecycle-in-repositories" class="md-nav__link">
+  <a href="#repositories-built-with-a-bind" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Session lifecycle in repositories
+        Repositories built with a bind
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#typing-and-interfaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Typing and interfaces
       
     </span>
   </a>
@@ -1142,121 +1198,154 @@
   
 
 
-  <h1>Repository usage</h1>
-
-<div class="admonition warning">
-<p class="admonition-title">This page still describes version 0</p>
-<p>Repositories and units of work changed in v1. See the <a href="../../migration-v1/">migration guide</a>.</p>
+<h1 id="repository-usage">Repository usage</h1>
+<div class="admonition note">
+<p class="admonition-title">Version 1</p>
+<p>This page describes version 1, still in development. See the <a href="../../migration-v1/">migration guide</a>.</p>
 </div>
-<h2 id="repository-unit-of-work">Repository / Unit of work</h2>
-<p>The <code>SQLAlchemyRepository</code> and <code>SQLAlchemyAsyncRepository</code> class can be used directly or by extending them.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyRepository</span>
+<p>A repository reads and writes the models of one class. <code>SQLAlchemyRepository</code> and <code>SQLAlchemyAsyncRepository</code> work
+the same way, with and without <code>await</code>.</p>
+<p>Use repositories through a <a href="../uow/">unit of work</a>, which decides where each transaction starts and ends:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">)</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
-    <span class="o">...</span>
+<span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">()])</span>
 
-<span class="c1"># Direct usage</span>
-<span class="n">repo_instance</span> <span class="o">=</span> <span class="n">SQLAlchemyRepository</span><span class="p">(</span>
-    <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">(),</span>
-    <span class="n">model_class</span><span class="o">=</span><span class="n">MyModel</span>
-<span class="p">)</span>
-
-<span class="c1"># Child class usage (when you need to implement custom repository methods)</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">ModelRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">MyModel</span><span class="p">]):</span>
-    <span class="n">_model</span> <span class="o">=</span> <span class="n">MyModel</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_some_custom_method_implemented</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="o">...</span>
-
-<span class="n">repo_instance_2</span> <span class="o">=</span> <span class="n">ModelRepository</span><span class="p">(</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">())</span>
+<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 </code></pre></div>
-<p>The classes provide some common use methods:</p>
-<ul>
-<li><code>get</code>: Retrieve a model by identifier</li>
-<li><code>save</code>: Persist a model</li>
-<li><code>save_many</code>: Persist multiple models in a single transaction</li>
-<li><code>delete</code>: Delete a model</li>
-<li><code>find</code>: Search for a list of models (basically an adapter for SELECT queries)</li>
-<li><code>paginated_find</code>: Search for a list of models, with pagination support</li>
-<li><code>cursor_paginated_find</code>: Search for a list of models, with cursor based pagination support</li>
-</ul>
-<details class="tip">
-<summary>Typing and Interfaces</summary>
-<p>The repository classes are fully typed (as the rest of this package). The repositories
-implement interface classes that are available to allow better code decoupling
-and inversion of control patterns such as
-<a href="https://en.wikipedia.org/wiki/Dependency_injection">dependency injection</a>.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyRepositoryInterface</span><span class="p">,</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">some_function</span><span class="p">(</span><span class="n">repository</span><span class="p">:</span> <span class="n">SQLAlchemyRepositoryInterface</span><span class="p">[</span><span class="n">MyModel</span><span class="p">]):</span>
-    <span class="n">model</span> <span class="o">=</span> <span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">123</span><span class="p">)</span>
-    <span class="o">...</span>
-
-
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">some_async_function</span><span class="p">(</span><span class="n">repository</span><span class="p">:</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span><span class="p">[</span><span class="n">MyModel</span><span class="p">]):</span>
-    <span class="n">model</span> <span class="o">=</span> <span class="k">await</span> <span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">123</span><span class="p">)</span>
-    <span class="o">...</span>
+<h2 id="methods">Methods</h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get(identifier)</code></td>
+<td>return the model with this primary key, or raise <code>ModelNotFoundError</code></td>
+</tr>
+<tr>
+<td><code>get_many(identifiers)</code></td>
+<td>return the models with these primary keys, skipping the ones that don't exist, in no guaranteed order</td>
+</tr>
+<tr>
+<td><code>save(instance)</code></td>
+<td>store a model, and return it</td>
+</tr>
+<tr>
+<td><code>save_many(instances)</code></td>
+<td>store several models, and return them in a list</td>
+</tr>
+<tr>
+<td><code>delete(instance)</code></td>
+<td>delete a model</td>
+</tr>
+<tr>
+<td><code>delete_many(instances)</code></td>
+<td>delete several models</td>
+</tr>
+<tr>
+<td><code>find(search_params, order_by)</code></td>
+<td>return the models matching the filters, in the given order</td>
+</tr>
+<tr>
+<td><code>paginated_find(items_per_page, page, search_params, order_by)</code></td>
+<td>return one page of results, with the page information</td>
+</tr>
+<tr>
+<td><code>cursor_paginated_find(items_per_page, cursor_reference, is_before_cursor, search_params)</code></td>
+<td>return the results before or after a <code>CursorReference</code>, with the cursor information</td>
+</tr>
+</tbody>
+</table>
+<p>In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
+column defaults are populated, and constraint errors are raised by the call. The reads don't write anything, beyond
+SQLAlchemy's autoflush.</p>
+<p>Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
+tuple with <code>"asc"</code> or <code>"desc"</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">find</span><span class="p">(</span>
+        <span class="n">search_params</span><span class="o">=</span><span class="p">{</span><span class="s2">"author_id"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
+        <span class="n">order_by</span><span class="o">=</span><span class="p">[(</span><span class="s2">"published"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">),</span> <span class="s2">"title"</span><span class="p">],</span>
+    <span class="p">)</span>
 </code></pre></div>
-<p>Both repository and related interface are Protocols, accepting the model class as a typing argument. You can also
-extend the protocols with your custom methods.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Protocol</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyRepositoryInterface</span><span class="p">,</span> <span class="n">SQLAlchemyRepository</span>
-
-<span class="c1"># SQLAlchemy model</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">:</span>
-    <span class="o">...</span>
-
-<span class="k">class</span><span class="w"> </span><span class="nc">MyCustomRepositoryInterface</span><span class="p">(</span><span class="n">SQLAlchemyRepositoryInterface</span><span class="p">[</span><span class="n">MyModel</span><span class="p">],</span> <span class="n">Protocol</span><span class="p">):</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">some_custom_method</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">MyModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MyModel</span><span class="p">:</span>
-        <span class="o">...</span>
-
-<span class="k">class</span><span class="w"> </span><span class="nc">MyCustomRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">MyModel</span><span class="p">]):</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">some_custom_method</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">MyModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MyModel</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">model</span>
-</code></pre></div>
-</details>
 <h3 id="maximum-query-limit">Maximum query limit</h3>
-<p>Repositories have a maximum limit for paginated queries defaulting to 50 to
-avoid pulling pages with too many items by mistake. You can override this limit
-by overriding the <code>_max_query_limit</code> repository property. E.g.:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ModelRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">MyModel</span><span class="p">]):</span>
-    <span class="n">_model</span> <span class="o">=</span> <span class="n">MyModel</span>
-    <span class="n">_max_query_limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">2000</span>
+<p>Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. Override
+<code>_max_query_limit</code> in a <a href="../custom/">custom repository</a> to change it:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
+    <span class="n">_max_query_limit</span> <span class="o">=</span> <span class="mi">2000</span>
 </code></pre></div>
-<p>The query limit does not apply to the non paginated <code>find()</code></p>
-<h2 id="session-lifecycle-in-repositories">Session lifecycle in repositories</h2>
-<p><a href="https://docs.sqlalchemy.org/en/20/orm/session_basics.html#when-do-i-construct-a-session-when-do-i-commit-it-and-when-do-i-close-it">SQLAlchemy documentation</a>
-recommends we create <code>Session</code> object at the beginning of a logical operation where
-database access is potentially anticipated.</p>
-<p>Doing this too soon might cause unexpected effects, like unexpected updates being committed,
-if the initialised session is shared among different repositories.</p>
-<p>A <code>Repository</code> represents a generic interface to persist data object to a storage, not necessarily
-using SQLAlchemy. It makes sense that the lifecycle of a <code>Session</code> follows the one of the Repository
-(The assumption is: if we create a Repository, we're going to do a DB operation,
-otherwise we wouldn't need one).</p>
-<p>Each Repository instance create an internal scoped session. The session gets
-automatically closed when the Repository instance is not referenced by any variable (and the
-garbage collector cleans it up)</p>
-<p>In this way we ensure the <code>Session</code> we use is isolated, and the same for all the operations we do with the
-same Repository. </p>
-<p>This approach has a consequence: We can't use SQLAlchemy lazy loading, so we'll need to make sure relationship are always loaded eagerly,
-using either approach:
-* Setup your model/table relationships to always use always eager loading
-* Implement ad-hoc methods to deal with relationships as necessary</p>
-<p>Note that <code>AsyncSession</code> has <a href="https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#asyncio-orm-avoid-lazyloads">the same limitation on lazy loading</a>,
-even when keeping the session opened, so it makes sense that the two Repository implementations behave consistently.</p>
-<details>
-<summary>Lazy loading using <code>AsyncAttrs</code></summary>
-<p>SQLAlchemy has recently added the <code>AsyncAttrs</code> model class mixin to allow lazy loading model attributes 
-with <code>AsyncSession</code>, however having to <code>await</code> a model property introduce a coupling between the
-application logic and the storage layer.</p>
-<p>This would mean the application logic has to know about the storage layer and make a distinction
-between sync and async models. This doesn't feel right, at least for now,
-therefore it's not enabled by default.</p>
-<p>If you want to attempt lazy loading refer to <a href="https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#synopsis-orm">SQLAlchemy documentation</a></p>
-</details>
+<p>The limit does not apply to <code>find()</code>, which is not paginated.</p>
+<h2 id="repositories-built-with-a-bind">Repositories built with a bind</h2>
+<p>A repository can also be built with a bind, without a unit of work. Each call of a public method is then a complete
+transaction, committed before it returns:</p>
+<div class="highlight"><pre><span></span><code><span class="n">books</span> <span class="o">=</span> <span class="n">SQLAlchemyAsyncRepository</span><span class="p">(</span><span class="n">model_class</span><span class="o">=</span><span class="n">BookModel</span><span class="p">,</span> <span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">())</span>
+
+<span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># a transaction, committed</span>
+<span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"New title"</span>
+<span class="k">await</span> <span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>  <span class="c1"># another transaction, committed</span>
+</code></pre></div>
+<p>This is a shortcut, for scripts or code where each call stands alone. Compared with a unit of work:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Unit of work</th>
+<th>Repository built with a bind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A transaction is</td>
+<td>the <code>transaction()</code> block</td>
+<td>each call</td>
+</tr>
+<tr>
+<td>Several calls, or several repositories, commit together</td>
+<td>yes</td>
+<td>no: if the second call fails, the first stays committed</td>
+</tr>
+<tr>
+<td>Read-only transactions</td>
+<td><code>transaction(read_only=True)</code></td>
+<td>no: reads commit too</td>
+</tr>
+<tr>
+<td>After-commit hooks, savepoints, <code>use_session()</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Tests without a database</td>
+<td><a href="../../testing/"><code>FakeUnitOfWork</code></a></td>
+<td>a mock of the repository</td>
+</tr>
+</tbody>
+</table>
+<p>Prefer a unit of work, even for code that uses only one repository: adding a second repository, a read-only block or
+a transaction that spans two calls doesn't change how the code receives it.</p>
+<p>Calling a repository built with a bind inside a unit of work block opens a second, independent transaction. Inside a
+block, use the repositories of <code>active_uow</code>.</p>
+<p>Models returned by a repository built with a bind are detached: their loaded attributes stay readable, but
+relationships that were not loaded raise when read.</p>
+<h2 id="typing-and-interfaces">Typing and interfaces</h2>
+<p>The repositories are fully typed. <code>SQLAlchemyRepositoryInterface</code> and <code>SQLAlchemyAsyncRepositoryInterface</code> are
+protocols with their methods, for code that should not depend on the implementation:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span>
+
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">publish</span><span class="p">(</span><span class="n">books</span><span class="p">:</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span><span class="p">[</span><span class="n">BookModel</span><span class="p">],</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
+    <span class="n">book</span><span class="o">.</span><span class="n">published</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="k">await</span> <span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+</code></pre></div>
+<p>To pass only the repositories a function uses, typed with a protocol, see
+<a href="../dependency_injection/">Depend on the repositories you use</a>.</p>
 
 
 

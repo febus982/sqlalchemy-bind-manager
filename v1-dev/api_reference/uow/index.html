@@ -13,10 +13,10 @@
       
       
       
-        <link rel="prev" href="../testing/">
+        <link rel="prev" href="../bind_manager/">
       
       
-        <link rel="next" href="../../designs/v1-redesign/">
+        <link rel="next" href="../repository/">
       
       
         
@@ -503,7 +503,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -519,11 +519,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -560,14 +588,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../repository/uow/" class="md-nav__link">
+      <a href="../../repository/custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -761,90 +789,6 @@
     
   
     Bind manager
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../repository/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Repository
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../exceptions/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Exceptions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Testing
   
 
     
@@ -1157,6 +1101,90 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../exceptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -4448,6 +4476,16 @@ repository class that sets <code>_model</code></p>
               </div>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code>TypeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>if the repository class is of the other kind (sync/async)</p>
+              </div>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -4465,13 +4503,15 @@ repository class that sets <code>_model</code></p>
 <span class="normal">171</span>
 <span class="normal">172</span>
 <span class="normal">173</span>
-<span class="normal">174</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="normal">174</span>
+<span class="normal">175</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Declares a repository on a `UnitOfWork` class.</span>
 
 <span class="sd">    :param target: a mapped model, to use `SQLAlchemyRepository`, or a</span>
 <span class="sd">        repository class that sets `_model`</span>
 <span class="sd">    :raises InvalidModelError: if the model is missing or not mapped</span>
+<span class="sd">    :raises TypeError: if the repository class is of the other kind (sync/async)</span>
 <span class="sd">    """</span>
     <span class="n">factory</span><span class="p">,</span> <span class="n">repository_class</span> <span class="o">=</span> <span class="n">_factory</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">SQLAlchemyRepository</span><span class="p">)</span>
     <span class="n">slot</span><span class="p">:</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="n">factory</span><span class="p">,</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
@@ -4556,14 +4596,23 @@ repository class that sets <code>_model</code></p>
               </div>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code>TypeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>if the repository class is of the other kind (sync/async)</p>
+              </div>
+            </td>
+          </tr>
       </tbody>
     </table>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>sqlalchemy_bind_manager/_wiring/slots.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">187</span>
-<span class="normal">188</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">188</span>
 <span class="normal">189</span>
 <span class="normal">190</span>
 <span class="normal">191</span>
@@ -4573,13 +4622,16 @@ repository class that sets <code>_model</code></p>
 <span class="normal">195</span>
 <span class="normal">196</span>
 <span class="normal">197</span>
-<span class="normal">198</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="normal">198</span>
+<span class="normal">199</span>
+<span class="normal">200</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Declares a repository on an `AsyncUnitOfWork` class.</span>
 
 <span class="sd">    :param target: a mapped model, to use `SQLAlchemyAsyncRepository`, or a</span>
 <span class="sd">        repository class that sets `_model`</span>
 <span class="sd">    :raises InvalidModelError: if the model is missing or not mapped</span>
+<span class="sd">    :raises TypeError: if the repository class is of the other kind (sync/async)</span>
 <span class="sd">    """</span>
     <span class="n">factory</span><span class="p">,</span> <span class="n">repository_class</span> <span class="o">=</span> <span class="n">_factory</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">SQLAlchemyAsyncRepository</span><span class="p">)</span>
     <span class="n">slot</span><span class="p">:</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="n">factory</span><span class="p">,</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>

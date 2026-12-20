@@ -503,7 +503,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -519,11 +519,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -560,14 +588,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../repository/uow/" class="md-nav__link">
+      <a href="../repository/custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -1044,14 +1072,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/repository/" class="md-nav__link">
+      <a href="../api_reference/uow/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Repository
+    Uow
   
 
     
@@ -1072,14 +1100,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/exceptions/" class="md-nav__link">
+      <a href="../api_reference/repository/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Exceptions
+    Repository
   
 
     
@@ -1128,14 +1156,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/uow/" class="md-nav__link">
+      <a href="../api_reference/exceptions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Uow
+    Exceptions
   
 
     
@@ -1505,8 +1533,7 @@
 <h1 id="migrating-from-v0-to-v1">Migrating from v0 to v1</h1>
 <div class="admonition warning">
 <p class="admonition-title">Version 1 is in development</p>
-<p>This page lists the changes already available in v1, and grows with each one.
-The <a href="../designs/v1-redesign/#breaking-changes">V1 redesign</a> describes the ones still to come.</p>
+<p>This page lists every change needed to upgrade from v0. It is reviewed again before v1 is released.</p>
 </div>
 <h2 id="update-sqlalchemy">Update SQLAlchemy</h2>
 <p>v1 requires SQLAlchemy 2.0.22 or later, while v0 accepted any 2.0 version.</p>
@@ -1710,7 +1737,7 @@ manager if you have asynchronous engines. See <a href="../manager/config/#bind-e
 <tbody>
 <tr>
 <td><code>Repository(bind)</code>, committing on each call</td>
-<td><code>Repository(bind=...)</code>, still committing on each call, or <code>with uow.transaction() as active_uow:</code> to commit once at the end</td>
+<td>a repository declared on a unit of work, used in <code>with uow.transaction() as active_uow:</code> and committed once at the end, or <code>Repository(bind=...)</code>, still committing on each call</td>
 </tr>
 <tr>
 <td><code>Repository(session=...)</code></td>
@@ -1744,6 +1771,13 @@ manager if you have asynchronous engines. See <a href="../manager/config/#bind-e
 </table>
 <p>Repositories run in a transaction of a unit of work, which commits when its block ends without errors, and
 rolls back otherwise. A repository built with a bind still runs each call in its own transaction, as in v0.</p>
+<div class="admonition tip">
+<p class="admonition-title">Move to a unit of work</p>
+<p><code>Repository(bind=...)</code> is the shortest upgrade, but we recommend moving to a unit of work, even for code that uses
+a single repository: it types the repositories, lets the code decide where each transaction starts and ends, adds
+read-only transactions and after-commit hooks, and can be replaced by <code>FakeUnitOfWork</code> in tests. See
+<a href="#units-of-work">Units of work</a>.</p>
+</div>
 <h3 id="imports">Imports</h3>
 <p><code>UnitOfWork</code> and <code>AsyncUnitOfWork</code> moved to <code>sqlalchemy_bind_manager.uow</code>, with the functions that declare
 repositories. <code>sqlalchemy_bind_manager.repository</code> exports only the repositories and their result types:</p>
@@ -1776,8 +1810,8 @@ returns:</p>
 more control, at the cost of a class declaration:</p>
 <ul>
 <li><code>transaction(read_only=True)</code> rolls back at the end and refuses writes. With a bind, reads commit.</li>
-<li>The code decides where a transaction ends: several calls can commit or fail together, and read from one
-  snapshot. With a bind, each call is a transaction of its own.</li>
+<li>The code decides where a transaction ends: several calls can commit or fail together. With a bind, each call
+  is a transaction of its own.</li>
 <li>Code that receives the unit of work can be tested with <code>FakeUnitOfWork</code>, see <a href="../testing/">Testing</a>.</li>
 </ul>
 </div>
@@ -1832,7 +1866,7 @@ more control, at the cost of a class declaration:</p>
   task's session in v0.</li>
 <li>A custom method is one transaction: the calls it makes on <code>self</code>, and its <code>_get_session()</code> blocks, share it.
   In v0, each was a transaction of its own. See
-  <a href="../designs/v1-redesign/#extending-the-repository">Extending the repository</a>.</li>
+  <a href="../repository/custom/#methods-share-the-transaction">Custom repositories</a>.</li>
 </ul>
 <p>Each call is a separate transaction: if the second of two calls fails, the first stays committed. When the
 calls must succeed or fail together, declare the repository on a unit of work class, and use it on the object
@@ -1947,7 +1981,7 @@ returns with a bind, and belongs to the caller with <code>uow=</code>. A method 
 call <code>session.flush()</code> inside the block, as <code>save()</code> does.</p>
 <p><code>self._get_session()</code> raises <code>ConcurrentSessionError</code> if another task or thread is running an operation of the
 same transaction. A custom method must not <code>yield</code> inside it, see
-<a href="../designs/v1-redesign/#methods-that-yield-results">methods that yield results</a>.</p>
+<a href="../repository/custom/#methods-that-yield-results">methods that yield results</a>.</p>
 <p>If your subclass has its own <code>__init__</code>, it must accept the active unit of work as the <code>uow</code> keyword and pass it on with
 <code>super().__init__(uow=uow)</code>, because slots build repositories with <code>uow=</code>. To also allow repositories built with a
 bind, accept <code>bind=</code> and pass it on too. Passing <code>session=</code> raises <code>InvalidConfigError</code>.</p>

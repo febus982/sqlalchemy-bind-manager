@@ -635,7 +635,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -651,11 +651,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -692,14 +720,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../repository/uow/" class="md-nav__link">
+      <a href="../../repository/custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -913,14 +941,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/repository/" class="md-nav__link">
+      <a href="../../api_reference/uow/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Repository
+    Uow
   
 
     
@@ -941,14 +969,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/exceptions/" class="md-nav__link">
+      <a href="../../api_reference/repository/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Exceptions
+    Repository
   
 
     
@@ -997,14 +1025,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/uow/" class="md-nav__link">
+      <a href="../../api_reference/exceptions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Uow
+    Exceptions
   
 
     
@@ -1256,8 +1284,8 @@
 
 <span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
 </code></pre></div>
-<p>The <code>engine_url</code> and <code>engine_options</code> dictionaries accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/14/core/engines.html#sqlalchemy.create_engine">create_engine()</a></p>
-<p>The <code>session_options</code> dictionary accepts the same parameters as SQLALchemy <a href="https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></p>
+<p>The <code>engine_url</code> and the <code>engine_options</code> dictionary accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine">create_engine()</a></p>
+<p>The <code>session_options</code> dictionary accepts the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></p>
 <p>Once the bind manager is initialised we can retrieve the bind using one of these methods:</p>
 <ul>
 <li><code>get_sync_bind()</code>: returns a <code>SQLAlchemyBind</code></li>
@@ -1268,10 +1296,11 @@ kinds: it returns all the binds in a dictionary, by name.</p>
 <p>The <code>SQLAlchemyBind</code> class has the following attributes:</p>
 <ul>
 <li><code>engine</code>: The initialised SQLALchemy <code>Engine</code></li>
-<li><code>session_class</code>: The class built by <a href="https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a>, either <code>Session</code> or <code>AsyncSession</code></li>
+<li><code>session_class</code>: The session factory, a <a href="https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a> for synchronous binds, or an <a href="https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#sqlalchemy.ext.asyncio.async_sessionmaker">async_sessionmaker()</a> for asynchronous binds</li>
 <li><code>metadata</code>: The <code>MetaData</code> provided to the manager for this bind, or <code>None</code>. See <a href="../models/">models setup</a></li>
 </ul>
-<p>The <code>SQLAlchemyBindManager</code> provides the <code>get_session</code> helper method to get a <code>Session</code> object without using the <code>SQLAlchemyBind</code>.</p>
+<p><code>get_session()</code> returns a plain <code>Session</code> or <code>AsyncSession</code>, outside any unit of work: you manage its transaction and
+its life cycle, see <a href="../session/">Session usage</a>. Prefer a <a href="../../repository/uow/">unit of work</a> for application code.</p>
 <h3 id="using-models-after-a-commit">Using models after a commit</h3>
 <p>SQLAlchemy expires models after a commit by default: the next time you read an attribute, it is loaded again from
 the database. That fails once the session is closed, and the unit of work closes it right after the commit.</p>
@@ -1322,7 +1351,7 @@ The dictionary keys are used as a reference name for each bind.</p>
 
 <span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
 </code></pre></div>
-<p>All the <code>SQLAlchemyBindManager</code> helper methods accept the <code>bind_name</code> optional parameter:</p>
+<p>These <code>SQLAlchemyBindManager</code> methods accept the optional <code>bind_name</code> parameter:</p>
 <ul>
 <li><code>get_sync_bind(bind_name="default")</code></li>
 <li><code>get_async_bind(bind_name="default")</code></li>
@@ -1380,8 +1409,9 @@ application stops:</p>
 </tr>
 </tbody>
 </table>
-<p>Close the sessions you use before leaving the block: disposing an engine doesn't close the connections
-that are still in use.</p>
+<p>Let transactions end before leaving the block: disposing an engine doesn't close the connections still in use.
+A <a href="../../repository/uow/">unit of work</a> closes its session when the <code>transaction()</code> block ends. Close the sessions
+you get from <code>get_session()</code> yourself, and wait for background tasks and open streams to finish.</p>
 <p>The same manager can be entered again, because SQLAlchemy engines open new connections when they are used
 after disposal. This allows a global manager to be used by an application that restarts in the same process,
 for example in tests.</p>

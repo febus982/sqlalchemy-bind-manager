@@ -503,7 +503,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -519,11 +519,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -560,14 +588,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../repository/uow/" class="md-nav__link">
+      <a href="../repository/custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -889,14 +917,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/repository/" class="md-nav__link">
+      <a href="../api_reference/uow/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Repository
+    Uow
   
 
     
@@ -917,14 +945,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/exceptions/" class="md-nav__link">
+      <a href="../api_reference/repository/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Exceptions
+    Repository
   
 
     
@@ -973,14 +1001,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/uow/" class="md-nav__link">
+      <a href="../api_reference/exceptions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Uow
+    Exceptions
   
 
     
@@ -1218,11 +1246,14 @@
 <td>a repository, for example one built with a bind</td>
 <td>a <a href="#code-that-receives-a-repository">repository mock</a></td>
 </tr>
+<tr>
+<td>nothing to replace: it is a repository, or runs SQL with <code>use_session()</code></td>
+<td>the real unit of work and a <a href="#repositories-and-sql">test database</a></td>
+</tr>
 </tbody>
 </table>
 <p>Prefer passing the unit of work, even to code that uses a single repository: see
-<a href="#code-that-reads-or-writes-a-single-repository">why</a>.
-| nothing to replace: it is a repository, or runs SQL with <code>use_session()</code> | the real unit of work and a <a href="#repositories-and-sql">test database</a> |</p>
+<a href="#code-that-reads-or-writes-a-single-repository">why</a>.</p>
 <p>The examples on this page use these models and this unit of work:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
     <span class="n">__tablename__</span> <span class="o">=</span> <span class="s2">"books"</span>
@@ -1344,7 +1375,7 @@ tests all of them:</p>
 <li><strong><code>transaction(read_only=True)</code></strong> rolls back at the end, and makes an accidental write raise instead of
   being committed. A repository built with a bind commits every call, reads included.</li>
 <li><strong>The code decides where a transaction starts and ends.</strong> Several calls can commit together, or fail
-  together, and read from the same snapshot. With a bind, each call is a transaction of its own.</li>
+  together. With a bind, each call is a transaction of its own.</li>
 <li><strong>Adding a second repository later</strong> is a new slot on the unit of work, not a new constructor parameter.</li>
 </ul>
 <h2 id="code-that-receives-a-repository">Code that receives a repository</h2>

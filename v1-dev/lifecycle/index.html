@@ -80,7 +80,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#when-should-you-create-each-component" class="md-skip">
+        <a href="#components-life-cycle" class="md-skip">
           Skip to content
         </a>
       
@@ -503,7 +503,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -519,11 +519,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -560,14 +588,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../repository/uow/" class="md-nav__link">
+      <a href="../repository/custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -629,6 +657,8 @@
       <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
       
       
+        
+      
       
         <label class="md-nav__link md-nav__link--active" for="__toc">
           
@@ -671,6 +701,8 @@
   
   
   
+    
+  
   
     <label class="md-nav__title" for="__toc">
       <span class="md-nav__icon md-icon"></span>
@@ -679,18 +711,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#when-should-you-create-each-component" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When should you create each component?
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="When should you create each component?">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
   <a href="#bind-manager" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -700,8 +720,8 @@
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
+      
+        <li class="md-nav__item">
   <a href="#models" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -711,19 +731,8 @@
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
-  <a href="#repositories" class="md-nav__link">
-    <span class="md-ellipsis">
       
-        Repositories
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
+        <li class="md-nav__item">
   <a href="#unit-of-work" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -733,9 +742,37 @@
   </a>
   
 </li>
-        
-      </ul>
-    </nav>
+      
+        <li class="md-nav__item">
+  <a href="#transactions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transactions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repositories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repositories
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#models-and-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models and sessions
+      
+    </span>
+  </a>
   
 </li>
       
@@ -885,14 +922,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/repository/" class="md-nav__link">
+      <a href="../api_reference/uow/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Repository
+    Uow
   
 
     
@@ -913,14 +950,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/exceptions/" class="md-nav__link">
+      <a href="../api_reference/repository/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Exceptions
+    Repository
   
 
     
@@ -969,14 +1006,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../api_reference/uow/" class="md-nav__link">
+      <a href="../api_reference/exceptions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Uow
+    Exceptions
   
 
     
@@ -1098,6 +1135,8 @@
   
   
   
+    
+  
   
     <label class="md-nav__title" for="__toc">
       <span class="md-nav__icon md-icon"></span>
@@ -1106,18 +1145,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#when-should-you-create-each-component" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When should you create each component?
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="When should you create each component?">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
   <a href="#bind-manager" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1127,8 +1154,8 @@
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
+      
+        <li class="md-nav__item">
   <a href="#models" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1138,19 +1165,8 @@
   </a>
   
 </li>
-        
-          <li class="md-nav__item">
-  <a href="#repositories" class="md-nav__link">
-    <span class="md-ellipsis">
       
-        Repositories
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
+        <li class="md-nav__item">
   <a href="#unit-of-work" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1160,9 +1176,37 @@
   </a>
   
 </li>
-        
-      </ul>
-    </nav>
+      
+        <li class="md-nav__item">
+  <a href="#transactions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transactions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repositories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repositories
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#models-and-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models and sessions
+      
+    </span>
+  </a>
   
 </li>
       
@@ -1186,67 +1230,92 @@
   
 
 
-  <h1>Components life cycle</h1>
-
-<div class="admonition warning">
-<p class="admonition-title">This page still describes version 0</p>
-<p>Repositories and units of work changed in v1. See the <a href="../migration-v1/">migration guide</a>.</p>
+<h1 id="components-life-cycle">Components life cycle</h1>
+<div class="admonition note">
+<p class="admonition-title">Version 1</p>
+<p>This page describes version 1, still in development. See the <a href="../migration-v1/">migration guide</a>.</p>
 </div>
-<h2 id="when-should-you-create-each-component">When should you create each component?</h2>
-<h3 id="bind-manager">Bind manager</h3>
-<p>The <code>SQLAlchemyBindManager</code> object holds all the SQLAlchemy Engines, which
-are supposed to be global objects, therefore it should be created on application
-startup and be globally accessible.</p>
-<p>From SQLAlchemy documentation:</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Create it</th>
+<th>Share it between threads and tasks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SQLAlchemyBindManager</code></td>
+<td>once, when the application starts</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Models</td>
+<td>once, when their module is imported</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Unit of work</td>
+<td>once, with the bind</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>active_uow</code>, yielded by <code>transaction()</code></td>
+<td>for each transaction</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Repositories</td>
+<td>never: the unit of work builds them in each transaction</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<h2 id="bind-manager">Bind manager</h2>
+<p>The <code>SQLAlchemyBindManager</code> holds the SQLAlchemy engines, which are meant to last as long as the application.
+From the SQLAlchemy documentation:</p>
 <blockquote>
 <p>The Engine is intended to normally be a permanent fixture established up-front
 and maintained throughout the lifespan of an application.</p>
 </blockquote>
-<p>Use it as a context manager around the execution of your application, to
+<p>Create it when the application starts, and use it as a context manager around the execution of your application, to
 <a href="../manager/config/#bind-engines-lifecycle">close the connections on shutdown</a>.</p>
-<h3 id="models">Models</h3>
-<p>Models are mapped once per process, usually when their module is imported, and don't depend on the
-bind manager. If you need to create the manager again, for example in each test or when an
-application restarts in the same process, <a href="../manager/models/">provide the same metadata</a> to the new one.</p>
-<h3 id="repositories">Repositories</h3>
-<p><a href="https://docs.sqlalchemy.org/en/20/orm/session_basics.html#when-do-i-construct-a-session-when-do-i-commit-it-and-when-do-i-close-it">SQLAlchemy documentation</a>
-recommends we create <code>Session</code> object at the beginning of a logical operation where
-database access is potentially anticipated.</p>
-<p>The repository keeps a <code>Session</code> object scoped to its lifecycle to avoid unnecessary queries,
-and executes a transaction for each <em>operation</em> to maintain isolation. This means you can create
-a repository object almost whenever you want, as long as you don't run parallel operations.</p>
-<p>The repository is safe in multithreaded applications and in concurrent asyncio tasks, this means
-that potentially you can save it in a global variable, and it will have a different <code>Session</code>
-in each thread or asyncio task.</p>
-<p>Even if the repository can be used with concurrency or parallelism, remember SQLAlchemy models
-belong to a single <code>Session</code>, so sharing the same models in multiple threads or asyncio tasks
-will cause problems.</p>
-<p>What you can do is:</p>
-<ul>
-<li>Save the repositories in global variables and start a thread / asyncio task to handle
-  a scoped request (e.g. one thread per HTTP request)</li>
-</ul>
-<p>What you should not do is:</p>
-<ul>
-<li>Get a list of models</li>
-<li>Save the models using <code>save()</code> in parallel threads / tasks (each task will have a different session)</li>
-</ul>
-<div class="admonition warning">
-<p class="admonition-title">Remember: Concurrent writes to the db can cause undesired scenarios like locks and deadlocks!</p>
-</div>
+<h2 id="models">Models</h2>
+<p>Models are mapped once per process, usually when their module is imported, and don't depend on the bind manager. If
+you need to create the manager again, for example in each test or when an application restarts in the same process,
+<a href="../manager/models/">provide the same metadata</a> to the new one.</p>
+<h2 id="unit-of-work">Unit of work</h2>
+<p>The <a href="../repository/uow/">unit of work</a> you create holds only the bind, and has no session. Create it once, in a module
+or in your dependency injection container, and share it between threads and asyncio tasks:</p>
+<div class="highlight"><pre><span></span><code><span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">()])</span>
+</code></pre></div>
+<p>Creating it is cheap, so scripts and tests can also create one where they need it.</p>
+<h2 id="transactions">Transactions</h2>
+<p>Each call to <code>uow.transaction()</code> creates a session, and yields an active unit of work, <code>active_uow</code>, that belongs to
+that block. The session is closed, and its connection goes back to the pool, when the block ends.</p>
+<p><a href="https://docs.sqlalchemy.org/en/20/orm/session_basics.html#when-do-i-construct-a-session-when-do-i-commit-it-and-when-do-i-close-it">SQLAlchemy recommends</a>
+keeping the session life cycle separate from the functions that access the data. Open the transaction at the start
+of a logical operation, such as a use case, a CLI command or a message handler, and pass <code>active_uow</code> to the code that
+runs inside it. See <a href="../repository/dependency_injection/">Depend on the repositories you use</a>.</p>
+<p>Don't keep <code>active_uow</code> after its block, and don't use it from several tasks or threads at the same time: give each
+task its own transaction.</p>
 <div class="admonition tip">
-<p class="admonition-title">The recommendation is to try to use a single repository instance, where possible.</p>
-<p>For example a strategy similar to this would be optimal, if possible:</p>
-<ul>
-<li>Create repositories</li>
-<li>Retrieve all the models you need</li>
-<li>Do the changes you need, as per business logic, eventually using multiple threads / tasks</li>
-<li>Save all the changed models as needed</li>
-</ul>
+<p class="admonition-title">Keep transactions short</p>
+<p>A transaction holds a database connection until its block ends. Do slow work, such as calls to other services,
+before or after the block.</p>
 </div>
-<h3 id="unit-of-work">Unit of work</h3>
-<p>The Unit of Work session management follows the <strong>same exact rules as the repository</strong>,
-therefore you should approach the creation af a <code>UnitOfWork</code> object in the same way.</p>
+<h2 id="repositories">Repositories</h2>
+<p>Don't create repositories yourself, and don't keep them in global variables: declare them on the unit of work class,
+and use them as <code>active_uow.books</code>. The repository is built the first time the block uses it, and belongs to that
+transaction.</p>
+<p><a href="../repository/usage/#repositories-built-with-a-bind">Repositories built with a bind</a> have no session of their own:
+each call opens and closes a transaction. They can be created once and shared, but models they return are detached,
+and two calls never share a transaction.</p>
+<h2 id="models-and-sessions">Models and sessions</h2>
+<p>A model belongs to the session that loaded it. After the block, it is detached: the attributes that were loaded stay
+readable, because the bind manager sets <code>expire_on_commit=False</code>, but relationships that were not loaded raise.</p>
+<p>Don't share models loaded in one transaction with other threads or tasks while the transaction is open. To change a
+model loaded in an earlier block, save it in a new block, without loading the same row again there.</p>
 
 
 

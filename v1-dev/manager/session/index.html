@@ -557,7 +557,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -573,11 +573,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -614,14 +642,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../repository/uow/" class="md-nav__link">
+      <a href="../../repository/custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -835,14 +863,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/repository/" class="md-nav__link">
+      <a href="../../api_reference/uow/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Repository
+    Uow
   
 
     
@@ -863,14 +891,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/exceptions/" class="md-nav__link">
+      <a href="../../api_reference/repository/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Exceptions
+    Repository
   
 
     
@@ -919,14 +947,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api_reference/uow/" class="md-nav__link">
+      <a href="../../api_reference/exceptions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Uow
+    Exceptions
   
 
     
@@ -1088,12 +1116,13 @@
 
   <h1>Session usage</h1>
 
-<p>Using the session is the same as standard SQLAlchemy, except that you have to begin
-the transaction explicitly. The recommended approach is using the <code>get_session()</code> and
-<code>session.begin()</code> context managers, so you don't need to manage the session life cycle.</p>
+<p><code>get_session()</code> returns a session that can be used exactly like a plain SQLAlchemy session, except that you have
+to begin the transaction explicitly. The recommendation, however, is to use a <a href="../../repository/uow/">unit of work</a>:
+it creates and closes the session for you, with typed repositories, read-only transactions and after-commit hooks.</p>
+<p>When you need a plain session, use the <code>get_session()</code> and <code>session.begin()</code> context managers, so you don't need to
+manage the session life cycle:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Persist an object</span>
-<span class="n">o</span> <span class="o">=</span> <span class="n">ImperativeModel</span><span class="p">()</span>
-<span class="n">o</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="s2">"John"</span>
+<span class="n">o</span> <span class="o">=</span> <span class="n">MyModel</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"John"</span><span class="p">)</span>
 <span class="k">with</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">,</span> <span class="n">session</span><span class="o">.</span><span class="n">begin</span><span class="p">():</span>
     <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
 
@@ -1147,18 +1176,9 @@ among the threads and produce undesired changes in the database.</p>
 </code></pre></div>
 <p>As long as the <code>session</code> variable has no global scope it will be safe.</p>
 </div>
-<p>If you truly need to have a long-lived session in a variable with global scope,
-you'll need to use a scoped session like this:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">scoped_session</span>
-
-<span class="n">session</span> <span class="o">=</span> <span class="n">scoped_session</span><span class="p">(</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()</span><span class="o">.</span><span class="n">session_class</span><span class="p">)</span>
-</code></pre></div>
-<p>Handling the life cycle of scoped sessions is not supported by this documentations.
-Please refer to <a href="https://docs.sqlalchemy.org/en/20/orm/contextual.html">SQLAlchemy documentation</a>
-about this.</p>
-<div class="admonition tip">
-<p class="admonition-title">The unit of work will handle the session life cycle for you</p>
-</div>
+<p>To share a session between the functions of one operation, use a <a href="../../repository/uow/">unit of work</a>: each
+<code>transaction()</code> block has its own session, also when blocks run concurrently in different threads or tasks, and
+closes it when the block ends.</p>
 
 
 

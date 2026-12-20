@@ -387,61 +387,16 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="SQLAlchemy manager">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#multiple-database-binds" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Multiple database binds
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#asynchronous-database-binds" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Asynchronous database binds
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
-  <a href="#repository-unit-of-work" class="md-nav__link">
+  <a href="#unit-of-work" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Repository / Unit of work
+        Unit of work
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Repository / Unit of work">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-the-unit-of-work-to-share-a-session-among-multiple-repositories" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use the Unit Of Work to share a session among multiple repositories
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -648,7 +603,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -664,11 +619,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -705,14 +688,14 @@
   
   
     <li class="md-nav__item">
-      <a href="repository/uow/" class="md-nav__link">
+      <a href="repository/custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -926,14 +909,14 @@
   
   
     <li class="md-nav__item">
-      <a href="api_reference/repository/" class="md-nav__link">
+      <a href="api_reference/uow/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Repository
+    Uow
   
 
     
@@ -954,14 +937,14 @@
   
   
     <li class="md-nav__item">
-      <a href="api_reference/exceptions/" class="md-nav__link">
+      <a href="api_reference/repository/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Exceptions
+    Repository
   
 
     
@@ -1010,14 +993,14 @@
   
   
     <li class="md-nav__item">
-      <a href="api_reference/uow/" class="md-nav__link">
+      <a href="api_reference/exceptions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Uow
+    Exceptions
   
 
     
@@ -1190,61 +1173,16 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="SQLAlchemy manager">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#multiple-database-binds" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Multiple database binds
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#asynchronous-database-binds" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Asynchronous database binds
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
-  <a href="#repository-unit-of-work" class="md-nav__link">
+  <a href="#unit-of-work" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Repository / Unit of work
+        Unit of work
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Repository / Unit of work">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-the-unit-of-work-to-share-a-session-among-multiple-repositories" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use the Unit Of Work to share a session among multiple repositories
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1279,8 +1217,7 @@ or follow the <a href="https://github.com/febus982/sqlalchemy-bind-manager/issue
 <a href="https://pypi.org/project/sqlalchemy-bind-manager/"><img alt="Stable Version" src="https://img.shields.io/pypi/v/sqlalchemy-bind-manager?color=blue" /></a>
 <a href="https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta"><img alt="stability-beta" src="https://img.shields.io/badge/stability-beta-33bbff.svg" /></a></p>
 <p><a href="https://github.com/febus982/sqlalchemy-bind-manager/actions/workflows/python-tests.yml"><img alt="Python tests" src="https://github.com/febus982/sqlalchemy-bind-manager/actions/workflows/python-tests.yml/badge.svg?branch=main" /></a>
-<a href="https://qlty.sh/gh/febus982/projects/sqlalchemy-bind-manager"><img alt="Maintainability" src="https://qlty.sh/badges/ed2ae1f6-fd5f-483b-8130-6f4f6518e31d/maintainability.svg" /></a>
-<a href="https://qlty.sh/gh/febus982/projects/sqlalchemy-bind-manager"><img alt="Code Coverage" src="https://qlty.sh/badges/ed2ae1f6-fd5f-483b-8130-6f4f6518e31d/test_coverage.svg" /></a></p>
+<a href="https://github.com/febus982/sqlalchemy-bind-manager/tree/python-coverage-comment-action-data"><img alt="Coverage" src="https://raw.githubusercontent.com/febus982/sqlalchemy-bind-manager/python-coverage-comment-action-data/badge.svg" /></a></p>
 <p><a href="https://mypy-lang.org/"><img alt="Checked with mypy" src="https://www.mypy-lang.org/static/mypy_badge.svg" /></a>
 <a href="https://github.com/psf/black"><img alt="Code style: black" src="https://img.shields.io/badge/code%20style-black-000000.svg" /></a>
 <a href="https://github.com/charliermarsh/ruff"><img alt="Ruff" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/charliermarsh/ruff/main/assets/badge/v1.json" /></a>
@@ -1290,7 +1227,7 @@ without depending on frameworks.</p>
 <p>It is composed by two main components:</p>
 <ul>
 <li>A manager class for SQLAlchemy engine and session configuration</li>
-<li>A repository/unit-of-work pattern implementation for model retrieval and persistence</li>
+<li>A typed unit of work, with repositories for model retrieval and persistence</li>
 </ul>
 <h2 id="installation">Installation</h2>
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>sqlalchemy-bind-manager
@@ -1298,146 +1235,107 @@ without depending on frameworks.</p>
 <h2 id="components-maturity">Components maturity</h2>
 <ul>
 <li><a href="https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta"><img alt="stability-beta" src="https://img.shields.io/badge/stability-beta-33bbff.svg" /></a> <strong>SQLAlchemy manager:</strong> Implementation is mostly finalised, needs testing in production.</li>
-<li><a href="https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta"><img alt="stability-beta" src="https://img.shields.io/badge/stability-beta-33bbff.svg" /></a> <strong>Repository:</strong> Implementation is mostly finalised, needs testing in production.</li>
-<li><a href="https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#experimental"><img alt="stability-experimental" src="https://img.shields.io/badge/stability-experimental-orange.svg" /></a> <strong>Unit of work:</strong> The implementation is working but limited to repositories using the same engine. Distributed transactions across different engines are not yet supported.</li>
+<li><a href="https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta"><img alt="stability-beta" src="https://img.shields.io/badge/stability-beta-33bbff.svg" /></a> <strong>Unit of work and repositories:</strong> Implementation is mostly finalised, needs testing in production. A unit of work covers a single database: distributed transactions across different engines are not supported.</li>
 </ul>
 <h2 id="documentation">Documentation</h2>
 <p>The complete documentation can be found <a href="https://febus982.github.io/sqlalchemy-bind-manager">here</a></p>
 <h2 id="sqlalchemy-manager">SQLAlchemy manager</h2>
-<p>Initialise the manager providing an instance of <code>SQLAlchemyConfig</code></p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyConfig</span><span class="p">,</span> <span class="n">SQLAlchemyBindManager</span>
-
-<span class="n">config</span> <span class="o">=</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
-    <span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./sqlite.db"</span><span class="p">,</span>
-    <span class="n">engine_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">connect_args</span><span class="o">=</span><span class="p">{</span><span class="s2">"check_same_thread"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span> <span class="n">echo</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-    <span class="n">session_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">expire_on_commit</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
-<span class="p">)</span>
-
-<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
-</code></pre></div>
-<p>The bind manager can be stored in a global variable and shared between threads. A <code>Session</code> cannot: get a new one for each operation, as explained in the <a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/session/#note-on-multithreaded-applications">documentation</a>.</p>
-<p>The <code>engine_url</code> and <code>engine_options</code> dictionaries accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine">create_engine()</a></p>
-<p>The <code>session_options</code> dictionary accepts the same parameters as SQLALchemy <a href="https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></p>
-<p>The <code>SQLAlchemyBindManager</code> provides some helper methods for common operations:</p>
-<ul>
-<li><code>get_sync_bind</code>: returns a <code>SQLAlchemyBind</code> object</li>
-<li><code>get_async_bind</code>: returns a <code>SQLAlchemyAsyncBind</code> object</li>
-<li><code>get_session</code>: returns a <code>Session</code> object, which works also as a context manager</li>
-</ul>
-<p>Example:</p>
+<p>Declare your models with SQLAlchemy, and initialise the manager providing an instance of <code>SQLAlchemyConfig</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeclarativeBase</span><span class="p">,</span> <span class="n">Mapped</span><span class="p">,</span> <span class="n">mapped_column</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyBindManager</span><span class="p">,</span> <span class="n">SQLAlchemyConfig</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Base</span><span class="p">(</span><span class="n">DeclarativeBase</span><span class="p">):</span>
     <span class="k">pass</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
-    <span class="n">__tablename__</span> <span class="o">=</span> <span class="s2">"my_model"</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BookModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
+    <span class="n">__tablename__</span> <span class="o">=</span> <span class="s2">"books"</span>
+
+    <span class="nb">id</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">mapped_column</span><span class="p">(</span><span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">title</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthorModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
+    <span class="n">__tablename__</span> <span class="o">=</span> <span class="s2">"authors"</span>
 
     <span class="nb">id</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">mapped_column</span><span class="p">(</span><span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
 
 
+<span class="n">config</span> <span class="o">=</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
+    <span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./sqlite.db"</span><span class="p">,</span>
+    <span class="n">engine_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">connect_args</span><span class="o">=</span><span class="p">{</span><span class="s2">"check_same_thread"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span> <span class="n">echo</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+<span class="p">)</span>
+
 <span class="c1"># The metadata is optional, it's used to integrate Alembic</span>
 <span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">)</span>
-
-<span class="c1"># Persist an object</span>
-<span class="n">o</span> <span class="o">=</span> <span class="n">MyModel</span><span class="p">()</span>
-<span class="n">o</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="s2">"John"</span>
-<span class="k">with</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">,</span> <span class="n">session</span><span class="o">.</span><span class="n">begin</span><span class="p">():</span>
-    <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
 </code></pre></div>
-<p><a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/">Imperative model declaration</a> is also supported.</p>
-<h3 id="multiple-database-binds">Multiple database binds</h3>
-<p><code>SQLAlchemyBindManager</code> accepts also multiple databases configuration, provided as a dictionary. The dictionary keys are used as a reference name for each bind.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyConfig</span><span class="p">,</span> <span class="n">SQLAlchemyBindManager</span>
-
-<span class="n">config</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="s2">"default"</span><span class="p">:</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
-        <span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./sqlite.db"</span><span class="p">,</span>
-        <span class="n">engine_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">connect_args</span><span class="o">=</span><span class="p">{</span><span class="s2">"check_same_thread"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span> <span class="n">echo</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-        <span class="n">session_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">expire_on_commit</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
-    <span class="p">),</span>
-    <span class="s2">"secondary"</span><span class="p">:</span> <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
-        <span class="n">engine_url</span><span class="o">=</span><span class="s2">"sqlite:///./secondary.db"</span><span class="p">,</span>
-        <span class="n">engine_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">connect_args</span><span class="o">=</span><span class="p">{</span><span class="s2">"check_same_thread"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span> <span class="n">echo</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-        <span class="n">session_options</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">expire_on_commit</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
-    <span class="p">),</span>
-<span class="p">}</span>
-
-<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
-</code></pre></div>
-<p>All the <code>SQLAlchemyBindManager</code> helper methods accept the <code>bind_name</code> optional parameter:</p>
+<p>The bind manager holds the engines: create it once, when the application starts, and use it as a
+context manager to close the connections on shutdown.</p>
 <ul>
-<li><code>get_sync_bind(bind_name="default")</code>: returns a <code>SQLAlchemyBind</code> object</li>
-<li><code>get_async_bind(bind_name="default")</code>: returns a <code>SQLAlchemyAsyncBind</code> object</li>
-<li><code>get_session(bind_name="default")</code>: returns a <code>Session</code> or <code>AsyncSession</code> object, which works also as a context manager</li>
+<li>The <code>engine_url</code> and <code>engine_options</code> accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine">create_engine()</a></li>
+<li>The <code>session_options</code> dictionary accepts the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></li>
+<li><code>async_engine=True</code> creates an asynchronous engine, with <code>AsyncSession</code></li>
+<li>A dictionary of configurations, by name, configures <a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/config/">multiple databases</a></li>
+<li><a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/">Imperative model declaration</a> is also supported</li>
 </ul>
-<h3 id="asynchronous-database-binds">Asynchronous database binds</h3>
-<p>Is it possible to supply configurations for asyncio supported engines.</p>
-<div class="highlight"><pre><span></span><code><span class="n">config</span> <span class="o">=</span> <span class="n">SQLAlchemyAsyncConfig</span><span class="p">(</span>
-    <span class="n">engine_url</span><span class="o">=</span><span class="s2">"postgresql+asyncpg://scott:tiger@localhost/test"</span><span class="p">,</span>
-<span class="p">)</span>
-</code></pre></div>
-<p>This will make sure we have an <code>AsyncEngine</code> and an <code>AsyncSession</code> are initialised, as an asynchronous context manager.</p>
-<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">,</span> <span class="n">session</span><span class="o">.</span><span class="n">begin</span><span class="p">():</span>
-    <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">o</span><span class="p">)</span>
-</code></pre></div>
-<p>Note that async implementation has several differences from the sync one, make sure
-to check <a href="https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html">SQLAlchemy asyncio documentation</a></p>
-<h2 id="repository-unit-of-work">Repository / Unit of work</h2>
-<blockquote>
-<p><strong>This section still describes version 0.</strong> Repositories and units of work changed in v1. See the
-<a href="https://github.com/febus982/sqlalchemy-bind-manager/blob/v1/docs/migration-v1.md">migration guide</a>.</p>
-</blockquote>
-<p>The <code>SQLAlchemyRepository</code> and <code>SQLAlchemyAsyncRepository</code> class can be used directly or by extending them.</p>
+<h2 id="unit-of-work">Unit of work</h2>
+<p>Declare a unit of work class with the repositories your application uses, and create it once with the bind:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyRepository</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.uow</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnitOfWork</span><span class="p">,</span> <span class="n">repository</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">MyModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
-    <span class="o">...</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
 
-<span class="c1"># Direct usage</span>
-<span class="n">repo_instance</span> <span class="o">=</span> <span class="n">SQLAlchemyRepository</span><span class="p">(</span><span class="n">sqlalchemy_bind_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">(),</span> <span class="n">model_class</span><span class="o">=</span><span class="n">MyModel</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">find_by_title</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">search_params</span><span class="o">=</span><span class="p">{</span><span class="s2">"title"</span><span class="p">:</span> <span class="n">title</span><span class="p">})</span>
 
-<span class="k">class</span><span class="w"> </span><span class="nc">ModelRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">MyModel</span><span class="p">]):</span>
-    <span class="n">_model</span> <span class="o">=</span> <span class="n">MyModel</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_some_custom_method_implemented</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="o">...</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">UnitOfWork</span><span class="p">):</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">BookRepository</span><span class="p">)</span>   <span class="c1"># a custom repository</span>
+    <span class="n">authors</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">AuthorModel</span><span class="p">)</span>    <span class="c1"># the generic repository for a model</span>
 
-<span class="c1"># Extended class usage</span>
-<span class="n">extended_repo_instance</span> <span class="o">=</span> <span class="n">ModelRepository</span><span class="p">(</span><span class="n">sqlalchemy_bind_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">())</span>
+
+<span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()])</span>
 </code></pre></div>
-<p>The repository classes provides methods for  common use case:</p>
+<p>Each transaction is a block. It commits when the block ends, or rolls back if it raises:</p>
+<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>        <span class="c1"># typed as BookModel</span>
+    <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"New title"</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">authors</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">AuthorModel</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Jane"</span><span class="p">))</span>
+<span class="c1"># both are committed here</span>
+
+<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">find_by_title</span><span class="p">(</span><span class="s2">"Dune"</span><span class="p">)</span>   <span class="c1"># writes raise an error, and nothing is committed</span>
+</code></pre></div>
+<p>The unit of work is the recommended way to use repositories, even with a single one:</p>
 <ul>
-<li><code>get</code>: Retrieve a model by primary key</li>
-<li><code>save</code>: Persist a model</li>
-<li><code>save_many</code>: Persist multiple models in a single transaction</li>
-<li><code>delete</code>: Delete a model</li>
+<li><strong>Typed repositories</strong>: <code>active_uow.books</code> is a <code>BookRepository</code>, custom methods included.</li>
+<li><strong>Transactions you control</strong>: the calls in a block commit together, or fail together.</li>
+<li><strong>Read-only transactions</strong>, which refuse writes instead of committing them.</li>
+<li><strong>After-commit hooks</strong> and <strong>savepoints</strong>, with <code>active_uow.after_commit()</code> and <code>active_uow.savepoint()</code>.</li>
+<li><strong>Tests without a database</strong>: <code>FakeUnitOfWork</code>, from <code>sqlalchemy_bind_manager.testing</code>, replaces the repositories
+  with mocks.</li>
+</ul>
+<p>The asynchronous API is the same, with <code>async_engine=True</code> in the configuration, <code>get_async_bind()</code>,
+<code>AsyncUnitOfWork</code>, <code>async_repository()</code>, <code>SQLAlchemyAsyncRepository</code>, <code>async with</code> and <code>await</code>.</p>
+<p>The repositories provide methods for common use cases:</p>
+<ul>
+<li><code>get</code> and <code>get_many</code>: Retrieve models by primary key</li>
+<li><code>save</code> and <code>save_many</code>: Persist models</li>
+<li><code>delete</code> and <code>delete_many</code>: Delete models</li>
 <li><code>find</code>: Search for a list of models (basically an adapter for SELECT queries)</li>
 <li><code>paginated_find</code>: Search for a list of models, with pagination support</li>
 <li><code>cursor_paginated_find</code>: Search for a list of models, with cursor based pagination support</li>
 </ul>
-<h3 id="use-the-unit-of-work-to-share-a-session-among-multiple-repositories">Use the Unit Of Work to share a session among multiple repositories</h3>
-<p>It is possible we need to run several operations in a single database transaction. While a single
-repository provide by itself an isolated session for single operations, we have to use a different
-approach for multiple operations.</p>
-<p>We can use the <code>UnitOfWork</code> or the <code>AsyncUnitOfWork</code> class to provide a shared session to
-be used for repository operations, <strong>assumed the same bind is used for all the repositories</strong>.</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">MyRepo</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">):</span>
-    <span class="n">_model</span> <span class="o">=</span> <span class="n">MyModel</span>
-
-<span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()</span>
-<span class="n">uow</span> <span class="o">=</span> <span class="n">UnitOfWork</span><span class="p">(</span><span class="n">bind</span><span class="p">)</span>
-<span class="n">uow</span><span class="o">.</span><span class="n">register_repository</span><span class="p">(</span><span class="s2">"repo_a"</span><span class="p">,</span> <span class="n">MyRepo</span><span class="p">)</span>
-<span class="n">uow</span><span class="o">.</span><span class="n">register_repository</span><span class="p">(</span><span class="s2">"repo_b"</span><span class="p">,</span> <span class="n">SQLAlchemyRepository</span><span class="p">,</span> <span class="n">MyOtherModel</span><span class="p">)</span>
-
-<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">():</span>
-    <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">"repo_a"</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">some_model</span><span class="p">)</span>
-    <span class="n">uow</span><span class="o">.</span><span class="n">repository</span><span class="p">(</span><span class="s2">"repo_b"</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">some_other_model</span><span class="p">)</span>
-</code></pre></div>
+<p>A repository can also be built with a bind, <code>BookRepository(bind=sa_manager.get_sync_bind())</code>, to run each call
+in a transaction of its own. See
+<a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/repository/usage/#repositories-built-with-a-bind">Repositories built with a bind</a>
+for the differences.</p>
 
 
 

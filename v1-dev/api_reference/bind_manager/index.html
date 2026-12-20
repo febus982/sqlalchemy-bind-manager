@@ -16,7 +16,7 @@
         <link rel="prev" href="../../migration-v1/">
       
       
-        <link rel="next" href="../repository/">
+        <link rel="next" href="../uow/">
       
       
         
@@ -503,7 +503,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -519,11 +519,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -560,14 +588,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../repository/uow/" class="md-nav__link">
+      <a href="../../repository/custom/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Custom repositories
   
 
     
@@ -877,17 +905,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#sqlalchemy_bind_manager.SQLAlchemyBindManager.__get_bind" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        __get_bind
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#sqlalchemy_bind_manager.SQLAlchemyBindManager.get_sync_bind" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -968,14 +985,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../repository/" class="md-nav__link">
+      <a href="../uow/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Repository
+    Uow
   
 
     
@@ -996,14 +1013,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../exceptions/" class="md-nav__link">
+      <a href="../repository/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Exceptions
+    Repository
   
 
     
@@ -1052,14 +1069,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../uow/" class="md-nav__link">
+      <a href="../exceptions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Uow
+    Exceptions
   
 
     
@@ -1250,17 +1267,6 @@
     <span class="md-ellipsis">
       
         get_bind_mappers_metadata
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sqlalchemy_bind_manager.SQLAlchemyBindManager.__get_bind" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        __get_bind
       
     </span>
   </a>
@@ -1657,7 +1663,9 @@
 <span class="normal">320</span>
 <span class="normal">321</span>
 <span class="normal">322</span>
-<span class="normal">323</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SQLAlchemyBindManager</span><span class="p">:</span>
+<span class="normal">323</span>
+<span class="normal">324</span>
+<span class="normal">325</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SQLAlchemyBindManager</span><span class="p">:</span>
     <span class="n">__binds</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">SQLAlchemyBind</span> <span class="o">|</span> <span class="n">SQLAlchemyAsyncBind</span><span class="p">]</span>
     <span class="n">_instances</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="n">weakref</span><span class="o">.</span><span class="n">WeakSet</span><span class="p">[</span><span class="s2">"SQLAlchemyBindManager"</span><span class="p">]]</span> <span class="o">=</span> <span class="n">weakref</span><span class="o">.</span><span class="n">WeakSet</span><span class="p">()</span>
 
@@ -1843,7 +1851,7 @@
             <span class="n">mappers_metadata</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">bind</span><span class="o">.</span><span class="n">metadata</span>
         <span class="k">return</span> <span class="n">mappers_metadata</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">__get_bind</span><span class="p">(</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_bind</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">bind_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_BIND_NAME</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SQLAlchemyBind</span> <span class="o">|</span> <span class="n">SQLAlchemyAsyncBind</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -1866,7 +1874,7 @@
 <span class="sd">        :raises NotInitializedBindError: if the bind does not exist</span>
 <span class="sd">        :raises UnsupportedBindError: if the bind is asynchronous</span>
 <span class="sd">        """</span>
-        <span class="n">bind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">__get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span>
+        <span class="n">bind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">bind</span><span class="p">,</span> <span class="n">SQLAlchemyBind</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">UnsupportedBindError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"Bind `</span><span class="si">{</span><span class="n">bind_name</span><span class="si">}</span><span class="s2">` is not an instance of SQLAlchemyBind"</span>
@@ -1882,7 +1890,7 @@
 <span class="sd">        :raises NotInitializedBindError: if the bind does not exist</span>
 <span class="sd">        :raises UnsupportedBindError: if the bind is synchronous</span>
 <span class="sd">        """</span>
-        <span class="n">bind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">__get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span>
+        <span class="n">bind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">bind</span><span class="p">,</span> <span class="n">SQLAlchemyAsyncBind</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">UnsupportedBindError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"Bind `</span><span class="si">{</span><span class="n">bind_name</span><span class="si">}</span><span class="s2">` is not an instance of SQLAlchemyAsyncBind"</span>
@@ -1899,13 +1907,15 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get_session</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">bind_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_BIND_NAME</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Session</span> <span class="o">|</span> <span class="n">AsyncSession</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Returns a SQLAlchemy Session object, ready to be used either</span>
-<span class="sd">        directly or as a context manager</span>
+<span class="sd">        Returns a plain SQLAlchemy session of the bind, outside any unit of</span>
+<span class="sd">        work: the caller begins, commits and closes it. Prefer the</span>
+<span class="sd">        `transaction()` of a unit of work, which does it for you.</span>
 
 <span class="sd">        :param bind_name: A registered bind name</span>
-<span class="sd">        :return: The SQLAlchemy Session object</span>
+<span class="sd">        :return: A new `Session`, or `AsyncSession` for an asynchronous bind</span>
+<span class="sd">        :raises NotInitializedBindError: if the bind name is not configured</span>
 <span class="sd">        """</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">__get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span><span class="o">.</span><span class="n">session_class</span><span class="p">()</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span><span class="o">.</span><span class="n">session_class</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -2362,111 +2372,6 @@ that can be used in Alembic configuration</p>
 <div class="doc doc-object doc-function">
 
 
-<h4 id="sqlalchemy_bind_manager.SQLAlchemyBindManager.__get_bind" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">__get_bind</span>
-
-
-</h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">__get_bind</span><span class="p">(</span>
-    <span class="n">bind_name</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">=</span> <span class="n"><span title="sqlalchemy_bind_manager._bind_manager.DEFAULT_BIND_NAME">DEFAULT_BIND_NAME</span></span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="sqlalchemy_bind_manager._bind_manager.SQLAlchemyBind">SQLAlchemyBind</span></span> <span class="o">|</span> <span class="n"><span title="sqlalchemy_bind_manager._bind_manager.SQLAlchemyAsyncBind">SQLAlchemyAsyncBind</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Returns a bind object by name.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>bind_name</code>
-            </td>
-            <td>
-                  <code><span title="str">str</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A registered bind name</p>
-              </div>
-            </td>
-            <td>
-                  <code><span title="sqlalchemy_bind_manager._bind_manager.DEFAULT_BIND_NAME">DEFAULT_BIND_NAME</span></code>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="sqlalchemy_bind_manager._bind_manager.SQLAlchemyBind">SQLAlchemyBind</span> | <span title="sqlalchemy_bind_manager._bind_manager.SQLAlchemyAsyncBind">SQLAlchemyAsyncBind</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>a bind object</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-            <details class="mkdocstrings-source">
-              <summary>Source code in <code>sqlalchemy_bind_manager/_bind_manager.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">261</span>
-<span class="normal">262</span>
-<span class="normal">263</span>
-<span class="normal">264</span>
-<span class="normal">265</span>
-<span class="normal">266</span>
-<span class="normal">267</span>
-<span class="normal">268</span>
-<span class="normal">269</span>
-<span class="normal">270</span>
-<span class="normal">271</span>
-<span class="normal">272</span>
-<span class="normal">273</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">__get_bind</span><span class="p">(</span>
-    <span class="bp">self</span><span class="p">,</span> <span class="n">bind_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_BIND_NAME</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SQLAlchemyBind</span> <span class="o">|</span> <span class="n">SQLAlchemyAsyncBind</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Returns a bind object by name.</span>
-
-<span class="sd">    :param bind_name: A registered bind name</span>
-<span class="sd">    :return: a bind object</span>
-<span class="sd">    """</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">__binds</span><span class="p">[</span><span class="n">bind_name</span><span class="p">]</span>
-    <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">NotInitializedBindError</span><span class="p">(</span><span class="s2">"Bind not initialized"</span><span class="p">)</span>
-</code></pre></div></td></tr></table></div>
-            </details>
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
 <h4 id="sqlalchemy_bind_manager.SQLAlchemyBindManager.get_sync_bind" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">get_sync_bind</span>
 
@@ -2594,7 +2499,7 @@ that can be used in Alembic configuration</p>
 <span class="sd">    :raises NotInitializedBindError: if the bind does not exist</span>
 <span class="sd">    :raises UnsupportedBindError: if the bind is asynchronous</span>
 <span class="sd">    """</span>
-    <span class="n">bind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">__get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span>
+    <span class="n">bind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">bind</span><span class="p">,</span> <span class="n">SQLAlchemyBind</span><span class="p">):</span>
         <span class="k">raise</span> <span class="n">UnsupportedBindError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"Bind `</span><span class="si">{</span><span class="n">bind_name</span><span class="si">}</span><span class="s2">` is not an instance of SQLAlchemyBind"</span>
@@ -2736,7 +2641,7 @@ that can be used in Alembic configuration</p>
 <span class="sd">    :raises NotInitializedBindError: if the bind does not exist</span>
 <span class="sd">    :raises UnsupportedBindError: if the bind is synchronous</span>
 <span class="sd">    """</span>
-    <span class="n">bind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">__get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span>
+    <span class="n">bind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">bind</span><span class="p">,</span> <span class="n">SQLAlchemyAsyncBind</span><span class="p">):</span>
         <span class="k">raise</span> <span class="n">UnsupportedBindError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"Bind `</span><span class="si">{</span><span class="n">bind_name</span><span class="si">}</span><span class="s2">` is not an instance of SQLAlchemyAsyncBind"</span>
@@ -2825,8 +2730,9 @@ that can be used in Alembic configuration</p>
 
     <div class="doc doc-contents ">
 
-        <p>Returns a SQLAlchemy Session object, ready to be used either
-directly or as a context manager</p>
+        <p>Returns a plain SQLAlchemy session of the bind, outside any unit of
+work: the caller begins, commits and closes it. Prefer the
+<code>transaction()</code> of a unit of work, which does it for you.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -2875,7 +2781,30 @@ directly or as a context manager</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The SQLAlchemy Session object</p>
+                <p>A new <code>Session</code>, or <code>AsyncSession</code> for an asynchronous bind</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>NotInitializedBindError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>if the bind name is not configured</p>
               </div>
             </td>
           </tr>
@@ -2893,15 +2822,19 @@ directly or as a context manager</p>
 <span class="normal">320</span>
 <span class="normal">321</span>
 <span class="normal">322</span>
-<span class="normal">323</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_session</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">bind_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_BIND_NAME</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Session</span> <span class="o">|</span> <span class="n">AsyncSession</span><span class="p">:</span>
+<span class="normal">323</span>
+<span class="normal">324</span>
+<span class="normal">325</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_session</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">bind_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_BIND_NAME</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Session</span> <span class="o">|</span> <span class="n">AsyncSession</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Returns a SQLAlchemy Session object, ready to be used either</span>
-<span class="sd">    directly or as a context manager</span>
+<span class="sd">    Returns a plain SQLAlchemy session of the bind, outside any unit of</span>
+<span class="sd">    work: the caller begins, commits and closes it. Prefer the</span>
+<span class="sd">    `transaction()` of a unit of work, which does it for you.</span>
 
 <span class="sd">    :param bind_name: A registered bind name</span>
-<span class="sd">    :return: The SQLAlchemy Session object</span>
+<span class="sd">    :return: A new `Session`, or `AsyncSession` for an asynchronous bind</span>
+<span class="sd">    :raises NotInitializedBindError: if the bind name is not configured</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">__get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span><span class="o">.</span><span class="n">session_class</span><span class="p">()</span>
+    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_bind</span><span class="p">(</span><span class="n">bind_name</span><span class="p">)</span><span class="o">.</span><span class="n">session_class</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
