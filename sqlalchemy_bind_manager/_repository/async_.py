@@ -82,14 +82,15 @@ class SQLAlchemyAsyncRepository(
         :raises UnsupportedBindError: if `bind` is a sync bind
         :raises InvalidModelError: if the model class is missing or not mapped
         """
-        if isinstance(uow, AsyncUnitOfWork) and bind is None:
-            super().__init__(model_class=model_class)
-            self._uow, self._own_uow = uow, None
-        elif uow is None and bind is not None:
-            super().__init__(model_class=model_class)
-            self._uow, self._own_uow = None, AsyncUnitOfWork([bind])
-        else:
+        if (uow is None) == (bind is None):
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
+        if uow is not None and not isinstance(uow, AsyncUnitOfWork):
+            raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
+
+        super().__init__(model_class=model_class)
+        self._uow = uow
+        # The unit of work checks the bind
+        self._own_uow = None if bind is None else AsyncUnitOfWork([bind])
 
     @asynccontextmanager
     async def _session(self, *, read_only: bool = False) -> AsyncIterator[AsyncSession]:
