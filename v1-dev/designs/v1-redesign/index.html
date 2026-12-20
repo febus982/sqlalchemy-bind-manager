@@ -648,6 +648,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../migration-v1/" class="md-nav__link">
         
   
@@ -685,10 +712,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -706,8 +733,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -808,6 +835,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../api_reference/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../api_reference/uow/" class="md-nav__link">
         
   
@@ -853,10 +908,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
         
           
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
@@ -874,8 +929,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_7">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2804,16 +2859,16 @@ run after the response was sent. A failed commit is then too late to change the 
 been converted to a 500 response, so the block exits cleanly and commits a failed request.</p>
 </div>
 <h3 id="testing">Testing</h3>
-<p><code>sqlalchemy_bind_manager.testing</code> ships <code>FakeUnitOfWork</code> and <code>FakeAsyncUnitOfWork</code>, to test
+<p><code>sqlalchemy_bind_manager.testing</code> ships <code>FakeUnitOfWork</code>, to test
 application code without a database and without patching. The runtime package never imports it.</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeAsyncUnitOfWork</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeUnitOfWork</span>
 
-<span class="n">fake</span> <span class="o">=</span> <span class="n">FakeAsyncUnitOfWork</span><span class="p">(</span><span class="n">AppUnitOfWork</span><span class="p">)</span>
-<span class="n">fake</span><span class="o">.</span><span class="n">repo</span><span class="p">(</span><span class="s2">"books"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="o">.</span><span class="n">return_value</span> <span class="o">=</span> <span class="n">BookModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">fake</span> <span class="o">=</span> <span class="n">FakeUnitOfWork</span><span class="p">(</span><span class="n">AppUnitOfWork</span><span class="p">)</span>
+<span class="n">fake</span><span class="o">.</span><span class="n">repos</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="o">.</span><span class="n">return_value</span> <span class="o">=</span> <span class="n">BookModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
 <span class="k">await</span> <span class="n">CreateOrder</span><span class="p">(</span><span class="n">fake</span><span class="o">.</span><span class="n">uow</span><span class="p">)(</span><span class="n">book_id</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
-<span class="n">fake</span><span class="o">.</span><span class="n">repo</span><span class="p">(</span><span class="s2">"orders"</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="o">.</span><span class="n">assert_awaited_once</span><span class="p">()</span>
+<span class="n">fake</span><span class="o">.</span><span class="n">repos</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="o">.</span><span class="n">assert_awaited_once</span><span class="p">()</span>
 <span class="k">assert</span> <span class="n">fake</span><span class="o">.</span><span class="n">commits</span> <span class="o">==</span> <span class="mi">1</span>
 </code></pre></div>
 <table>
@@ -2829,8 +2884,8 @@ application code without a database and without patching. The runtime package ne
 <td>the object to inject, statically typed as <code>AppUnitOfWork</code></td>
 </tr>
 <tr>
-<td><code>fake.repo(name)</code></td>
-<td>the stand-in for a slot, typed as <code>Any</code> so that mock attributes type check</td>
+<td><code>fake.repos.books</code></td>
+<td>the stand-in for the <code>books</code> slot; <code>fake.repos</code> is typed as <code>Any</code> so that mock attributes type check</td>
 </tr>
 <tr>
 <td><code>fake.commits</code>, <code>fake.rollbacks</code></td>
@@ -2841,12 +2896,13 @@ application code without a database and without patching. The runtime package ne
 <ul>
 <li><strong>Repositories are mocked automatically</strong>, with <code>create_autospec</code> on the class each slot declares.
   Custom and async methods work, while a misspelled method or a wrong call signature raises.</li>
-<li><strong><code>save()</code> and <code>save_many()</code> return what they were given</strong> by default. Primary keys are not
-  generated. Every other return value is set by the test.</li>
-<li><strong>A stand-in can be supplied by slot name</strong>: <code>FakeAsyncUnitOfWork(AppUnitOfWork, books=my_fake)</code>.
+<li><strong>Return values are set by the test</strong>, <code>save()</code> and <code>save_many()</code> included. Their real
+  implementations can populate primary keys and column defaults, so a default that returns the
+  argument unchanged would mislead.</li>
+<li><strong>A stand-in can be supplied by slot name</strong>: <code>FakeUnitOfWork(AppUnitOfWork, books=my_fake)</code>.
   This is required for a <code>RepositorySlot</code> with a custom factory, because its class is not known. Using
   such a slot without one raises an error that says so.</li>
-<li><strong>An unknown slot name raises immediately</strong>, in the constructor and in <code>repo()</code>.</li>
+<li><strong>An unknown slot name raises immediately</strong>: <code>ValueError</code> in the constructor, <code>AttributeError</code> from <code>fake.repos</code>.</li>
 <li><strong>Stand-ins are shared by all the transactions of one fake</strong>, so they can be inspected after the block.</li>
 </ul>
 <p><code>fake.uow</code> is an instance of a generated subclass of <code>AppUnitOfWork</code>, with its slots replaced and no
@@ -2859,6 +2915,9 @@ no bind is needed, and attributes set by a custom <code>__init__</code> are miss
 detection of writes in a read-only transaction, and the concurrency guard inside repository methods.
 <code>active_uow.use_session()</code> raises an error in a fake. Test that code with the real unit of work and a test database.</p>
 </div>
+<p>Code that receives a repository, such as one built with a bind, needs no unit of work:
+<code>create_autospec(BookRepository, instance=True)</code> builds the same mock the fakes use for a slot. A fake bind would not
+help, because a repository built with a bind creates a unit of work of its own, which requires a real one.</p>
 <p>Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
 slice. Test repositories themselves against a real database, with a unit of work subclass
 that declares only the repository under test.</p>
@@ -3351,7 +3410,7 @@ exported from <code>sqlalchemy_bind_manager.uow</code>, the repositories from
 <li>mypy checks a module that uses <code>assert_type</code> to prove that <code>transaction()</code>
   yields <code>AppUnitOfWork</code>, that <code>active_uow.books</code> is <code>SQLAlchemyAsyncRepository[BookModel]</code>, that
   <code>await active_uow.books.get(1)</code> is <code>BookModel</code>, that a
-  custom repository resolves to its own class, that <code>FakeAsyncUnitOfWork(AppUnitOfWork).uow</code> is
+  custom repository resolves to its own class, that <code>FakeUnitOfWork(AppUnitOfWork).uow</code> is
   <code>AppUnitOfWork</code>, and that <code>AppUnitOfWork</code> satisfies a protocol
   with a <code>@property</code> member</li>
 </ul>

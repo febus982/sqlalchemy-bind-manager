@@ -13,7 +13,7 @@
       
       
       
-        <link rel="prev" href="../lifecycle/">
+        <link rel="prev" href="../testing/">
       
       
         <link rel="next" href="../api_reference/bind_manager/">
@@ -647,6 +647,33 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -950,10 +977,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -971,8 +998,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1073,6 +1100,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../api_reference/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../api_reference/uow/" class="md-nav__link">
         
   
@@ -1118,10 +1173,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
         
           
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
@@ -1139,8 +1194,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1599,6 +1654,10 @@ executed again, so the models would stay unmapped for the following tests. Each 
 manager and use the same models.</p>
 <p>Tests that don't need a database can use an empty configuration. Mapping the models and creating a
 manager don't connect to a database.</p>
+<p>Code that receives a unit of work can be tested without a database, and without patching, with
+<code>FakeUnitOfWork</code> from <code>sqlalchemy_bind_manager.testing</code>, and code that receives
+a repository with a mock built by <code>create_autospec</code>. See
+<a href="../testing/">Testing</a>.</p>
 <h2 id="replace-dispose_engines-with-a-context-manager">Replace <code>dispose_engines()</code> with a context manager</h2>
 <table>
 <thead>
@@ -1711,6 +1770,17 @@ returns:</p>
 <span class="n">repo</span> <span class="o">=</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">())</span>
 <span class="k">await</span> <span class="n">repo</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>  <span class="c1"># commits</span>
 </code></pre></div>
+<div class="admonition tip">
+<p class="admonition-title">Consider a unit of work, even for one repository</p>
+<p>A repository built with a bind is the shortest upgrade, but a <a href="#units-of-work">unit of work</a> gives the code
+more control, at the cost of a class declaration:</p>
+<ul>
+<li><code>transaction(read_only=True)</code> rolls back at the end and refuses writes. With a bind, reads commit.</li>
+<li>The code decides where a transaction ends: several calls can commit or fail together, and read from one
+  snapshot. With a bind, each call is a transaction of its own.</li>
+<li>Code that receives the unit of work can be tested with <code>FakeUnitOfWork</code>, see <a href="../testing/">Testing</a>.</li>
+</ul>
+</div>
 <p>The transactions behave as in v0, except that reads commit too:</p>
 <table>
 <thead>
