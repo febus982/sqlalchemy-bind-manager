@@ -62,7 +62,7 @@ async def test_paginated_find_without_cursor(
     items_per_page,
     expected_next_page,
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many(_test_models(model_class)))
 
     results = await sync_async_wrapper(
@@ -88,7 +88,7 @@ async def test_paginated_find_without_cursor(
 async def test_paginated_find_without_query_result(
     repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many(_test_models(model_class)))
 
     results = await sync_async_wrapper(
@@ -106,7 +106,7 @@ async def test_paginated_find_without_query_result(
 async def test_paginated_find_page_length_after(
     repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many(_test_models(model_class)))
 
     results = await sync_async_wrapper(
@@ -128,7 +128,7 @@ async def test_paginated_find_page_length_after(
 async def test_paginated_find_page_length_before(
     repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many(_test_models(model_class)))
 
     results = await sync_async_wrapper(
@@ -151,7 +151,7 @@ async def test_paginated_find_page_length_before(
 async def test_paginated_find_max_page_length_is_respected(
     repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     repo._max_query_limit = 2
     await sync_async_wrapper(repo.save_many(_test_models(model_class)))
 
@@ -174,7 +174,7 @@ async def test_paginated_find_max_page_length_is_respected(
 async def test_paginated_find_empty_result(
     repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many(_test_models(model_class)))
 
     results = await sync_async_wrapper(
@@ -225,7 +225,7 @@ async def test_paginated_find_previous_next_page(
     has_previous_page,
     returned_ids,
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many(_test_models(model_class)))
 
     result = await sync_async_wrapper(
@@ -290,7 +290,7 @@ async def test_paginated_find_string_pk(
     has_previous_page,
     returned_ids,
 ):
-    repo = repository_class(tx, model_class_string_pk)
+    repo = repository_class(tx=tx, model_class=model_class_string_pk)
     await sync_async_wrapper(repo.save_many(_test_models(model_class_string_pk)))
 
     result = await sync_async_wrapper(

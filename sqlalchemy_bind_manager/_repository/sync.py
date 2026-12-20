@@ -58,33 +58,33 @@ class SQLAlchemyRepository(
 
     def __init__(
         self,
-        uow: UnitOfWork | None = None,
-        model_class: type[MODEL] | None = None,
         *,
+        tx: UnitOfWork | None = None,
+        model_class: type[MODEL] | None = None,
         bind: SQLAlchemyBind | None = None,
     ) -> None:
         """
-        Pass either `uow` or `bind`.
+        Pass either `tx` or `bind`, by keyword.
 
-        :param uow: the object yielded by `transaction()`: the methods run in
+        :param tx: the object yielded by `transaction()`: the methods run in
             that transaction
         :param model_class: the mapped class, unless `_model` is set
         :param bind: a bind from `get_sync_bind()`: each method runs in its
             own transaction, committed before it returns
-        :raises InvalidConfigError: if both or neither of `uow` and `bind` are
-            given, or if `uow` is not a unit of work of the same kind
+        :raises InvalidConfigError: if both or neither of `tx` and `bind` are
+            given, or if `tx` is not a unit of work of the same kind
             (sync/async)
         :raises UnsupportedBindError: if `bind` is an async bind
         :raises InvalidModelError: if the model class is missing or not mapped
-        :raises NoActiveTransactionError: if `uow` has no active transaction
+        :raises NoActiveTransactionError: if `tx` has no active transaction
         """
-        if isinstance(uow, UnitOfWork) and bind is None:
+        if isinstance(tx, UnitOfWork) and bind is None:
             super().__init__(model_class=model_class)
             # Fails here instead of at the first query. The session is not
             # kept, so the repository can't be used after the block.
-            _ = uow.session
-            self._uow, self._owns_uow = uow, False
-        elif uow is None and bind is not None:
+            _ = tx.session
+            self._uow, self._owns_uow = tx, False
+        elif tx is None and bind is not None:
             super().__init__(model_class=model_class)
             self._uow, self._owns_uow = UnitOfWork([bind]), True
         else:

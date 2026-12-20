@@ -105,7 +105,7 @@ def test_sync_bind_early_exit_releases_the_connection(sync_bind):
 
 def test_sync_unit_of_work_streams_in_its_transaction(sync_bind):
     with UnitOfWork([sync_bind]).transaction() as tx:
-        repo = BookRepository(tx)
+        repo = BookRepository(tx=tx)
         ids = [book.id for book in repo.stream_all() if repo.get(book.id)]
     assert ids == [1, 2, 3, 4, 5]
 
@@ -130,6 +130,6 @@ async def test_async_bind_early_exit_releases_the_connection(async_bind):
 
 async def test_async_unit_of_work_streams_in_its_transaction(async_bind):
     async with AsyncUnitOfWork([async_bind]).transaction() as tx:
-        repo = AsyncBookRepository(tx)
+        repo = AsyncBookRepository(tx=tx)
         ids = [book.id async for book in repo.stream_all() if await repo.get(book.id)]
     assert ids == [1, 2, 3, 4, 5]

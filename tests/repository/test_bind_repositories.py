@@ -15,7 +15,9 @@ def bind_repo(repository_class, model_class, sa_bind):
 
 async def stored_names(repository_class, model_class, transaction, sync_async_wrapper):
     async with transaction() as tx:
-        models = await sync_async_wrapper(repository_class(tx, model_class).find())
+        models = await sync_async_wrapper(
+            repository_class(tx=tx, model_class=model_class).find()
+        )
         return sorted(model.name for model in models)
 
 

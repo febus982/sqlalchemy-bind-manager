@@ -255,8 +255,9 @@ The transactions behave as in v0:
 
 What you change, or may notice:
 
-* `bind` is keyword-only. A bind passed by position, as in `SQLAlchemyRepository(bind, model_class=MyModel)`,
-  raises `InvalidConfigError`. A bind of the wrong kind raises `UnsupportedBindError`.
+* Every constructor parameter is keyword-only: `bind=`, and `model_class=` for the generic repository. A bind
+  passed by position, as in `SQLAlchemyRepository(bind, model_class=MyModel)`, raises a `TypeError`. A bind of
+  the wrong kind raises `UnsupportedBindError`.
 * `get_bind()` is replaced by `get_sync_bind()` and `get_async_bind()`, see
   [Replace `get_bind()` with the typed accessors](#replace-get_bind-with-the-typed-accessors).
 * Reads are read-only transactions: they roll back instead of not committing. In a custom method, a block
@@ -369,7 +370,7 @@ factory:
 
 ```python
 class AppUnitOfWork(UnitOfWork):
-    books = RepositorySlot(lambda uow: BookRepository(uow, clock), is_async=False)
+    books = RepositorySlot(lambda tx: BookRepository(tx=tx, clock=clock), is_async=False)
 ```
 
 ### Custom repository methods
@@ -394,16 +395,17 @@ class BookRepository(SQLAlchemyRepository[BookModel]):
             return session.execute(self._count_query(self._find_query())).scalar_one()
 ```
 
-Calling `self._get_session()` raises an `AttributeError`. Its `commit` parameter has no replacement, because
-repositories never commit. A method that writes should call `session.flush()` inside the block, as `save()`
-does.
+Calling `self._get_session()` raises an `AttributeError`. Its `commit=False` becomes `read_only=True`, which
+only applies to a repository built with a bind: with `tx`, the transaction belongs to the caller. A method that
+writes should call `session.flush()` inside the block, as `save()` does.
 
 `self._session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
 same transaction. A custom method must not `yield` inside it, see
 [methods that yield results](designs/v1-redesign.md#methods-that-yield-results).
 
-If your subclass has its own `__init__`, it must accept the unit of work and pass it to `super().__init__()`.
-Passing `bind=` or `session=` there raises a `TypeError`.
+If your subclass has its own `__init__`, it must accept the transaction as the `tx` keyword and pass it on with
+`super().__init__(tx=tx)`, because slots build repositories with `tx=`. To also allow repositories built with a
+bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfigError`.
 
 ### What behaves differently
 

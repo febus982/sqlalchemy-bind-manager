@@ -6,7 +6,7 @@ from sqlalchemy_bind_manager.exceptions import InvalidModelError
 async def test_fails_when_saving_models_not_belonging_to_repository(
     repository_class, model_classes, tx, sync_async_wrapper
 ):
-    repo = repository_class(tx, model_classes[0])
+    repo = repository_class(tx=tx, model_class=model_classes[0])
 
     invalid_model = model_classes[1](name="A Child")
 

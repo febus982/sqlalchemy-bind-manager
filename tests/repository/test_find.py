@@ -13,7 +13,7 @@ async def test_find(repository_class, model_class, tx, sync_async_wrapper):
     model3 = model_class(
         name="StillSomeoneElse",
     )
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many({model, model2, model3}))
 
     results = await sync_async_wrapper(repo.find())
@@ -30,7 +30,7 @@ async def test_find_filtered(repository_class, model_class, tx, sync_async_wrapp
     model3 = model_class(
         name="StillSomeoneElse",
     )
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many({model, model2, model3}))
 
     results = await sync_async_wrapper(repo.find(search_params={"name": "Someone"}))
@@ -40,7 +40,7 @@ async def test_find_filtered(repository_class, model_class, tx, sync_async_wrapp
 async def test_find_filtered_fails_if_invalid_filter(
     repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     with pytest.raises(UnmappedPropertyError):
         await sync_async_wrapper(repo.find(search_params={"somename": "Someone"}))
 
@@ -52,7 +52,7 @@ async def test_find_ordered(repository_class, model_class, tx, sync_async_wrappe
     model2 = model_class(
         name="Costello",
     )
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     await sync_async_wrapper(repo.save_many({model, model2}))
 
     results = await sync_async_wrapper(repo.find(order_by=("name",)))
@@ -71,7 +71,7 @@ async def test_find_ordered(repository_class, model_class, tx, sync_async_wrappe
 async def test_find_ordered_fails_if_invalid_column(
     repository_class, model_class, tx, sync_async_wrapper
 ):
-    repo = repository_class(tx, model_class)
+    repo = repository_class(tx=tx, model_class=model_class)
     with pytest.raises(UnmappedPropertyError):
         await repo.find(order_by=("unexisting",))
     with pytest.raises(UnmappedPropertyError):

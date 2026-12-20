@@ -277,7 +277,7 @@ They are exported, with `RepositorySlot`, `UnitOfWork` and `AsyncUnitOfWork`, fr
   override API.
 - **Extensible.** When a repository needs extra constructor arguments, or a generic custom
   repository is used for one model, use the underlying class with a factory:
-  `RepositorySlot(lambda uow: OrderRepository(uow, clock), is_async=True)`.
+  `RepositorySlot(lambda tx: OrderRepository(tx=tx, clock=clock), is_async=True)`.
 
 Mistakes fail as early as possible:
 
@@ -305,9 +305,9 @@ so a missing `_model` is caught when the slot is declared, at import time.
 class SQLAlchemyAsyncRepository(Generic[MODEL], BaseRepository[MODEL]):
     def __init__(
         self,
-        uow: AsyncUnitOfWork | None = None,
-        model_class: type[MODEL] | None = None,
         *,
+        tx: AsyncUnitOfWork | None = None,
+        model_class: type[MODEL] | None = None,
         bind: SQLAlchemyAsyncBind | None = None,
     ) -> None: ...
 
@@ -368,7 +368,7 @@ unit of work ignores it: the transaction belongs to the caller, who chose it wit
   see it. Inside a transaction, use `tx` repositories.
 - Each call returns its connection to the pool when it ends, also when it fails or its task is
   cancelled.
-- Passing both `uow` and `bind`, or neither, raises `InvalidConfigError`. A bind of the wrong kind
+- Passing both `tx` and `bind`, or neither, raises `InvalidConfigError`. A bind of the wrong kind
   raises `UnsupportedBindError`. `session=` is still refused.
 
 ## Transaction semantics
@@ -908,8 +908,9 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 | `self._fail_if_invalid_models(objects)` | reject models from another repository |
 
 Everything else is internal and may change without notice. A subclass that overrides
-`__init__` must accept the unit of work and pass it to `super().__init__()` before it can be
-used in a slot.
+`__init__` must accept the transaction as the `tx` keyword and pass it on with
+`super().__init__(tx=tx)` before it can be used in a slot, which builds the repository with
+`tx=`.
 
 A custom method that runs several operations wraps them in `_transaction()`, so it behaves the
 same with a unit of work and with a bind:
@@ -1028,8 +1029,11 @@ so that code keeps working with the same meaning.
 The new constructor has no `session` parameter, so Python alone would raise a generic
 `TypeError`. Check for that keyword in `BaseRepository.__new__`, which runs before the constructor
 signature is applied and also covers subclasses with their own `__init__`. mypy still checks calls
-against `__init__`, so it reports the old keyword too. A bind or session passed by position is
-rejected in `__init__`: `bind` is keyword-only, so the first argument always means a unit of work.
+against `__init__`, so it reports the old keyword too.
+
+Every parameter is keyword-only: `tx=`, `bind=` and `model_class=`. A call always says which kind
+of repository it builds, and the name says what is expected: the object yielded by
+`transaction()`, not the unit of work. Arguments passed by position raise a `TypeError`.
 ///
 
 The [V0 to V1 migration guide](../migration-v1.md) is updated by every pull request that changes what
@@ -1069,12 +1073,12 @@ The reasons V0's bind mode was a problem don't apply to it:
   differs.
 - There is no session registry: each block gets a new session from its own `transaction()`, with
   the same commit, rollback and close handling.
-- The mode is chosen by an explicit keyword, and a unit of work without an active transaction is
-  still refused, so passing `uow` where `tx` was meant still fails.
+- The mode is chosen by an explicit keyword, `tx=` or `bind=`, and a unit of work without an
+  active transaction is still refused, so passing `uow` where `tx` was meant still fails.
 
 | Alternative | Why not |
 |---|---|
-| Accept a bind as the first argument | The first argument would mean two things, and mypy could not tell a forgotten `tx` from an intended bind |
+| Accept a bind as the first argument | The first argument would mean two things, and mypy could not tell a forgotten `tx` from an intended bind. Every parameter is keyword-only instead |
 | A `standalone=True` slot on the unit of work | Declarative, but a slot used outside a block would stop raising `NoActiveTransactionError`, and V0 code would still need rewriting |
 | A bind declared on the repository class | Binds are created at runtime, after the classes: it needs a global registry of managers |
 ///

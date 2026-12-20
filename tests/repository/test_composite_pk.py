@@ -55,6 +55,6 @@ def repository_class(model_class_composite_pk) -> type[SQLAlchemyRepository]:
 
 def test_cannot_use_models_with_composite_pk(repository_class, sa_manager):
     with UnitOfWork([sa_manager.get_sync_bind()]).transaction() as tx:
-        repo = repository_class(tx)
+        repo = repository_class(tx=tx)
         with pytest.raises(NotImplementedError):
             repo._model_pk()

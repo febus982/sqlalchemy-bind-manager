@@ -48,7 +48,7 @@ class RepositorySlot(SlotBase, Generic[R]):
     Use it directly when the repository needs more constructor arguments:
 
         orders = RepositorySlot(
-            lambda uow: OrderRepository(uow, clock), is_async=True
+            lambda tx: OrderRepository(tx=tx, clock=clock), is_async=True
         )
 
     :param factory: builds the repository from the active unit of work
@@ -125,14 +125,15 @@ def _factory(target: object, generic: type[Any]) -> Callable[[Any], Any]:
                 f"{target.__name__} must set `_model` to a mapped class "
                 "to be used in a slot, or pass the model instead."
             )
-        repository_class = target
-        return lambda uow: repository_class(uow)
+        # A subclass of `generic`, checked above: mypy only narrows to BaseRepository
+        repository_class = cast(type[Any], target)
+        return lambda tx: repository_class(tx=tx)
     if not is_mapped_class(target):
         raise InvalidModelError(
             f"{target!r} is neither a mapped model nor a repository class "
             "that sets `_model`."
         )
-    return lambda uow: generic(uow, target)
+    return lambda tx: generic(tx=tx, model_class=target)
 
 
 # A repository class matches both overloads: the first, more specific one, wins

@@ -16,7 +16,7 @@ def counting_slot(repository_class, model_class, is_async):
     def make(calls: list):
         def factory(uow):
             calls.append(uow)
-            return repository_class(uow, model_class)
+            return repository_class(tx=uow, model_class=model_class)
 
         return RepositorySlot(factory, is_async=is_async)
 
