@@ -636,6 +636,52 @@ Sequential use from a child task is fine, and a repository method calling anothe
 re-entrant. The guard applies to the sync unit of work too, because an explicit object can be
 handed to a `ThreadPoolExecutor` worker.
 
+/// details | Why a transaction can't run two queries at once
+    type: tip
+
+A transaction runs on one database connection, and a connection runs one statement at a time.
+Queries that must run in parallel need several connections, so several transactions.
+
+SQLAlchemy only partly detects concurrent use of a session. Measured with `gather()` of three
+queries on one `AsyncSession`, with aiosqlite, and with asyncpg and psycopg on PostgreSQL:
+
+| The session | SQLAlchemy 2.0.49 |
+|---|---|
+| has not acquired its connection yet | raises `InvalidRequestError` ("provisioning a new connection"), and the session is left broken: closing it raises `IllegalStateChangeError`, and the connection is not returned to the pool |
+| already has its connection | raises nothing: the statements are queued one after another, three `pg_sleep(0.3)` take 0.9 seconds |
+
+So the guard costs no parallelism, which a transaction never had. It replaces the broken
+session with a `ConcurrentSessionError` raised before the session is touched, so the transaction
+stays usable, and it refuses the silent case, where tasks would take turns on the same ORM state:
+one task's autoflush could write the half-finished changes of another.
+///
+
+What the guard covers, inside a transaction:
+
+| Code | Result |
+|---|---|
+| `await tx.books.get(1)`, then `await tx.books.get(2)`, in any tasks | runs |
+| `asyncio.gather(tx.books.get(1), tx.books.get(2))` | `ConcurrentSessionError`. `gather()` doesn't cancel the first call: it runs to its end, then closes the session and returns the connection. A `TaskGroup` cancels it instead |
+| `gather()` of repository calls inside a custom method's `_session()` block | `ConcurrentSessionError`: `gather()` runs each call in a child task, another owner |
+| `gather()` of `tx.session.execute()` calls | not detected, see below |
+
+To run queries in parallel, give each task its own transaction:
+
+```python
+async def load(book_id: int) -> BookModel:
+    async with uow.transaction(read_only=True) as tx:
+        return await tx.books.get(book_id)
+
+books = await asyncio.gather(load(1), load(2))     # two sessions, two connections
+```
+
+A repository built with a bind already works this way: `gather(books.get(1), books.get(2))` runs
+each call in its own transaction. Inside one of its `_session()` blocks, the calls gathered by a
+custom method still run in transactions of their own, not in the block's, because each child
+task is a new owner for the nesting guard. Run them inside `_transaction()` and call them on the
+repository it yields, which is bound to one transaction, to have them refused like in a unit of
+work.
+
 The same mark is checked when the block exits. If a repository method is still running in a child
 task or another thread, the block raises `ConcurrentSessionError` at once. Committing there would
 succeed silently, with no certainty about what was included. If the block is already failing, its
@@ -663,7 +709,9 @@ version of v1. If closing the session fails while an exception is already propag
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.
 
 Direct use of `tx.session` is not guarded. Repository methods get the session from
-`self._session()`, which is guarded.
+`self._session()`, which is guarded. Code that uses `tx.session`, or the session yielded by
+`self._session()`, must not share it between tasks: the statements are queued silently, as
+described above.
 
 Starting and ending a `savepoint()` are guarded like two short operations. The code inside the block is
 not, so child tasks can use the transaction there, one at a time. If another task or thread is running
