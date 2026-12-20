@@ -3,5 +3,6 @@ nav:
   - uow.md
   - repository.md
   - testing.md
+  - alembic.md
   - exceptions.md
   - ...
