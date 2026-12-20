@@ -1,11 +1,13 @@
-Using the session is the same as standard SQLAlchemy, except that you have to begin
-the transaction explicitly. The recommended approach is using the `get_session()` and
-`session.begin()` context managers, so you don't need to manage the session life cycle.
+`get_session()` returns a session that can be used exactly like a plain SQLAlchemy session, except that you have
+to begin the transaction explicitly. The recommendation, however, is to use a [unit of work](../repository/uow.md):
+it creates and closes the session for you, with typed repositories, read-only transactions and after-commit hooks.
+
+When you need a plain session, use the `get_session()` and `session.begin()` context managers, so you don't need to
+manage the session life cycle:
 
 ```python
 # Persist an object
-o = ImperativeModel()
-o.name = "John"
+o = MyModel(name="John")
 with sa_manager.get_session() as session, session.begin():
     session.add(o)
 

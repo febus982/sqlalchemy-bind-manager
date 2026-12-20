@@ -127,9 +127,9 @@ class AppUnitOfWork(AsyncUnitOfWork):
 
 ## Methods that yield results
 
-Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, and the transaction would stay
-marked as in use while nothing runs: the next operation, or the end of the block, would raise
-`ConcurrentSessionError`.
+Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, and the transaction stays marked
+as in use while nothing runs: other tasks are refused with `ConcurrentSessionError`, and a generator left unfinished
+at the end of the block keeps the session busy after the transaction ends.
 
 Hold the session only while the method uses it, and yield outside it:
 

@@ -202,7 +202,7 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 
 | v0 | v1 |
 |---|---|
-| `Repository(bind)`, committing on each call | `Repository(bind=...)`, still committing on each call, or `with uow.transaction() as active_uow:` to commit once at the end |
+| `Repository(bind)`, committing on each call | a repository declared on a unit of work, used in `with uow.transaction() as active_uow:` and committed once at the end, or `Repository(bind=...)`, still committing on each call |
 | `Repository(session=...)` | a repository declared on the unit of work, used as `active_uow.books` |
 | `from sqlalchemy_bind_manager.repository import UnitOfWork` | `from sqlalchemy_bind_manager.uow import UnitOfWork` |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
@@ -213,6 +213,14 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 
 Repositories run in a transaction of a unit of work, which commits when its block ends without errors, and
 rolls back otherwise. A repository built with a bind still runs each call in its own transaction, as in v0.
+
+/// tip | Move to a unit of work
+
+`Repository(bind=...)` is the shortest upgrade, but we recommend moving to a unit of work, even for code that uses
+a single repository: it types the repositories, lets the code decide where each transaction starts and ends, adds
+read-only transactions and after-commit hooks, and can be replaced by `FakeUnitOfWork` in tests. See
+[Units of work](#units-of-work).
+///
 
 ### Imports
 

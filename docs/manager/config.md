@@ -29,7 +29,7 @@ kinds: it returns all the binds in a dictionary, by name.
 The `SQLAlchemyBind` class has the following attributes:
 
 * `engine`: The initialised SQLALchemy `Engine`
-* `session_class`: The class built by [sessionmaker()](https://docs.sqlalchemy.org/en/14/orm/session_api.html#sqlalchemy.orm.sessionmaker), either `Session` or `AsyncSession`
+* `session_class`: The session factory, a [sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker) for synchronous binds, or an [async_sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#sqlalchemy.ext.asyncio.async_sessionmaker) for asynchronous binds
 * `metadata`: The `MetaData` provided to the manager for this bind, or `None`. See [models setup](models.md)
 
 The `SQLAlchemyBindManager` provides the `get_session` helper method to get a `Session` object without using the `SQLAlchemyBind`.

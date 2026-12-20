@@ -27,7 +27,7 @@ async with uow.transaction() as active_uow:
 | Method | Does |
 |---|---|
 | `get(identifier)` | return the model with this primary key, or raise `ModelNotFoundError` |
-| `get_many(identifiers)` | return the models with these primary keys |
+| `get_many(identifiers)` | return the models with these primary keys, skipping the ones that don't exist, in no guaranteed order |
 | `save(instance)` | store a model, and return it |
 | `save_many(instances)` | store several models, and return them in a list |
 | `delete(instance)` | delete a model |
@@ -36,7 +36,7 @@ async with uow.transaction() as active_uow:
 | `paginated_find(items_per_page, page, search_params, order_by)` | return one page of results, with the page information |
 | `cursor_paginated_find(items_per_page, cursor_reference, is_before_cursor, search_params)` | return the results before or after a `CursorReference`, with the cursor information |
 
-Repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
+In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
 column defaults are populated, and constraint errors are raised by the call. The reads don't write anything, beyond
 SQLAlchemy's autoflush.
 
