@@ -494,17 +494,6 @@ async def test_use_session_raises(make_fake, transaction):
     assert fake.commits == 1
 
 
-async def test_documented_examples_run():
-    # Imported here, so that pytest doesn't collect them as tests of this module
-    from tests.type_checks.dependency_injection import (
-        test_reserve_commits,
-        test_reserved_book_is_unavailable,
-    )
-
-    await test_reserve_commits()
-    await test_reserved_book_is_unavailable()
-
-
 # Packaging
 
 

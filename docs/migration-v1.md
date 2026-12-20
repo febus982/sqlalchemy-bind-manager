@@ -164,7 +164,7 @@ manager don't connect to a database.
 Code that receives a unit of work can be tested without a database, and without patching, with
 `FakeUnitOfWork` from `sqlalchemy_bind_manager.testing`, and code that receives
 a repository with a mock built by `create_autospec`. See
-[Testing the domain](repository/dependency_injection.md#code-that-opens-transactions).
+[Testing](testing.md).
 
 ## Replace `dispose_engines()` with a context manager
 
@@ -248,6 +248,17 @@ repo.save(book)        # commits
 repo = BookRepository(bind=sa_manager.get_async_bind())
 await repo.save(book)  # commits
 ```
+
+/// tip | Consider a unit of work, even for one repository
+
+A repository built with a bind is the shortest upgrade, but a [unit of work](#units-of-work) gives the code
+more control, at the cost of a class declaration:
+
+* `transaction(read_only=True)` rolls back at the end and refuses writes. With a bind, reads commit.
+* The code decides where a transaction ends: several calls can commit or fail together, and read from one
+  snapshot. With a bind, each call is a transaction of its own.
+* Code that receives the unit of work can be tested with `FakeUnitOfWork`, see [Testing](testing.md).
+///
 
 The transactions behave as in v0, except that reads commit too:
 

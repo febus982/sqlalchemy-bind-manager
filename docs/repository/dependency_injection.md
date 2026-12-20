@@ -156,92 +156,14 @@ class FakeBooksUnitOfWork:
 
 
 async def test_unavailable_book_is_refused() -> None:
-    books = AsyncMock(spec=SQLAlchemyAsyncRepository)
+    books = create_autospec(SQLAlchemyAsyncRepository, instance=True)
     books.get.return_value = BookModel(id=1, available=False)
 
     with pytest.raises(BookUnavailableError):
         await reserve_book(FakeBooksUnitOfWork(books), book_id=1)
 ```
 
-### Code that opens transactions
-
-`BookService` opens its own transactions, so its tests need something with a `transaction()` method.
-`FakeUnitOfWork`, from `sqlalchemy_bind_manager.testing`, builds one from the application's unit of
-work, with no database and no patching:
-
-```python
-from sqlalchemy_bind_manager.testing import FakeUnitOfWork
-
-
-async def test_reserve_commits() -> None:
-    fake = FakeUnitOfWork(AppUnitOfWork)
-    book = BookModel(id=1, available=True)
-    fake.repos.books.get.return_value = book
-
-    await BookService(fake.uow).reserve(book_id=1)
-
-    assert not book.available
-    fake.repos.books.save.assert_awaited_once_with(book)
-    assert fake.commits == 1
-```
-
-- `fake.uow` is typed as `AppUnitOfWork`, so it can be passed wherever the application's unit of work is
-  expected.
-- `fake.repos.books` is the stand-in for the `books` slot: by default a mock built with `create_autospec`
-  from the class the slot declares, so a misspelled method or a wrong call signature raises. `fake.repos` is
-  typed as `Any`, so mock attributes such as `get.return_value` type check. Every return value is set by
-  the test, `save()` included: the real one can populate primary keys and defaults, so the mock doesn't
-  guess.
-- To use your own stand-in, pass it by slot name: `FakeUnitOfWork(AppUnitOfWork, books=my_books)`.
-  This is required for a `RepositorySlot` built by a custom factory, whose class is not known.
-- `fake.commits` and `fake.rollbacks` count how the transactions ended. A read-only transaction ends
-  with a rollback.
-
-`fake.uow` runs the real `transaction()`, `savepoint()` and `after_commit()` code, so after-commit hooks,
-nesting errors and read-only rules behave as in production. The unit of work's `__init__` is not called,
-so attributes set by a custom `__init__` are missing. The same class fakes a synchronous `UnitOfWork`.
-
-### Code that receives a repository
-
-Code that receives a repository, such as one built with a bind, is tested with a mock of that repository.
-Build it with `create_autospec` from the standard library, as the fake unit of work does for its slots:
-
-```python
-from unittest.mock import create_autospec
-
-
-class BookCatalog:
-    def __init__(self, books: SQLAlchemyAsyncRepositoryInterface[BookModel]) -> None:
-        self._books = books
-
-    async def is_available(self, book_id: int) -> bool:
-        book = await self._books.get(book_id)
-        return book.available
-
-
-catalog = BookCatalog(
-    SQLAlchemyAsyncRepository(model_class=BookModel, bind=sa_manager.get_async_bind())
-)
-
-
-async def test_reserved_book_is_unavailable() -> None:
-    books = create_autospec(SQLAlchemyAsyncRepository, instance=True)
-    books.get.return_value = BookModel(id=1, available=False)
-
-    assert not await BookCatalog(books).is_available(book_id=1)
-    books.get.assert_awaited_once_with(1)
-```
-
-`instance=True` mocks an object of the class rather than the class itself. The mock has the methods of the
-class with their signatures, so a misspelled method or a wrong call signature raises, and async methods
-return awaitables. Pass a custom repository class to mock its own methods too:
-`create_autospec(OrderRepository, instance=True)`.
-
-/// warning | What the fakes can't tell you
-
-Anything that depends on a real session is not reproduced: constraints, generated primary keys, queries,
-and writes refused in a read-only transaction. `active_uow.use_session()` raises `NotImplementedError`.
-Test that code, and your repositories, with a real unit of work or bind and a test database.
-///
+Code that opens its own transactions, such as `BookService`, and code that receives a repository are
+covered in [Testing](../testing.md).
 
 The code on this page is type-checked with `mypy --strict` in the library's own test suite.

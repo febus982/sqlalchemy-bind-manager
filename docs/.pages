@@ -3,6 +3,7 @@ nav:
   - Bind manager: manager
   - Repository: repository
   - Components life cycle: lifecycle.md
+  - Testing: testing.md
   - Migrating to v1: migration-v1.md
   - API Reference: api_reference
   - ...
