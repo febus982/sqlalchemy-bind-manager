@@ -29,7 +29,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager.exceptions import NoActiveTransactionError
 
-from .helpers import new_uow
+from .helpers import new_uow, session_of
 
 
 async def test_yields_a_new_object_of_the_same_class(
@@ -43,10 +43,10 @@ async def test_yields_a_new_object_of_the_same_class(
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow1:
         assert type(active_uow1) is type(uow)
         assert active_uow1 is not uow
-        session1 = active_uow1.session
+        session1 = session_of(active_uow1)
         assert isinstance(session1, session_class)
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow2:
-        assert active_uow2.session is not session1
+        assert session_of(active_uow2) is not session1
 
 
 async def test_clean_exit_commits(
@@ -57,7 +57,7 @@ async def test_clean_exit_commits(
     sync_async_cm_wrapper,
 ):
     async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
-        active_uow.session.add(model_class(name="a"))
+        session_of(active_uow).add(model_class(name="a"))
 
     assert await count_rows() == 1
 
@@ -75,8 +75,8 @@ async def test_exception_rolls_back(
         async with sync_async_cm_wrapper(
             uow_class([sa_bind]).transaction()
         ) as active_uow:
-            active_uow.session.add(model_class(name="a"))
-            await sync_async_wrapper(active_uow.session.flush())
+            session_of(active_uow).add(model_class(name="a"))
+            await sync_async_wrapper(session_of(active_uow).flush())
             raise error
 
     assert raised.value is error
@@ -95,7 +95,7 @@ async def test_read_only_rolls_back(
         uow_class([sa_bind]).transaction(read_only=True)
     ) as active_uow:
         await sync_async_wrapper(
-            active_uow.session.execute(
+            session_of(active_uow).execute(
                 text("INSERT INTO parent_model (name) VALUES ('a')")
             )
         )
@@ -111,7 +111,7 @@ async def test_models_stay_readable(
     if how != "commit":
         # Load a committed model: new objects are not expired by a rollback
         async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-            active_uow.session.add(model_class(name="a"))
+            session_of(active_uow).add(model_class(name="a"))
     model = model_class(name="a")
     try:
         async with sync_async_cm_wrapper(
@@ -119,11 +119,11 @@ async def test_models_stay_readable(
         ) as active_uow:
             if how != "commit":
                 model = await sync_async_wrapper(
-                    active_uow.session.scalar(select(model_class))
+                    session_of(active_uow).scalar(select(model_class))
                 )
             else:
-                active_uow.session.add(model)
-                await sync_async_wrapper(active_uow.session.flush())
+                session_of(active_uow).add(model)
+                await sync_async_wrapper(session_of(active_uow).flush())
             if how == "exception":
                 raise ValueError
     except ValueError:
@@ -136,10 +136,12 @@ async def test_active_uow_is_inactive_after_the_block(
     sa_bind, uow_class, sync_async_cm_wrapper
 ):
     async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
-        assert active_uow.session is not None
+        assert active_uow.is_active
 
+    assert not active_uow.is_active
     with pytest.raises(NoActiveTransactionError):
-        active_uow.session
+        async with sync_async_cm_wrapper(active_uow.use_session()):
+            pass  # pragma: no cover
 
 
 async def test_failed_commit_rolls_back(
@@ -148,13 +150,13 @@ async def test_failed_commit_rolls_back(
     uow = uow_class([sa_bind])
     with pytest.raises(IntegrityError):
         async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-            active_uow.session.add(model_class(model_id=2, name="other"))
-            active_uow.session.add(model_class(model_id=1, name="a"))
-            active_uow.session.add(model_class(model_id=1, name="duplicate"))
+            session_of(active_uow).add(model_class(model_id=2, name="other"))
+            session_of(active_uow).add(model_class(model_id=1, name="a"))
+            session_of(active_uow).add(model_class(model_id=1, name="duplicate"))
 
     assert await count_rows() == 0
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-        active_uow.session.add(model_class(model_id=1, name="a"))
+        session_of(active_uow).add(model_class(model_id=1, name="a"))
     assert await count_rows() == 1
 
 
@@ -168,13 +170,13 @@ async def test_swallowed_flush_error_fails_the_exit(
 ):
     uow = uow_class([sa_bind])
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-        active_uow.session.add(model_class(model_id=1, name="a"))
+        session_of(active_uow).add(model_class(model_id=1, name="a"))
 
     with pytest.raises(PendingRollbackError):
         async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-            active_uow.session.add(model_class(model_id=1, name="duplicate"))
+            session_of(active_uow).add(model_class(model_id=1, name="duplicate"))
             try:
-                await sync_async_wrapper(active_uow.session.flush())
+                await sync_async_wrapper(session_of(active_uow).flush())
             except IntegrityError:
                 pass
 
@@ -192,8 +194,8 @@ async def test_cancelled_task_rolls_back(
 
     async def task():
         async with uow.transaction() as active_uow:
-            active_uow.session.add(model_class(name="a"))
-            await active_uow.session.flush()
+            session_of(active_uow).add(model_class(name="a"))
+            await session_of(active_uow).flush()
             inside.set()
             await asyncio.Event().wait()
 
@@ -206,7 +208,7 @@ async def test_cancelled_task_rolls_back(
 
     assert await count_rows() == 0
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-        active_uow.session.add(model_class(name="b"))
+        session_of(active_uow).add(model_class(name="b"))
     assert await count_rows() == 1
 
 
@@ -250,7 +252,7 @@ async def test_connection_returns_to_the_pool(
     pool = file_bind.engine.sync_engine.pool if is_async else file_bind.engine.pool
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
         await sync_async_wrapper(
-            active_uow.session.execute(
+            session_of(active_uow).execute(
                 text("CREATE TABLE item (id INTEGER PRIMARY KEY)")
             )
         )
@@ -260,13 +262,13 @@ async def test_connection_returns_to_the_pool(
     async def block():
         async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
             # The session takes its connection lazily
-            await sync_async_wrapper(active_uow.session.execute(text("SELECT 1")))
+            await sync_async_wrapper(session_of(active_uow).execute(text("SELECT 1")))
             assert pool.checkedout() == 1
-            active_uow.session.add(_Item(id=1))
+            session_of(active_uow).add(_Item(id=1))
             if failure == "failed_commit":
-                active_uow.session.add(_Item(id=1))
+                session_of(active_uow).add(_Item(id=1))
                 return
-            await sync_async_wrapper(active_uow.session.flush())
+            await sync_async_wrapper(session_of(active_uow).flush())
             if failure == "exception":
                 raise ValueError
             inside.set()

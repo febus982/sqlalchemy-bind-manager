@@ -210,10 +210,10 @@ class AsyncUnitOfWork:
     @asynccontextmanager
     async def transaction(self, *, read_only: bool = False) -> AsyncIterator[Self]: ...
 
-    # available on the object yielded by transaction()
     @property
-    def session(self) -> AsyncSession: ...
+    def is_active(self) -> bool: ...
 
+    # available on the object yielded by transaction()
     @asynccontextmanager
     async def use_session(self) -> AsyncIterator[AsyncSession]: ...
 
@@ -234,12 +234,14 @@ class AsyncUnitOfWork:
 - `transaction()` yields a **new object of the same class** that owns one session and one
   transaction, so `active_uow.books` is as precisely typed as the class declares it. The session is a
   **plain** one, created from the bind's `session_class`. There is no session registry.
-- `session` is a deliberate escape hatch for raw SQL and bulk operations. It belongs to the
-  same transaction, so it composes rather than bypasses.
-- `use_session()` yields the same session for one operation, under the
-  [concurrency guard](#concurrency). Repositories use it, and so should any code that can run in
-  several tasks or threads. Never `yield` inside its block.
-- Using `session`, `savepoint()`, `after_commit()` or any repository on an object without an
+- `use_session()` is the escape hatch for raw SQL and bulk operations: it yields the transaction's
+  session for one operation, under the [concurrency guard](#concurrency), the same way repositories
+  get it. It belongs to the same transaction, so it composes rather than bypasses. Never `yield`
+  inside its block. There is no unguarded `session` property: it would be a second way to reach
+  the session, and the one that lets two tasks use it at once.
+- `is_active` tells the two kinds of objects apart: `True` on the object yielded by
+  `transaction()` until its block ends.
+- Using `use_session()`, `savepoint()`, `after_commit()` or any repository on an object without an
   active transaction raises `NoActiveTransactionError`. That covers the shared object, and `active_uow`
   after its block. The message says to use the object yielded by `transaction()`.
 
@@ -315,7 +317,7 @@ Mistakes fail as early as possible:
 | Mistake | Raises | When |
 |---|---|---|
 | async slot on a sync unit of work, or the reverse | `TypeError` | class creation |
-| slot named like a unit of work member, such as `session` | `TypeError` | class creation |
+| slot named like a unit of work member, such as `use_session` | `TypeError` | class creation |
 | a model that is not mapped, or a repository class without a mapped `_model` | `InvalidModelError` | slot declaration |
 | an async repository class in `repository()`, or the reverse | `TypeError` | slot declaration |
 
@@ -420,7 +422,7 @@ A repository never decides alone what a transaction contains. There are three wa
 | A transaction is | the block | each method call | the block |
 | Opened and committed by | the unit of work | a unit of work the repository creates | the caller's unit of work, or a new one with a bind |
 | Several repositories in one transaction | yes | no | no, one repository |
-| `after_commit()`, `savepoint()`, `active_uow.session` | yes | no | the caller's, with a unit of work; none with a bind |
+| `after_commit()`, `savepoint()`, `active_uow.use_session()` | yes | no | the caller's, with a unit of work; none with a bind |
 | Read-only | `transaction(read_only=True)` | reads are read-only, writes commit | `_transaction(read_only=True)` with a bind |
 
 All three end the same way: the semantics below, from the commit to closing the session and
@@ -477,7 +479,7 @@ async with uow.transaction(read_only=True) as active_uow:
 inside the block. Models loaded inside it stay readable afterwards.
 
 The unit of work owns the commit and the rollback, so code in any block must not call
-`commit()` or `rollback()` on `active_uow.session`. In a read-only block, such a commit would persist
+`commit()` or `rollback()` on the session yielded by `use_session()`. In a read-only block, such a commit would persist
 textual SQL.
 
 So that a mistaken write is an error rather than a silent rollback, these raise
@@ -694,7 +696,7 @@ What the guard covers, inside a transaction:
 | `await active_uow.books.get(1)`, then `await active_uow.books.get(2)`, in any tasks | runs |
 | `asyncio.gather(active_uow.books.get(1), active_uow.books.get(2))` | `ConcurrentSessionError`. `gather()` doesn't cancel the first call: it runs to its end, then closes the session and returns the connection. A `TaskGroup` cancels it instead |
 | `gather()` of repository calls inside a custom method's `_session()` block | `ConcurrentSessionError`: `gather()` runs each call in a child task, another owner |
-| `gather()` of `active_uow.session.execute()` calls | not detected, see below |
+| `gather()` of `session.execute()` calls, with the session of one `use_session()` block | not detected, see below |
 
 To run queries in parallel, give each task its own transaction:
 
@@ -739,11 +741,9 @@ transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, which 
 version of v1. If closing the session fails while an exception is already propagating, the error
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.
 
-Direct use of `active_uow.session` is not guarded: use `active_uow.use_session()` instead. Repository
-methods get the session from
-`self._session()`, which is guarded. Code that uses `active_uow.session`, or the session yielded by
-`self._session()`, must not share it between tasks: the statements are queued silently, as
-described above.
+The guard covers starting each `use_session()` block, not the statements inside it. Code that holds
+the session yielded by `use_session()`, or by a repository's `self._session()`, must not share it
+between tasks: the statements are queued silently, as described above.
 
 Starting and ending a `savepoint()` are guarded like two short operations. The code inside the block is
 not, so child tasks can use the transaction there, one at a time. If another task or thread is running
@@ -952,7 +952,7 @@ no bind is needed, and attributes set by a custom `__init__` are missing.
 
 Anything that depends on a real session is not reproduced: constraints, generated keys, queries,
 detection of writes in a read-only transaction, and the concurrency guard inside repository methods.
-`active_uow.session` raises an error in a fake. Test that code with the real unit of work and a test database.
+`active_uow.use_session()` raises an error in a fake. Test that code with the real unit of work and a test database.
 ///
 
 Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
@@ -1097,7 +1097,7 @@ removes.
 | `Repository(bind)`, committing per operation | `Repository(bind=...)`, still committing per operation, or a slot on a unit of work, which commits on exit |
 | `Repository(session=...)` | a slot on a unit of work |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
-| `with uow.transaction() as session:` | `with uow.transaction() as active_uow:`, with the session at `active_uow.session` |
+| `with uow.transaction() as session:` | `with uow.transaction() as active_uow:`, with the session from `active_uow.use_session()` |
 | `uow.transaction(read_only=True)` | same call, but it also raises on detected writes |
 | `register_repository()` / `uow.repository(name)` | `repository()` / `async_repository()` slots |
 | `with self._get_session() as session:` in subclasses | `with self._session() as session:` |
@@ -1229,7 +1229,7 @@ rolled back when it found none. Measured on SQLAlchemy 2.0.49, that loses data s
 | `session.bulk_save_objects()` / `bulk_insert_mappings()` | **no** |
 | `save()` fails and the caller swallows the error | **no** |
 
-The middle rows are what the `session` escape hatch is for. The last one is worse: the block
+The middle rows are what the `use_session()` escape hatch is for. The last one is worse: the block
 would look successful and run its hooks, announcing a row that does not exist. Committing
 makes it fail loudly with `PendingRollbackError`.
 

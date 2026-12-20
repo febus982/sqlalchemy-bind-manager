@@ -35,7 +35,7 @@ from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyRepository,
 )
-from tests.unit_of_work.core.helpers import TIMEOUT
+from tests.unit_of_work.core.helpers import TIMEOUT, session_of
 
 
 class CustomRepository(SQLAlchemyRepository):
@@ -126,7 +126,7 @@ async def test_invalid_model_in_a_generator(
     models = [model_classes[0](name="a"), model_classes[1](name="b")]
     with pytest.raises(InvalidModelError):
         await sync_async_wrapper(repo.save_many(model for model in models))
-    assert not active_uow.session.new
+    assert not session_of(active_uow).new
 
 
 @pytest.mark.parametrize(

@@ -30,7 +30,7 @@ from sqlalchemy_bind_manager.exceptions import (
     ReadOnlyTransactionError,
 )
 
-from .helpers import TIMEOUT, new_uow
+from .helpers import TIMEOUT, new_uow, session_of
 
 
 def _raiser(error: BaseException):
@@ -50,7 +50,7 @@ async def test_run_in_order_after_the_commit(
     sync_async_cm_wrapper,
 ):
     async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
-        active_uow.session.add(model_class(name="a"))
+        session_of(active_uow).add(model_class(name="a"))
         active_uow.after_commit(recorder("a"))
         active_uow.after_commit(recorder("b"))
         assert calls == []
@@ -63,19 +63,15 @@ async def test_session_is_closed_and_active_uow_inactive(
     sa_bind, uow_class, calls, as_hook, sync_async_cm_wrapper
 ):
     async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
-        session = active_uow.session
+        session = session_of(active_uow)
 
         def hook() -> None:
             calls.append(session.in_transaction())
-            try:
-                active_uow.session
-            except NoActiveTransactionError as e:
-                calls.append(e)
+            calls.append(active_uow.is_active)
 
         active_uow.after_commit(as_hook(hook))
 
-    assert calls[0] is False
-    assert isinstance(calls[1], NoActiveTransactionError)
+    assert calls == [False, False]
 
 
 async def test_hook_reads_a_committed_model(
@@ -89,8 +85,8 @@ async def test_hook_reads_a_committed_model(
 ):
     async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
         model = model_class(name="a")
-        active_uow.session.add(model)
-        await sync_async_wrapper(active_uow.session.flush())
+        session_of(active_uow).add(model)
+        await sync_async_wrapper(session_of(active_uow).flush())
         active_uow.after_commit(as_hook(lambda: calls.append(model.name)))
 
     assert calls == ["a"]
@@ -103,14 +99,14 @@ async def test_hook_opens_a_transaction(
 
     async def async_hook() -> None:
         async with uow.transaction() as active_uow:
-            active_uow.session.add(model_class(name="b"))
+            session_of(active_uow).add(model_class(name="b"))
 
     def sync_hook() -> None:
         with uow.transaction() as active_uow:
-            active_uow.session.add(model_class(name="b"))
+            session_of(active_uow).add(model_class(name="b"))
 
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-        active_uow.session.add(model_class(name="a"))
+        session_of(active_uow).add(model_class(name="a"))
         active_uow.after_commit(
             async_hook if isinstance(sa_bind, SQLAlchemyAsyncBind) else sync_hook
         )
@@ -138,8 +134,8 @@ async def test_not_run_when_the_commit_fails(
         async with sync_async_cm_wrapper(
             uow_class([sa_bind]).transaction()
         ) as active_uow:
-            active_uow.session.add(model_class(model_id=1, name="a"))
-            active_uow.session.add(model_class(model_id=1, name="b"))
+            session_of(active_uow).add(model_class(model_id=1, name="a"))
+            session_of(active_uow).add(model_class(model_id=1, name="b"))
             active_uow.after_commit(recorder("a"))
 
     assert calls == []
@@ -161,7 +157,7 @@ async def test_failing_hook(
         async with sync_async_cm_wrapper(
             uow_class([sa_bind]).transaction()
         ) as active_uow:
-            active_uow.session.add(model_class(name="a"))
+            session_of(active_uow).add(model_class(name="a"))
             active_uow.after_commit(recorder("a"))
             active_uow.after_commit(as_hook(_raiser(error)))
             active_uow.after_commit(recorder("c"))
@@ -196,7 +192,7 @@ async def test_cancelled_hook(
     with pytest.raises(TimeoutError):
         async with asyncio.timeout(0.05):
             async with uow_class([sa_bind]).transaction() as active_uow:
-                active_uow.session.add(model_class(name="a"))
+                session_of(active_uow).add(model_class(name="a"))
                 active_uow.after_commit(waiting)
                 active_uow.after_commit(recorder("b"))
 

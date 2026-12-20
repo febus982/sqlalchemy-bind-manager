@@ -30,7 +30,7 @@ from sqlalchemy_bind_manager.exceptions import (
     ReadOnlyTransactionError,
 )
 
-from .helpers import new_uow, slow_query
+from .helpers import new_uow, session_of, slow_query
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def ids(uow, model_class, sync_async_cm_wrapper, sync_async_wrapper):
     async def f() -> list[int]:
         async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
             result = await sync_async_wrapper(
-                active_uow.session.scalars(
+                session_of(active_uow).scalars(
                     select(model_class.model_id).order_by("model_id")
                 )
             )
@@ -60,11 +60,11 @@ def write(model_class, sync_async_wrapper):
 
     async def f(active_uow, model_id: int, *, flush: bool = True) -> None:
         model = model_class(model_id=model_id, name=str(model_id))
-        active_uow.session.add(model)
+        session_of(active_uow).add(model)
         if flush:
-            await sync_async_wrapper(active_uow.session.flush())
+            await sync_async_wrapper(session_of(active_uow).flush())
             # A later duplicate would conflict with the loaded identity
-            active_uow.session.expunge(model)
+            session_of(active_uow).expunge(model)
 
     return f
 
@@ -243,21 +243,23 @@ async def test_cancelled_statement_loses_the_outer_transaction(
 
     uow = new_uow(file_bind)
     async with uow.transaction() as active_uow:
-        await active_uow.session.execute(
+        await session_of(active_uow).execute(
             text("CREATE TABLE item (id INTEGER PRIMARY KEY)")
         )
 
     with pytest.raises(PendingRollbackError):
         async with uow.transaction() as active_uow:
-            await active_uow.session.execute(text("INSERT INTO item (id) VALUES (1)"))
+            await session_of(active_uow).execute(
+                text("INSERT INTO item (id) VALUES (1)")
+            )
             active_uow.after_commit(recorder("outer"))
             with pytest.raises(TimeoutError):
                 async with asyncio.timeout(0.05):
                     async with active_uow.savepoint():
-                        await active_uow.session.execute(slow_query)
+                        await session_of(active_uow).execute(slow_query)
 
     async with uow.transaction() as active_uow:
-        count = await active_uow.session.scalar(text("SELECT count(*) FROM item"))
+        count = await session_of(active_uow).scalar(text("SELECT count(*) FROM item"))
     assert count == 0
     assert calls == []
 
@@ -280,7 +282,9 @@ async def test_read_only(
 ):
     async with sync_async_cm_wrapper(uow.transaction(read_only=True)) as active_uow:
         async with sync_async_cm_wrapper(active_uow.savepoint()):
-            await sync_async_wrapper(active_uow.session.execute(select(model_class)))
+            await sync_async_wrapper(
+                session_of(active_uow).execute(select(model_class))
+            )
 
         with pytest.raises(ReadOnlyTransactionError):
             async with sync_async_cm_wrapper(active_uow.savepoint()):

@@ -23,6 +23,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm.attributes import flag_modified
 
 from sqlalchemy_bind_manager.exceptions import ReadOnlyTransactionError
+from tests.unit_of_work.core.helpers import session_of
 
 
 @pytest.fixture
@@ -42,8 +43,8 @@ def seed(sa_bind, uow_class, model_class, sync_async_cm_wrapper, sync_async_wrap
             uow_class([sa_bind]).transaction()
         ) as active_uow:
             model = model_class(name="a")
-            active_uow.session.add(model)
-            await sync_async_wrapper(active_uow.session.flush())
+            session_of(active_uow).add(model)
+            await sync_async_wrapper(session_of(active_uow).flush())
             return model.model_id
 
     return f
@@ -58,7 +59,7 @@ def names(sa_bind, uow_class, model_class, sync_async_cm_wrapper, sync_async_wra
             uow_class([sa_bind]).transaction()
         ) as active_uow:
             result = await sync_async_wrapper(
-                active_uow.session.scalars(
+                session_of(active_uow).scalars(
                     select(model_class.name).order_by(model_class.name)
                 )
             )
@@ -76,16 +77,16 @@ async def test_flush_raises(
     with pytest.raises(ReadOnlyTransactionError):
         async with read_only() as active_uow:
             if change == "add":
-                active_uow.session.add(model_class(name="b"))
+                session_of(active_uow).add(model_class(name="b"))
             else:
                 model = await sync_async_wrapper(
-                    active_uow.session.scalar(select(model_class))
+                    session_of(active_uow).scalar(select(model_class))
                 )
                 if change == "change":
                     model.name = "changed"
                 else:
-                    await sync_async_wrapper(active_uow.session.delete(model))
-            await sync_async_wrapper(active_uow.session.flush())
+                    await sync_async_wrapper(session_of(active_uow).delete(model))
+            await sync_async_wrapper(session_of(active_uow).flush())
 
     assert await names() == ["a"]
 
@@ -104,7 +105,7 @@ async def test_execute_raises(
 
     with pytest.raises(ReadOnlyTransactionError):
         async with read_only() as active_uow:
-            await sync_async_wrapper(active_uow.session.execute(statements[kind]))
+            await sync_async_wrapper(session_of(active_uow).execute(statements[kind]))
 
     assert await names() == ["a"]
 
@@ -118,15 +119,15 @@ async def test_unflushed_changes_raise_on_exit(
     with pytest.raises(ReadOnlyTransactionError):
         async with read_only() as active_uow:
             if change == "add":
-                active_uow.session.add(model_class(name="b"))
+                session_of(active_uow).add(model_class(name="b"))
             else:
                 model = await sync_async_wrapper(
-                    active_uow.session.scalar(select(model_class))
+                    session_of(active_uow).scalar(select(model_class))
                 )
                 if change == "change":
                     model.name = "changed"
                 else:
-                    await sync_async_wrapper(active_uow.session.delete(model))
+                    await sync_async_wrapper(session_of(active_uow).delete(model))
 
     assert await names() == ["a"]
 
@@ -139,7 +140,7 @@ async def test_flag_modified_raises_on_exit(
     with pytest.raises(ReadOnlyTransactionError):
         async with read_only() as active_uow:
             model = await sync_async_wrapper(
-                active_uow.session.scalar(select(model_class))
+                session_of(active_uow).scalar(select(model_class))
             )
             flag_modified(model, "name")
 
@@ -152,7 +153,9 @@ async def test_same_value_is_not_a_write(
     await seed()
 
     async with read_only() as active_uow:
-        model = await sync_async_wrapper(active_uow.session.scalar(select(model_class)))
+        model = await sync_async_wrapper(
+            session_of(active_uow).scalar(select(model_class))
+        )
         model.name = "a"
 
 
@@ -161,7 +164,7 @@ async def test_reads_are_allowed(seed, read_only, model_class, sync_async_wrappe
 
     async with read_only() as active_uow:
         count = await sync_async_wrapper(
-            active_uow.session.scalar(select(func.count()).select_from(model_class))
+            session_of(active_uow).scalar(select(func.count()).select_from(model_class))
         )
 
     assert count == 1
@@ -172,12 +175,12 @@ async def test_writable_transaction_is_not_affected(
 ):
     uow = uow_class([sa_bind])
     async with sync_async_cm_wrapper(uow.transaction(read_only=True)) as active_uow:
-        await sync_async_wrapper(active_uow.session.execute(select(model_class)))
+        await sync_async_wrapper(session_of(active_uow).execute(select(model_class)))
 
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-        active_uow.session.add(model_class(name="b"))
+        session_of(active_uow).add(model_class(name="b"))
         await sync_async_wrapper(
-            active_uow.session.execute(insert(model_class).values(name="c"))
+            session_of(active_uow).execute(insert(model_class).values(name="c"))
         )
 
     assert await names() == ["b", "c"]
@@ -186,5 +189,5 @@ async def test_writable_transaction_is_not_affected(
 async def test_block_exception_wins_over_pending_changes(read_only, model_class):
     with pytest.raises(ValueError):
         async with read_only() as active_uow:
-            active_uow.session.add(model_class(name="b"))
+            session_of(active_uow).add(model_class(name="b"))
             raise ValueError("boom")

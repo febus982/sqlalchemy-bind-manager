@@ -201,7 +201,7 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 | `Repository(session=...)` | a repository declared on the unit of work, used as `active_uow.books` |
 | `from sqlalchemy_bind_manager.repository import UnitOfWork` | `from sqlalchemy_bind_manager.uow import UnitOfWork` |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
-| `with uow.transaction() as session:` | `as active_uow`, with the session at `active_uow.session`, or `active_uow.use_session()` for code running in several tasks or threads |
+| `with uow.transaction() as session:` | `as active_uow`, with the session from `with active_uow.use_session() as session:` |
 | `register_repository()`, `uow.repository(name)` | `books = repository(BookModel)` on the class, used as `active_uow.books` |
 | `RepositoryNotFoundError` | removed |
 | `with self._get_session() as session:` in subclasses | `with self._session() as session:` |
@@ -310,7 +310,7 @@ The next examples are synchronous. With asynchronous engines, use `async with` a
 
 ### Repositories created with a session
 
-The unit of work creates the session. Use `active_uow.session` for your own statements:
+The unit of work creates the session. Use `active_uow.use_session()` for your own statements:
 
 ```python
 # v0
@@ -321,11 +321,12 @@ with sa_manager.get_session() as session, session.begin():
 # v1
 with uow.transaction() as active_uow:
     active_uow.books.save(book)
-    active_uow.session.execute(update(AuthorModel).values(active=True))
+    with active_uow.use_session() as session:
+        session.execute(update(AuthorModel).values(active=True))
 ```
 
 Passing a session to a repository raises `InvalidConfigError`. Don't call `commit()` or `rollback()` on
-`active_uow.session`: the unit of work does it.
+that session: the unit of work does it.
 
 ### Units of work
 
@@ -352,7 +353,8 @@ uow = AppUnitOfWork([sa_manager.get_sync_bind()])
 with uow.transaction() as active_uow:
     active_uow.books.save(book)
     active_uow.authors.save(author)
-    active_uow.session.execute(update(AuthorModel).values(active=True))
+    with active_uow.use_session() as session:
+        session.execute(update(AuthorModel).values(active=True))
 ```
 
 `transaction()` now yields an active copy of the unit of work, of the same class, instead of a session: the

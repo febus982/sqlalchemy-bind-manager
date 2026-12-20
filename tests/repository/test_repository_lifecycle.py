@@ -8,6 +8,7 @@ from sqlalchemy_bind_manager.exceptions import (
     NoActiveTransactionError,
 )
 from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, UnitOfWork
+from tests.unit_of_work.core.helpers import session_of
 
 
 def test_session_keyword_is_refused(repository_class, model_class):
@@ -54,7 +55,7 @@ async def test_other_objects_are_refused(
     other_class = (
         UnitOfWork if isinstance(active_uow, AsyncUnitOfWork) else AsyncUnitOfWork
     )
-    for value in (sa_bind, active_uow.session, None, MagicMock(spec=other_class)):
+    for value in (sa_bind, session_of(active_uow), None, MagicMock(spec=other_class)):
         with pytest.raises(InvalidConfigError, match=r"transaction\(\)"):
             repository_class(uow=value, model_class=model_class)
 

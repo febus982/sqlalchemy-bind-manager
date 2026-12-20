@@ -144,7 +144,7 @@ def test_mismatched_slot_raises_type_error(uow_class, is_async):
 @pytest.mark.parametrize(
     "name",
     [
-        "session",
+        "is_active",
         "transaction",
         "savepoint",
         "after_commit",

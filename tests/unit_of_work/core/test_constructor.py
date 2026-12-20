@@ -53,10 +53,12 @@ def test_bind_of_the_wrong_kind(sa_bind):
         wrong_class([sa_bind])
 
 
-def test_session_without_transaction(sa_bind, uow_class):
+async def test_session_without_transaction(sa_bind, uow_class, sync_async_cm_wrapper):
     uow = uow_class([sa_bind])
+    assert not uow.is_active
     with pytest.raises(NoActiveTransactionError, match=r"transaction\(\)"):
-        uow.session
+        async with sync_async_cm_wrapper(uow.use_session()):
+            pass  # pragma: no cover
 
 
 async def test_several_binds_mention_two_phase_commit(sa_bind, uow_class):

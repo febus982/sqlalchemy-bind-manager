@@ -27,7 +27,7 @@ from sqlalchemy import text
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 
-from .helpers import TIMEOUT, count_items, create_item_table, new_uow
+from .helpers import TIMEOUT, count_items, create_item_table, new_uow, session_of
 
 BLOCKS = 5
 
@@ -40,12 +40,12 @@ async def test_overlapping_tasks(file_bind, sync_async_cm_wrapper, sync_async_wr
 
     async def block(number):
         async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-            sessions.append(active_uow.session)
+            sessions.append(session_of(active_uow))
             async with asyncio.timeout(TIMEOUT):
                 await barrier.wait()
             # Write only when all the blocks are open
             await sync_async_wrapper(
-                active_uow.session.execute(
+                session_of(active_uow).execute(
                     text("INSERT INTO item (id) VALUES (:id)"), {"id": number}
                 )
             )
@@ -70,10 +70,10 @@ async def test_overlapping_threads(
 
     def block(number):
         with uow.transaction() as active_uow:
-            sessions.append(active_uow.session)
+            sessions.append(session_of(active_uow))
             barrier.wait()
             # Write only when all the blocks are open
-            active_uow.session.execute(
+            session_of(active_uow).execute(
                 text("INSERT INTO item (id) VALUES (:id)"), {"id": number}
             )
 

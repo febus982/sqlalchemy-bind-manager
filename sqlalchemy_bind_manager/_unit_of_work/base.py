@@ -252,14 +252,12 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         self._repositories = {}
 
     @property
-    def session(self) -> SESSION:
+    def is_active(self) -> bool:
         """
-        :return: the session of the active transaction
-        :raises NoActiveTransactionError: outside of a transaction
+        :return: True on the object yielded by `transaction()`, until its
+            block ends; False on the unit of work you create
         """
-        if self._active_session is None:
-            raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
-        return self._active_session
+        return self._active_session is not None
 
     def _enter_operation(self) -> tuple[SESSION, OperationGuard]:
         """

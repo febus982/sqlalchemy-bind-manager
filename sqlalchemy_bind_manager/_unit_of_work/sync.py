@@ -101,12 +101,12 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
     @contextmanager
     def use_session(self) -> Iterator[Session]:
         """
-        Yields the session for one operation, under the concurrency guard:
-        use it instead of `session` in code that can run in several threads
-        or tasks. The task or thread that started the operation can nest
-        others, any other one is refused until it ends. If the transaction
-        ended meanwhile, the last operation to end closes the session.
-        Starting and ending a savepoint are operations too.
+        Yields the session of the active transaction for one operation, under
+        the concurrency guard: repositories use it, and so does raw SQL. The
+        task or thread that started the operation can nest others, any other one is
+        refused until it ends. If the transaction ended meanwhile, the last
+        operation to end closes the session. Starting and ending a savepoint
+        are operations too.
 
         Never `yield` inside the block: the operation would stay in use
         while the generator is paused.
