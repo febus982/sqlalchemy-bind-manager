@@ -210,9 +210,6 @@ class AsyncUnitOfWork:
     @asynccontextmanager
     async def transaction(self, *, read_only: bool = False) -> AsyncIterator[Self]: ...
 
-    @property
-    def is_active(self) -> bool: ...
-
     # available on the object yielded by transaction()
     @asynccontextmanager
     async def use_session(self) -> AsyncIterator[AsyncSession]: ...
@@ -239,8 +236,6 @@ class AsyncUnitOfWork:
   get it. It belongs to the same transaction, so it composes rather than bypasses. Never `yield`
   inside its block. There is no unguarded `session` property: it would be a second way to reach
   the session, and the one that lets two tasks use it at once.
-- `is_active` tells the two kinds of objects apart: `True` on the object yielded by
-  `transaction()` until its block ends.
 - Using `use_session()`, `savepoint()`, `after_commit()` or any repository on an object without an
   active transaction raises `NoActiveTransactionError`. That covers the shared object, and `active_uow`
   after its block. The message says to use the object yielded by `transaction()`.

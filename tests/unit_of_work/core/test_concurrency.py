@@ -694,7 +694,6 @@ async def test_transaction_is_over_after_a_savepoint_left_in_use(
 
             if release_in_block:
                 await hold_operation.release()
-            assert not active_uow.is_active
             with pytest.raises(NoActiveTransactionError):
                 active_uow.after_commit(lambda: calls.append("late"))
             for refused in (active_uow.use_session, active_uow.savepoint):

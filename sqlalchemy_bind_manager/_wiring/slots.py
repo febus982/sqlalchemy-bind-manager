@@ -31,7 +31,11 @@ from sqlalchemy_bind_manager._repository.base_repository import (
 )
 from sqlalchemy_bind_manager._unit_of_work import AsyncUnitOfWork, UnitOfWork
 from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork, SlotBase
-from sqlalchemy_bind_manager.exceptions import InvalidModelError
+from sqlalchemy_bind_manager._unit_of_work.guard import NO_TRANSACTION_MESSAGE
+from sqlalchemy_bind_manager.exceptions import (
+    InvalidModelError,
+    NoActiveTransactionError,
+)
 
 R = TypeVar("R")
 M = TypeVar("M")
@@ -89,11 +93,13 @@ class RepositorySlot(SlotBase, Generic[R]):
         """
         :return: the slot itself when read on the class, otherwise the
             repository of the active transaction
-        :raises NoActiveTransactionError: outside of a transaction, raised by
-            the repository constructor
+        :raises NoActiveTransactionError: outside of a transaction, also
+            after the block that built the repository
         """
         if instance is None:
             return self
+        if instance._active_session is None:
+            raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
         if self not in instance._repositories:
             # Stored only once built, so a failure caches nothing
             instance._repositories[self] = self.factory(instance)

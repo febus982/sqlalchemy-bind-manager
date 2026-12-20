@@ -67,11 +67,15 @@ async def test_session_is_closed_and_active_uow_inactive(
 
         def hook() -> None:
             calls.append(session.in_transaction())
-            calls.append(active_uow.is_active)
+            try:
+                session_of(active_uow)
+            except NoActiveTransactionError as e:
+                calls.append(e)
 
         active_uow.after_commit(as_hook(hook))
 
-    assert calls == [False, False]
+    assert calls[0] is False
+    assert isinstance(calls[1], NoActiveTransactionError)
 
 
 async def test_hook_reads_a_committed_model(

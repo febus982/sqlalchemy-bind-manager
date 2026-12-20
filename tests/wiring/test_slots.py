@@ -87,9 +87,15 @@ async def test_slot_outside_transaction_raises(
     with pytest.raises(NoActiveTransactionError):
         uow.books
 
+    assert calls == []
+
     async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
         active_uow.books
-    assert calls[-1] is active_uow
+    assert calls == [active_uow]
+
+    # Built inside the block, refused after it
+    with pytest.raises(NoActiveTransactionError):
+        active_uow.books
 
 
 def test_class_access_returns_the_slot(uow_class, counting_slot):
@@ -144,7 +150,6 @@ def test_mismatched_slot_raises_type_error(uow_class, is_async):
 @pytest.mark.parametrize(
     "name",
     [
-        "is_active",
         "transaction",
         "savepoint",
         "after_commit",

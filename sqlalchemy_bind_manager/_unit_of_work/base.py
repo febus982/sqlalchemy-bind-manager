@@ -251,14 +251,6 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         self._key = object()
         self._repositories = {}
 
-    @property
-    def is_active(self) -> bool:
-        """
-        :return: True on the object yielded by `transaction()`, until its
-            block ends; False on the unit of work you create
-        """
-        return self._active_session is not None
-
     def _enter_operation(self) -> tuple[SESSION, OperationGuard]:
         """
         Starts an operation, which `use_session()` runs in a context manager.

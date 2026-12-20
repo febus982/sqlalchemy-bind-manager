@@ -33,12 +33,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .._bind_manager import SQLAlchemyBind
-from .._unit_of_work.guard import NO_TRANSACTION_MESSAGE
 from .._unit_of_work.sync import UnitOfWork
 from ..exceptions import (
     InvalidConfigError,
     ModelNotFoundError,
-    NoActiveTransactionError,
 )
 from .base_repository import (
     UOW_REQUIRED_MESSAGE,
@@ -83,14 +81,9 @@ class SQLAlchemyRepository(
             (sync/async)
         :raises UnsupportedBindError: if `bind` is an async bind
         :raises InvalidModelError: if the model class is missing or not mapped
-        :raises NoActiveTransactionError: if `uow` has no active transaction
         """
         if isinstance(uow, UnitOfWork) and bind is None:
             super().__init__(model_class=model_class)
-            # Fails here instead of at the first query. The repository can't
-            # be used after the block either: `use_session()` refuses it.
-            if not uow.is_active:
-                raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
             self._uow, self._own_uow = uow, None
         elif uow is None and bind is not None:
             super().__init__(model_class=model_class)

@@ -136,9 +136,8 @@ async def test_active_uow_is_inactive_after_the_block(
     sa_bind, uow_class, sync_async_cm_wrapper
 ):
     async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
-        assert active_uow.is_active
+        session_of(active_uow)
 
-    assert not active_uow.is_active
     with pytest.raises(NoActiveTransactionError):
         async with sync_async_cm_wrapper(active_uow.use_session()):
             pass  # pragma: no cover

@@ -60,11 +60,12 @@ async def test_other_objects_are_refused(
             repository_class(uow=value, model_class=model_class)
 
 
-def test_inactive_unit_of_work_is_refused(
-    repository_class, model_class, sa_bind, uow_class
+async def test_inactive_unit_of_work_is_refused_at_the_first_call(
+    repository_class, model_class, sa_bind, uow_class, sync_async_wrapper
 ):
+    repo = repository_class(uow=uow_class([sa_bind]), model_class=model_class)
     with pytest.raises(NoActiveTransactionError):
-        repository_class(uow=uow_class([sa_bind]), model_class=model_class)
+        await sync_async_wrapper(repo.find())
 
 
 async def test_repository_is_unusable_after_the_block(

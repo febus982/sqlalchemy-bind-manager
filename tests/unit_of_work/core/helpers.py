@@ -72,6 +72,6 @@ def session_of(active_uow):
     The session of an active unit of work, outside the concurrency guard, so
     tests can set up and inspect state while operations are held.
     """
-    if not active_uow.is_active:
+    if active_uow._active_session is None:
         raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
     return active_uow._active_session
