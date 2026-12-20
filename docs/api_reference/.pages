@@ -1,5 +1,7 @@
 nav:
   - bind_manager.md
+  - uow.md
   - repository.md
+  - testing.md
   - exceptions.md
   - ...

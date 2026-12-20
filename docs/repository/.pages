@@ -1,4 +1,6 @@
 nav:
-  - Repository usage: usage.md
   - Unit of work: uow.md
+  - Repository usage: usage.md
+  - Custom repositories: custom.md
+  - Depend on the repositories you use: dependency_injection.md
   - ...

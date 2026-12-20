@@ -86,6 +86,8 @@ Handling the life cycle of scoped sessions is not supported by this documentatio
 Please refer to [SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/contextual.html)
 about this.
 
-/// tip | The unit of work will handle the session life cycle for you
+/// tip | The unit of work handles the session life cycle for you
 
+A [unit of work](../repository/uow.md) creates a session for each transaction, and closes it when the block ends,
+with typed repositories, read-only transactions and after-commit hooks.
 ///

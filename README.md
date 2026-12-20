@@ -24,7 +24,7 @@ without depending on frameworks.
 It is composed by two main components:
 
 * A manager class for SQLAlchemy engine and session configuration
-* A repository/unit-of-work pattern implementation for model retrieval and persistence
+* A typed unit of work, with repositories for model retrieval and persistence
 
 ## Installation
 
@@ -36,175 +36,117 @@ pip install sqlalchemy-bind-manager
 
 [//]: # (https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md)
 * [![stability-beta](https://img.shields.io/badge/stability-beta-33bbff.svg)](https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta) **SQLAlchemy manager:** Implementation is mostly finalised, needs testing in production.
-* [![stability-beta](https://img.shields.io/badge/stability-beta-33bbff.svg)](https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta) **Repository:** Implementation is mostly finalised, needs testing in production.
-* [![stability-experimental](https://img.shields.io/badge/stability-experimental-orange.svg)](https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#experimental) **Unit of work:** The implementation is working but limited to repositories using the same engine. Distributed transactions across different engines are not yet supported.
+* [![stability-beta](https://img.shields.io/badge/stability-beta-33bbff.svg)](https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta) **Unit of work and repositories:** Implementation is mostly finalised, needs testing in production. A unit of work covers a single database: distributed transactions across different engines are not supported.
 
 ## Documentation
 
 The complete documentation can be found [here](https://febus982.github.io/sqlalchemy-bind-manager)
 
-## SQLAlchemy manager 
+## SQLAlchemy manager
 
-Initialise the manager providing an instance of `SQLAlchemyConfig`
-
-```python
-from sqlalchemy_bind_manager import SQLAlchemyConfig, SQLAlchemyBindManager
-
-config = SQLAlchemyConfig(
-    engine_url="sqlite:///./sqlite.db",
-    engine_options=dict(connect_args={"check_same_thread": False}, echo=True),
-    session_options=dict(expire_on_commit=False),
-)
-
-sa_manager = SQLAlchemyBindManager(config)
-```
-
-The bind manager can be stored in a global variable and shared between threads. A `Session` cannot: get a new one for each operation, as explained in the [documentation](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/session/#note-on-multithreaded-applications).
-
-The `engine_url` and `engine_options` dictionaries accept the same parameters as SQLAlchemy [create_engine()](https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine)
-
-The `session_options` dictionary accepts the same parameters as SQLALchemy [sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker)
-
-The `SQLAlchemyBindManager` provides some helper methods for common operations:
-
-* `get_sync_bind`: returns a `SQLAlchemyBind` object
-* `get_async_bind`: returns a `SQLAlchemyAsyncBind` object
-* `get_session`: returns a `Session` object, which works also as a context manager
-
-Example:
+Declare your models with SQLAlchemy, and initialise the manager providing an instance of `SQLAlchemyConfig`:
 
 ```python
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 
 
 class Base(DeclarativeBase):
     pass
 
 
-class MyModel(Base):
-    __tablename__ = "my_model"
+class BookModel(Base):
+    __tablename__ = "books"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+
+
+class AuthorModel(Base):
+    __tablename__ = "authors"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
 
 
+config = SQLAlchemyConfig(
+    engine_url="sqlite:///./sqlite.db",
+    engine_options=dict(connect_args={"check_same_thread": False}, echo=True),
+)
+
 # The metadata is optional, it's used to integrate Alembic
 sa_manager = SQLAlchemyBindManager(config, metadata=Base.metadata)
-
-# Persist an object
-o = MyModel()
-o.name = "John"
-with sa_manager.get_session() as session, session.begin():
-    session.add(o)
 ```
 
-[Imperative model declaration](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/) is also supported.
+The bind manager holds the engines: create it once, when the application starts, and use it as a
+context manager to close the connections on shutdown.
 
-### Multiple database binds
+* The `engine_url` and `engine_options` accept the same parameters as SQLAlchemy [create_engine()](https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine)
+* The `session_options` dictionary accepts the same parameters as SQLAlchemy [sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker)
+* `async_engine=True` creates an asynchronous engine, with `AsyncSession`
+* A dictionary of configurations, by name, configures [multiple databases](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/config/)
+* [Imperative model declaration](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/) is also supported
 
-`SQLAlchemyBindManager` accepts also multiple databases configuration, provided as a dictionary. The dictionary keys are used as a reference name for each bind.
+## Unit of work
 
-```python
-from sqlalchemy_bind_manager import SQLAlchemyConfig, SQLAlchemyBindManager
-
-config = {
-    "default": SQLAlchemyConfig(
-        engine_url="sqlite:///./sqlite.db",
-        engine_options=dict(connect_args={"check_same_thread": False}, echo=True),
-        session_options=dict(expire_on_commit=False),
-    ),
-    "secondary": SQLAlchemyConfig(
-        engine_url="sqlite:///./secondary.db",
-        engine_options=dict(connect_args={"check_same_thread": False}, echo=True),
-        session_options=dict(expire_on_commit=False),
-    ),
-}
-
-sa_manager = SQLAlchemyBindManager(config)
-```
-
-All the `SQLAlchemyBindManager` helper methods accept the `bind_name` optional parameter:
-
-* `get_sync_bind(bind_name="default")`: returns a `SQLAlchemyBind` object
-* `get_async_bind(bind_name="default")`: returns a `SQLAlchemyAsyncBind` object
-* `get_session(bind_name="default")`: returns a `Session` or `AsyncSession` object, which works also as a context manager
-
-### Asynchronous database binds
-
-Is it possible to supply configurations for asyncio supported engines.
-
-```python
-config = SQLAlchemyAsyncConfig(
-    engine_url="postgresql+asyncpg://scott:tiger@localhost/test",
-)
-```
-
-This will make sure we have an `AsyncEngine` and an `AsyncSession` are initialised, as an asynchronous context manager.
-
-```python
-async with sa_manager.get_session() as session, session.begin():
-    session.add(o)
-```
-
-Note that async implementation has several differences from the sync one, make sure
-to check [SQLAlchemy asyncio documentation](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html)
-
-## Repository / Unit of work
-
-> **This section still describes version 0.** Repositories and units of work changed in v1. See the
-> [migration guide](https://github.com/febus982/sqlalchemy-bind-manager/blob/v1/docs/migration-v1.md).
-
-The `SQLAlchemyRepository` and `SQLAlchemyAsyncRepository` class can be used directly or by extending them.
+Declare a unit of work class with the repositories your application uses, and create it once with the bind:
 
 ```python
 from sqlalchemy_bind_manager.repository import SQLAlchemyRepository
+from sqlalchemy_bind_manager.uow import UnitOfWork, repository
 
 
-class MyModel(Base):
-    ...
+class BookRepository(SQLAlchemyRepository[BookModel]):
+    _model = BookModel
 
-# Direct usage
-repo_instance = SQLAlchemyRepository(sqlalchemy_bind_manager.get_sync_bind(), model_class=MyModel)
+    def find_by_title(self, title: str) -> list[BookModel]:
+        return self.find(search_params={"title": title})
 
-class ModelRepository(SQLAlchemyRepository[MyModel]):
-    _model = MyModel
-    
-    def _some_custom_method_implemented(self):
-        ...
 
-# Extended class usage
-extended_repo_instance = ModelRepository(sqlalchemy_bind_manager.get_sync_bind())
+class AppUnitOfWork(UnitOfWork):
+    books = repository(BookRepository)   # a custom repository
+    authors = repository(AuthorModel)    # the generic repository for a model
+
+
+uow = AppUnitOfWork([sa_manager.get_sync_bind()])
 ```
 
-The repository classes provides methods for  common use case:
+Each transaction is a block. It commits when the block ends, or rolls back if it raises:
 
-* `get`: Retrieve a model by primary key
-* `save`: Persist a model
-* `save_many`: Persist multiple models in a single transaction
-* `delete`: Delete a model
+```python
+with uow.transaction() as active_uow:
+    book = active_uow.books.get(1)        # typed as BookModel
+    book.title = "New title"
+    active_uow.books.save(book)
+    active_uow.authors.save(AuthorModel(name="Jane"))
+# both are committed here
+
+with uow.transaction(read_only=True) as active_uow:
+    books = active_uow.books.find_by_title("Dune")   # writes raise an error, and nothing is committed
+```
+
+The unit of work is the recommended way to use repositories, even with a single one:
+
+* **Typed repositories**: `active_uow.books` is a `BookRepository`, custom methods included.
+* **Transactions you control**: the calls in a block commit together, or fail together.
+* **Read-only transactions**, which refuse writes instead of committing them.
+* **After-commit hooks** and **savepoints**, with `active_uow.after_commit()` and `active_uow.savepoint()`.
+* **Tests without a database**: `FakeUnitOfWork`, from `sqlalchemy_bind_manager.testing`, replaces the repositories
+  with mocks.
+
+The asynchronous API is the same, with `AsyncUnitOfWork`, `async_repository()`, `SQLAlchemyAsyncRepository`,
+`async with` and `await`.
+
+The repositories provide methods for common use cases:
+
+* `get` and `get_many`: Retrieve models by primary key
+* `save` and `save_many`: Persist models
+* `delete` and `delete_many`: Delete models
 * `find`: Search for a list of models (basically an adapter for SELECT queries)
 * `paginated_find`: Search for a list of models, with pagination support
 * `cursor_paginated_find`: Search for a list of models, with cursor based pagination support
 
-### Use the Unit Of Work to share a session among multiple repositories
-
-It is possible we need to run several operations in a single database transaction. While a single
-repository provide by itself an isolated session for single operations, we have to use a different
-approach for multiple operations.
-
-We can use the `UnitOfWork` or the `AsyncUnitOfWork` class to provide a shared session to
-be used for repository operations, **assumed the same bind is used for all the repositories**.
-
-```python
-class MyRepo(SQLAlchemyRepository):
-    _model = MyModel
-
-bind = sa_manager.get_sync_bind()
-uow = UnitOfWork(bind)
-uow.register_repository("repo_a", MyRepo)
-uow.register_repository("repo_b", SQLAlchemyRepository, MyOtherModel)
-
-with uow.transaction():
-    uow.repository("repo_a").save(some_model)
-    uow.repository("repo_b").save(some_other_model)
-```
+A repository can also be built with a bind, `BookRepository(bind=sa_manager.get_sync_bind())`, to run each call
+in a transaction of its own. See the [documentation](https://febus982.github.io/sqlalchemy-bind-manager) for
+the differences.

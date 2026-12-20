@@ -1,0 +1,223 @@
+"""
+The examples of docs/repository/uow.md and docs/repository/custom.md, checked
+by `mypy --strict` (see tox.ini) and run by tests/testing/test_docs.py. Keep
+them in sync.
+"""
+
+import asyncio
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import datetime
+from typing import Protocol
+
+from sqlalchemy import ForeignKey, func, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    mapped_column,
+    relationship,
+    selectinload,
+)
+
+from sqlalchemy_bind_manager import SQLAlchemyBindManager
+from sqlalchemy_bind_manager.repository import (
+    SQLAlchemyAsyncRepository,
+    SQLAlchemyAsyncRepositoryInterface,
+)
+from sqlalchemy_bind_manager.uow import (
+    AsyncUnitOfWork,
+    RepositorySlot,
+    async_repository,
+)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class AuthorModel(Base):
+    __tablename__ = "authors"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    active: Mapped[bool] = mapped_column(default=False)
+
+
+class BookModel(Base):
+    __tablename__ = "books"
+    __mapper_args__ = {"eager_defaults": True}  # noqa: RUF012
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(default="")
+    available: Mapped[bool] = mapped_column(default=True)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("authors.id"))
+    author: Mapped[AuthorModel | None] = relationship()
+    updated_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(), onupdate=func.now()
+    )
+
+
+class OrderModel(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    book_id: Mapped[int]
+    status: Mapped[str] = mapped_column(default="new")
+
+
+class AuditModel(Base):
+    __tablename__ = "audit"
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
+class Clock:
+    def now(self) -> datetime:
+        return datetime.now()
+
+
+clock = Clock()
+
+
+# docs/repository/custom.md
+class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+
+    async def find_available(self) -> list[BookModel]:
+        return await self.find(search_params={"available": True})
+
+    async def get_with_author(self, book_id: int) -> BookModel:
+        stmt = self._find_query({"id": book_id}).options(selectinload(BookModel.author))
+        async with self._get_session() as session:
+            book: BookModel = (await session.execute(stmt)).scalar_one()
+        return book
+
+    async def rename(self, book_id: int, title: str) -> BookModel:
+        book = await self.get(book_id)
+        book.title = title
+        return await self.save(book)
+
+    async def stream_all(self, batch_size: int = 100) -> AsyncIterator[BookModel]:
+        async with self._get_session() as session:
+            result = await session.stream_scalars(self._find_query())
+        while True:
+            async with self._get_session():
+                books = await result.fetchmany(batch_size)
+            if not books:
+                return
+            for book in books:
+                yield book  # the session is not in use here
+
+
+class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
+    _model = OrderModel
+
+    def __init__(self, *, uow: AsyncUnitOfWork, clock: Clock) -> None:
+        super().__init__(uow=uow)
+        self._clock = clock
+
+    async def archive(self, order: OrderModel) -> None:
+        self._fail_if_invalid_models([order])
+        order.status = "archived"
+        async with self._get_session() as session:
+            await session.flush()
+
+
+class BookRepositoryInterface(SQLAlchemyAsyncRepositoryInterface[BookModel], Protocol):
+    async def find_available(self) -> list[BookModel]: ...
+
+
+# docs/repository/uow.md
+def build_orders(uow: AsyncUnitOfWork) -> OrderRepository:
+    return OrderRepository(uow=uow, clock=clock)
+
+
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookRepository)
+    orders = RepositorySlot(build_orders, is_async=True)
+    authors = async_repository(AuthorModel)
+    audit = async_repository(AuditModel)
+
+
+class SlowBookRepository(BookRepository):
+    _max_query_limit = 5
+
+
+class TestUnitOfWork(AppUnitOfWork):
+    books = async_repository(SlowBookRepository)
+
+
+def needs_interface(books: BookRepositoryInterface) -> None: ...
+
+
+async def run_examples(sa_manager: SQLAlchemyBindManager) -> list[str]:
+    """Runs the examples of both pages, and returns what they did."""
+    done: list[str] = []
+    uow = AppUnitOfWork([sa_manager.get_async_bind()])
+
+    async with uow.transaction() as active_uow:
+        await active_uow.authors.save(AuthorModel(id=1))
+        await active_uow.books.save(BookModel(id=1, title="Dune", author_id=1))
+        needs_interface(active_uow.books)
+
+    sent: list[OrderModel] = []
+
+    async def send_confirmation(order: OrderModel) -> None:
+        sent.append(order)
+
+    hook: Callable[[OrderModel], Awaitable[None]] = send_confirmation
+
+    # Run a transaction, and after-commit hooks
+    async with uow.transaction() as active_uow:
+        book = await active_uow.books.get(1)
+        book.available = False
+        await active_uow.books.save(book)
+        order = await active_uow.orders.save(OrderModel(book_id=book.id))
+        active_uow.after_commit(lambda: hook(order))
+    assert sent == [order]
+    done.append("transaction")
+
+    # Read-only transactions
+    async with uow.transaction(read_only=True) as active_uow:
+        available = await active_uow.books.find(search_params={"available": True})
+        assert available == []
+        assert await active_uow.books.find_available() == []
+
+    # Savepoints
+    async with uow.transaction() as active_uow:
+        await active_uow.audit.save(AuditModel(id=1))
+    async with uow.transaction() as active_uow:
+        await active_uow.orders.save(OrderModel(book_id=1))
+        try:
+            async with active_uow.savepoint():
+                await active_uow.audit.save(AuditModel(id=1))
+        except IntegrityError:
+            done.append("savepoint")
+
+    # Run your own SQL
+    async with uow.transaction() as active_uow:
+        async with active_uow.use_session() as session:
+            await session.execute(update(AuthorModel).values(active=True))
+
+    # Concurrency
+    async def load(book_id: int) -> BookModel:
+        async with uow.transaction(read_only=True) as active_uow:
+            return await active_uow.books.get(book_id)
+
+    loaded = await asyncio.gather(load(1), load(1))
+    assert [b.id for b in loaded] == [1, 1]
+
+    # Custom repositories
+    async with uow.transaction() as active_uow:
+        renamed = await active_uow.books.rename(1, "Dune Messiah")
+        with_author = await active_uow.books.get_with_author(1)
+        assert with_author.author is not None
+        await active_uow.orders.archive(order)
+    assert renamed.updated_at is not None  # eager_defaults loaded it
+
+    async with uow.transaction(read_only=True) as active_uow:
+        titles = [book.title async for book in active_uow.books.stream_all(1)]
+    assert titles == ["Dune Messiah"]
+    done.append("custom")
+
+    test_uow = TestUnitOfWork([sa_manager.get_async_bind()])
+    async with test_uow.transaction(read_only=True) as active_uow:
+        assert type(active_uow.books) is SlowBookRepository
+
+    return done

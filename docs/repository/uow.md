@@ -1,45 +1,283 @@
-/// admonition | This page still describes version 0
-    type: warning
+# Unit of work
 
-Repositories and units of work changed in v1. See the [migration guide](../migration-v1.md).
+/// admonition | Version 1
+    type: note
+
+This page describes version 1, still in development. See the [migration guide](../migration-v1.md).
 ///
 
-## Use the Unit Of Work to share a session among multiple repositories
+The unit of work is the recommended way to use repositories, even when the code needs only one. It gives you:
 
-It is possible we need to run several operations in a single database get_session. While a single
-repository provide by itself an isolated session for single operations, we have to use a different
-approach for multiple operations.
+* **Typed repositories**: each repository is an attribute of your unit of work class, with its precise type.
+* **Transactions you control**: everything in a block commits together, or rolls back together.
+* **Read-only transactions**, which refuse writes instead of committing them.
+* **After-commit hooks** and **savepoints**, for side effects and partial rollbacks.
+* **Tests without a database**, with [`FakeUnitOfWork`](../testing.md).
 
-We can use the `UnitOfWork` or the `AsyncUnitOfWork` class to provide a shared session to
-be used for repository operations.
-
-```python
-class MyRepo(SQLAlchemyRepository):
-    _model = MyModel
-
-bind = sa_manager.get_sync_bind()
-uow = UnitOfWork(bind)
-uow.register_repository("repo_a", MyRepo)
-# args and kwargs are forwarded so we can also use directly `SQLAlchemyRepository` class
-uow.register_repository("repo_b", SQLAlchemyRepository, MyOtherModel)
-
-with uow.transaction():
-    uow.repository("repo_a").save(some_model)
-    uow.repository("repo_b").save(some_other_model)
-
-# Optionally disable the commit/rollback handling
-with uow.transaction(read_only=True):
-    model1 = uow.repository("repo_a").get(1)
-    model2 = uow.repository("repo_b").get(2)
+```text
+SQLAlchemyBindManager     engines and sessions configuration     created once, for the application
+        |  get_sync_bind() / get_async_bind()
+        v
+AppUnitOfWork             the bind, declared repositories        created once, shared by threads and tasks
+        |  transaction()
+        v
+active_uow                one session, one transaction           one `with` block
+        |  active_uow.books
+        v
+repositories              queries and model mapping              the same block
 ```
 
-/// admonition | The unit of work implementation is limited to repositories using the same bind.
-    type: warning
+The examples on this page are asynchronous. The synchronous API is the same, with `UnitOfWork`, `repository()`,
+`with` instead of `async with`, and no `await`.
 
-[Two-phase commits](https://docs.sqlalchemy.org/en/20/orm/session_transaction.html#enabling-two-phase-commit)
-are not yet supported.
+## Declare the unit of work
+
+Declare one class with every repository your application uses, then create it with the bind:
+
+```python
+from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, async_repository
+
+
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookRepository)  # a repository class, which sets `_model`
+    orders = async_repository(OrderModel)  # a model, using the generic repository
+
+
+uow = AppUnitOfWork([sa_manager.get_async_bind()])
+```
+
+`async_repository()` takes a mapped model, to use the generic `SQLAlchemyAsyncRepository`, or a repository class
+that sets `_model`, see [Custom repositories](custom.md). Its synchronous mirror is `repository()`.
+
+The unit of work you create holds only the bind, and has no session. Create it once, in a module or in your
+dependency injection container, and share it between threads and asyncio tasks.
+
+/// note | One bind for each unit of work
+
+The constructor takes a list with exactly one bind. Writing to several databases atomically needs two-phase commit,
+which is not supported. To use several databases, create a unit of work for each.
 ///
 
-Both the UnitOfWork classes create an internal `scoped_session` or `async_scoped_session`, behaving
-in the same way at the repositories do. This provides the freedom to tune the session lifecycle based
-on our application requirements (e.g. one unit of work per http request, per domain, etc.)
+## Run a transaction
+
+`transaction()` opens a session and a transaction, and yields an **active unit of work**: a copy of your class
+where the repositories can be used.
+
+```python
+async with uow.transaction() as active_uow:
+    book = await active_uow.books.get(book_id)
+    book.available = False
+    await active_uow.books.save(book)
+    await active_uow.orders.save(OrderModel(book_id=book.id))
+```
+
+| The block | Database |
+|---|---|
+| ends without an error | `COMMIT` |
+| raises an exception | `ROLLBACK`, and the exception propagates |
+
+The session is closed when the block ends, and its connection goes back to the pool.
+
+Inside the block:
+
+* **Repositories are typed.** `active_uow.books` is a `BookRepository`, so its custom methods type check.
+* **Repositories are built on first use**, and reused for the rest of the block.
+* **Writes flush at once.** `save()`, `save_many()`, `delete()` and `delete_many()` flush, so primary keys are
+  populated and constraint errors are raised by the call. Nothing is committed until the block ends.
+* **Every model loaded in the block is tracked.** A changed model is stored by the commit, even if you don't pass it
+  to `save()`.
+
+Repositories and the other features below are available only on the object yielded by `transaction()`. Using them on
+`uow`, or on `active_uow` after its block, raises `NoActiveTransactionError`.
+
+/// tip | Name it `active_uow`, not `uow`
+
+In a function that uses a module-level `uow`, `async with uow.transaction() as uow:` makes `uow` local to the whole
+function, and `uow.transaction()` raises `UnboundLocalError` before the block starts.
+///
+
+### Keep transactions short
+
+A transaction holds a database connection from its first query until the block ends. Do slow work, such as calls to
+other services, before or after the block:
+
+```python
+quote = await pricing.get_quote(book_id)  # no transaction open
+
+async with uow.transaction() as active_uow:
+    order = await active_uow.orders.save(OrderModel(book_id=book_id, price=quote))
+```
+
+Models stay readable after the block, because the bind manager sets `expire_on_commit=False`. See
+[Using models after a commit](../manager/config.md#using-models-after-a-commit).
+
+## Read-only transactions
+
+Use `read_only=True` for blocks that only read:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    books = await active_uow.books.find(search_params={"available": True})
+```
+
+The block ends with a rollback, so nothing is stored, and a mistaken write raises `ReadOnlyTransactionError` instead
+of being committed or discarded silently:
+
+* a repository write, or any flush with pending changes
+* `session.execute()` with an `insert()`, `update()` or `delete()`
+* leaving the block with a changed model that was never saved
+* registering an after-commit hook
+
+Textual SQL is not detected, and is rolled back without an error. This is not a database-level guarantee: if the
+database must refuse writes, create a second unit of work with a bind that connects with a read-only role or to a
+replica, `AppUnitOfWork([replica_bind])`.
+
+## After-commit hooks
+
+Register a side effect, such as sending an email or publishing an event, to run once the transaction is committed:
+
+```python
+async with uow.transaction() as active_uow:
+    order = await active_uow.orders.save(OrderModel(book_id=book_id))
+    active_uow.after_commit(lambda: mailer.send_confirmation(order))
+```
+
+* Hooks run after a successful commit, one at a time, in the order they were registered. Async hooks are awaited.
+* They don't run if the block raises, or if the commit fails.
+* If a hook fails, `AfterCommitHookError` is raised, with the original error as its cause, and the remaining hooks
+  don't run. The transaction is already committed: **don't retry it**.
+* The transaction is over when hooks run. A hook that needs the database opens a new transaction.
+
+/// warning | Hooks are not durable
+
+If the process stops between the commit and the hook, the side effect is lost. When that is not acceptable, save
+the event in an outbox table, in the same transaction as the data, and publish it from another process.
+///
+
+## Savepoints
+
+A failed write ends the transaction: the block raises `PendingRollbackError` when it exits, even if you catch the
+error. To recover from a failure and continue, run the call in a savepoint, and catch the error outside it:
+
+```python
+async with uow.transaction() as active_uow:
+    await active_uow.orders.save(order)
+    try:
+        async with active_uow.savepoint():
+            await active_uow.audit.save(entry)  # can fail without losing the order
+    except IntegrityError:
+        logger.warning("audit entry skipped")
+```
+
+Hooks registered inside a savepoint that rolls back are discarded with it.
+
+/// warning | SQLite with `pysqlite` and `aiosqlite`
+
+By default these drivers don't send `BEGIN` until the first write, so a savepoint opened before any write is not
+rolled back with the transaction. Write first, or see
+[SQLAlchemy's notes on SQLite transactions](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#sqlite-transactions).
+///
+
+## Run your own SQL
+
+`use_session()` yields the session of the transaction, for statements the repositories don't cover:
+
+```python
+async with uow.transaction() as active_uow:
+    await active_uow.books.save(book)
+    async with active_uow.use_session() as session:
+        await session.execute(update(AuthorModel).values(active=True))
+```
+
+The statements are part of the transaction. Don't call `commit()` or `rollback()` on the session: the unit of work
+does it. Don't `yield` inside the block, and don't share the session with other tasks.
+
+## One transaction at a time
+
+Each call to `transaction()` opens a new session and a new transaction. Opening one inside another block of the same
+unit of work raises `TransactionAlreadyActiveError`, because the two would commit separately:
+
+```python
+async with uow.transaction() as active_uow:
+    await reserve(book_id)  # opens uow.transaction() too: TransactionAlreadyActiveError
+```
+
+Pass `active_uow` to the code that runs inside the block instead. Who opens the transaction, and how to type what you
+pass, is covered in [Depend on the repositories you use](dependency_injection.md).
+
+When you really need an independent transaction, for example for an audit row that must be stored even if the main
+transaction rolls back, create a second unit of work: `AppUnitOfWork([bind])`.
+
+### Concurrency
+
+A transaction runs one operation at a time, on one connection. Running repository methods of the same `active_uow`
+in parallel, for example with `asyncio.gather()`, raises `ConcurrentSessionError`. To run queries in parallel, give
+each task its own transaction:
+
+```python
+async def load(book_id: int) -> BookModel:
+    async with uow.transaction(read_only=True) as active_uow:
+        return await active_uow.books.get(book_id)
+
+
+books = await asyncio.gather(load(1), load(2))  # two transactions, two connections
+```
+
+Wait for child tasks before leaving the block: a block that ends while another task is running an operation raises
+`ConcurrentSessionError`, and nothing is committed.
+
+## Swap a repository
+
+Redeclare the slot on a subclass, for example to use a different repository in integration tests. For the type
+checker, the new repository must be a subclass of the one it replaces:
+
+```python
+class SlowBookRepository(BookRepository):
+    _max_query_limit = 5
+
+
+class TestUnitOfWork(AppUnitOfWork):
+    books = async_repository(SlowBookRepository)
+```
+
+When a repository needs more constructor arguments, declare it with `RepositorySlot` and a factory that receives the
+active unit of work:
+
+```python
+from sqlalchemy_bind_manager.uow import RepositorySlot
+
+
+def build_orders(uow: AsyncUnitOfWork) -> OrderRepository:
+    return OrderRepository(uow=uow, clock=clock)
+
+
+class AppUnitOfWork(AsyncUnitOfWork):
+    orders = RepositorySlot(build_orders, is_async=True)
+```
+
+Mistakes in the declaration are raised when the class is defined: an asynchronous repository on a `UnitOfWork`, or the
+reverse, raises `TypeError`, and a model that is not mapped raises `InvalidModelError`.
+
+## Columns computed by the database on update
+
+After an `UPDATE`, SQLAlchemy does not read back a column with a server-side `onupdate`, such as
+`onupdate=func.now()`. Reading it raises `MissingGreenlet` inside an async block, and `DetachedInstanceError` after
+any block. Set `eager_defaults` on the model to load the value during the flush:
+
+```python
+class BookModel(Base):
+    __tablename__ = "books"
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+```
+
+## Lazy loading
+
+Inside a synchronous block, relationships load lazily as in plain SQLAlchemy. After the block the session is closed,
+and reading a relationship that was never loaded raises `DetachedInstanceError`.
+
+`AsyncSession` can't load lazily, even inside the block: reading an unloaded relationship raises `MissingGreenlet`.
+Load relationships eagerly, either in the model mapping, for example with `lazy="selectin"`, or in a
+[custom repository method](custom.md) with `selectinload()`.

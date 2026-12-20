@@ -284,7 +284,7 @@ What you change, or may notice:
   task's session in v0.
 * A custom method is one transaction: the calls it makes on `self`, and its `_get_session()` blocks, share it.
   In v0, each was a transaction of its own. See
-  [Extending the repository](designs/v1-redesign.md#extending-the-repository).
+  [Custom repositories](repository/custom.md#methods-share-the-transaction).
 
 Each call is a separate transaction: if the second of two calls fails, the first stays committed. When the
 calls must succeed or fail together, declare the repository on a unit of work class, and use it on the object
@@ -423,7 +423,7 @@ call `session.flush()` inside the block, as `save()` does.
 
 `self._get_session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
 same transaction. A custom method must not `yield` inside it, see
-[methods that yield results](designs/v1-redesign.md#methods-that-yield-results).
+[methods that yield results](repository/custom.md#methods-that-yield-results).
 
 If your subclass has its own `__init__`, it must accept the active unit of work as the `uow` keyword and pass it on with
 `super().__init__(uow=uow)`, because slots build repositories with `uow=`. To also allow repositories built with a
