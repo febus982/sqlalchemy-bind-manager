@@ -38,7 +38,6 @@ from sqlalchemy_bind_manager.repository import (
     SQLAlchemyRepository,
 )
 from sqlalchemy_bind_manager.testing import (
-    FakeAsyncUnitOfWork,
     FakeUnitOfWork,
     mock_repository,
 )
@@ -110,17 +109,12 @@ def app_class(is_async):
 
 
 @pytest.fixture
-def fake_class(is_async):
-    return FakeAsyncUnitOfWork if is_async else FakeUnitOfWork
-
-
-@pytest.fixture
-def make_fake(fake_class, app_class):
+def make_fake(app_class):
     """Builds a fake of the app class, with a stand-in for the custom slot."""
 
     def make(**stand_ins):
         stand_ins.setdefault("custom", object())
-        return fake_class(app_class, **stand_ins)
+        return FakeUnitOfWork(app_class, **stand_ins)
 
     return make
 
@@ -179,20 +173,10 @@ def test_each_fake_has_its_own_class_and_stand_ins(make_fake):
     assert first.repo("books") is not second.repo("books")
 
 
-@pytest.mark.parametrize(
-    ("fake_class", "wrong"),
-    [
-        (FakeUnitOfWork, AsyncApp),
-        (FakeUnitOfWork, AsyncUnitOfWork),
-        (FakeAsyncUnitOfWork, SyncApp),
-        (FakeAsyncUnitOfWork, UnitOfWork),
-        (FakeUnitOfWork, object),
-        (FakeAsyncUnitOfWork, "AsyncApp"),
-    ],
-)
-def test_class_of_the_wrong_kind_raises(fake_class, wrong):
-    with pytest.raises(TypeError, match=fake_class.__name__):
-        fake_class(wrong)
+@pytest.mark.parametrize("wrong", [object, BookModel, OrderRepository, "AsyncApp"])
+def test_non_unit_of_work_raises(wrong):
+    with pytest.raises(TypeError, match="FakeUnitOfWork requires"):
+        FakeUnitOfWork(wrong)
 
 
 # Automatic mocks
@@ -227,7 +211,7 @@ async def test_repository_slot_is_mocked_from_its_class(
 
 
 async def test_async_methods_are_awaitable(transaction):
-    fake = FakeAsyncUnitOfWork(AsyncApp, custom=object())
+    fake = FakeUnitOfWork(AsyncApp, custom=object())
     fake.repo("books").get.return_value = BookModel(book_id=1)
 
     async with transaction(fake.uow) as active_uow:
@@ -353,16 +337,14 @@ async def test_stand_ins_are_shared_by_transactions(make_fake, transaction):
         assert second.orders is first_orders
 
 
-async def test_custom_factory_without_stand_in_raises_when_used(
-    fake_class, app_class, transaction
-):
-    fake = fake_class(app_class)
+async def test_custom_factory_without_stand_in_raises_when_used(app_class, transaction):
+    fake = FakeUnitOfWork(app_class)
 
     with pytest.raises(ValueError, match="custom factory"):
         fake.repo("custom")
     async with transaction(fake.uow) as active_uow:
         assert active_uow.books is fake.repo("books")
-        with pytest.raises(ValueError, match=f"{fake_class.__name__}\\("):
+        with pytest.raises(ValueError, match=r"FakeUnitOfWork\("):
             active_uow.custom
 
 
@@ -384,35 +366,35 @@ def test_unknown_repo_raises(make_fake):
         make_fake().repo("boks")
 
 
-def test_class_without_slots(fake_class, is_async):
-    fake = fake_class(AsyncUnitOfWork if is_async else UnitOfWork)
+def test_class_without_slots(is_async):
+    fake = FakeUnitOfWork(AsyncUnitOfWork if is_async else UnitOfWork)
 
     with pytest.raises(ValueError, match="Its slots: none"):
         fake.repo("books")
 
 
-async def test_inherited_and_redeclared_slots(fake_class, is_async, transaction):
+async def test_inherited_and_redeclared_slots(is_async, transaction):
     slot = async_repository if is_async else repository
     parent = AsyncApp if is_async else SyncApp
 
     class Child(parent):
         books = slot(OrderModel)
 
-    fake = fake_class(Child, custom=object())
+    fake = FakeUnitOfWork(Child, custom=object())
 
     async with transaction(fake.uow) as active_uow:
         assert active_uow.orders is fake.repo("orders")
     assert fake.repo("books") is not None
 
 
-def test_stand_in_for_a_slot_named_like_the_class_parameter(fake_class, is_async):
+def test_stand_in_for_a_slot_named_like_the_class_parameter(is_async):
     slot = async_repository if is_async else repository
 
     class App(AsyncUnitOfWork if is_async else UnitOfWork):
         uow_class = slot(BookModel)
 
     stand_in = object()
-    assert fake_class(App, uow_class=stand_in).repo("uow_class") is stand_in
+    assert FakeUnitOfWork(App, uow_class=stand_in).repo("uow_class") is stand_in
 
 
 # Real transaction code
@@ -568,11 +550,7 @@ async def test_documented_examples_run():
 
 
 def test_exports():
-    assert sorted(testing.__all__) == [
-        "FakeAsyncUnitOfWork",
-        "FakeUnitOfWork",
-        "mock_repository",
-    ]
+    assert sorted(testing.__all__) == ["FakeUnitOfWork", "mock_repository"]
 
 
 def test_runtime_package_does_not_import_testing():

@@ -162,7 +162,7 @@ Tests that don't need a database can use an empty configuration. Mapping the mod
 manager don't connect to a database.
 
 Code that receives a unit of work can be tested without a database, and without patching, with
-`FakeUnitOfWork` and `FakeAsyncUnitOfWork` from `sqlalchemy_bind_manager.testing`, and code that receives
+`FakeUnitOfWork` from `sqlalchemy_bind_manager.testing`, and code that receives
 a repository with `mock_repository()`. See
 [Testing the domain](repository/dependency_injection.md#code-that-opens-transactions).
 

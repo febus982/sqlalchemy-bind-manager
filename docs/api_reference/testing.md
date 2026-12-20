@@ -2,5 +2,4 @@
     options:
       members:
       - FakeUnitOfWork
-      - FakeAsyncUnitOfWork
       - mock_repository

@@ -5,7 +5,7 @@ tox.ini). Not collected by pytest: nothing here runs.
 
 from typing import Any, assert_type
 
-from sqlalchemy_bind_manager.testing import FakeAsyncUnitOfWork, FakeUnitOfWork
+from sqlalchemy_bind_manager.testing import FakeUnitOfWork
 from tests.type_checks.slots import AppUnitOfWork, SyncUnitOfWork
 
 
@@ -15,7 +15,7 @@ class CreateOrder:
 
 
 def check_async() -> None:
-    fake = FakeAsyncUnitOfWork(AppUnitOfWork)
+    fake = FakeUnitOfWork(AppUnitOfWork)
     assert_type(fake.uow, AppUnitOfWork)
     assert_type(fake.repo("books"), Any)
     assert_type(fake.commits, int)
@@ -30,6 +30,5 @@ def check_sync() -> None:
     assert_type(fake.uow, SyncUnitOfWork)
 
 
-def check_kind() -> None:
-    FakeUnitOfWork(AppUnitOfWork)  # type: ignore[type-var]
-    FakeAsyncUnitOfWork(SyncUnitOfWork)  # type: ignore[type-var]
+def check_not_a_unit_of_work() -> None:
+    FakeUnitOfWork(object)  # type: ignore[type-var]

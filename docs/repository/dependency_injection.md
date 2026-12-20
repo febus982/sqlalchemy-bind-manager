@@ -166,15 +166,15 @@ async def test_unavailable_book_is_refused() -> None:
 ### Code that opens transactions
 
 `BookService` opens its own transactions, so its tests need something with a `transaction()` method.
-`FakeAsyncUnitOfWork`, from `sqlalchemy_bind_manager.testing`, builds one from the application's unit of
+`FakeUnitOfWork`, from `sqlalchemy_bind_manager.testing`, builds one from the application's unit of
 work, with no database and no patching:
 
 ```python
-from sqlalchemy_bind_manager.testing import FakeAsyncUnitOfWork
+from sqlalchemy_bind_manager.testing import FakeUnitOfWork
 
 
 async def test_reserve_commits() -> None:
-    fake = FakeAsyncUnitOfWork(AppUnitOfWork)
+    fake = FakeUnitOfWork(AppUnitOfWork)
     fake.repo("books").get.return_value = BookModel(id=1, available=True)
 
     book = await BookService(fake.uow).reserve(book_id=1)
@@ -190,14 +190,14 @@ async def test_reserve_commits() -> None:
   `create_autospec` from the class the slot declares, so a misspelled method or a wrong call signature
   raises. `save()` and `save_many()` return what they were given, and every other return value is set by
   the test.
-- To use your own stand-in, pass it by slot name: `FakeAsyncUnitOfWork(AppUnitOfWork, books=my_books)`.
+- To use your own stand-in, pass it by slot name: `FakeUnitOfWork(AppUnitOfWork, books=my_books)`.
   This is required for a `RepositorySlot` built by a custom factory, whose class is not known.
 - `fake.commits` and `fake.rollbacks` count how the transactions ended. A read-only transaction ends
   with a rollback.
 
 `fake.uow` runs the real `transaction()`, `savepoint()` and `after_commit()` code, so after-commit hooks,
 nesting errors and read-only rules behave as in production. The unit of work's `__init__` is not called,
-so attributes set by a custom `__init__` are missing. `FakeUnitOfWork` is the synchronous version.
+so attributes set by a custom `__init__` are missing. The same class fakes a synchronous `UnitOfWork`.
 
 ### Code that receives a repository
 

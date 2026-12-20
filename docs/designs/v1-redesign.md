@@ -902,13 +902,13 @@ been converted to a 500 response, so the block exits cleanly and commits a faile
 
 ### Testing
 
-`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork`, `FakeAsyncUnitOfWork` and `mock_repository()`, to test
+`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork` and `mock_repository()`, to test
 application code without a database and without patching. The runtime package never imports it.
 
 ```python
-from sqlalchemy_bind_manager.testing import FakeAsyncUnitOfWork
+from sqlalchemy_bind_manager.testing import FakeUnitOfWork
 
-fake = FakeAsyncUnitOfWork(AppUnitOfWork)
+fake = FakeUnitOfWork(AppUnitOfWork)
 fake.repo("books").get.return_value = BookModel(book_id=1)
 
 await CreateOrder(fake.uow)(book_id=1)
@@ -927,7 +927,7 @@ assert fake.commits == 1
   Custom and async methods work, while a misspelled method or a wrong call signature raises.
 - **`save()` and `save_many()` return what they were given** by default. Primary keys are not
   generated. Every other return value is set by the test.
-- **A stand-in can be supplied by slot name**: `FakeAsyncUnitOfWork(AppUnitOfWork, books=my_fake)`.
+- **A stand-in can be supplied by slot name**: `FakeUnitOfWork(AppUnitOfWork, books=my_fake)`.
   This is required for a `RepositorySlot` with a custom factory, because its class is not known. Using
   such a slot without one raises an error that says so.
 - **An unknown slot name raises immediately**, in the constructor and in `repo()`.
@@ -1372,6 +1372,6 @@ The release is done when, in addition to the semantics above:
 - mypy checks a module that uses `assert_type` to prove that `transaction()`
   yields `AppUnitOfWork`, that `active_uow.books` is `SQLAlchemyAsyncRepository[BookModel]`, that
   `await active_uow.books.get(1)` is `BookModel`, that a
-  custom repository resolves to its own class, that `FakeAsyncUnitOfWork(AppUnitOfWork).uow` is
+  custom repository resolves to its own class, that `FakeUnitOfWork(AppUnitOfWork).uow` is
   `AppUnitOfWork`, and that `AppUnitOfWork` satisfies a protocol
   with a `@property` member

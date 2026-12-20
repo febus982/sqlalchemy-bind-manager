@@ -15,7 +15,7 @@ from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyAsyncRepositoryInterface,
 )
-from sqlalchemy_bind_manager.testing import FakeAsyncUnitOfWork, mock_repository
+from sqlalchemy_bind_manager.testing import FakeUnitOfWork, mock_repository
 from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, async_repository
 
 
@@ -110,7 +110,7 @@ async def test_unavailable_book_is_refused() -> None:
 
 
 async def test_reserve_commits() -> None:
-    fake = FakeAsyncUnitOfWork(AppUnitOfWork)
+    fake = FakeUnitOfWork(AppUnitOfWork)
     fake.repo("books").get.return_value = BookModel(id=1, available=True)
 
     book = await BookService(fake.uow).reserve(book_id=1)

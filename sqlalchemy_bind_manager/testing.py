@@ -22,7 +22,7 @@
 Fake units of work, to test application code without a database and without
 patching. The runtime package never imports this module.
 
-    fake = FakeAsyncUnitOfWork(AppUnitOfWork)
+    fake = FakeUnitOfWork(AppUnitOfWork)
     fake.repo("books").get.return_value = BookModel(book_id=1)
 
     await CreateOrder(fake.uow)(book_id=1)
@@ -34,7 +34,7 @@ patching. The runtime package never imports this module.
 import functools
 import inspect
 from types import SimpleNamespace
-from typing import Any, ClassVar, Generic, NoReturn, TypeVar
+from typing import Any, Generic, NoReturn, TypeVar
 from unittest.mock import create_autospec
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,11 +50,9 @@ from sqlalchemy_bind_manager._unit_of_work.guard import NO_TRANSACTION_MESSAGE
 from sqlalchemy_bind_manager._wiring import RepositorySlot
 from sqlalchemy_bind_manager.exceptions import NoActiveTransactionError
 
-__all__ = ["FakeAsyncUnitOfWork", "FakeUnitOfWork", "mock_repository"]
+__all__ = ["FakeUnitOfWork", "mock_repository"]
 
-U = TypeVar("U", bound=UnitOfWork)
-UA = TypeVar("UA", bound=AsyncUnitOfWork)
-UB = TypeVar("UB", bound=BaseUnitOfWork[Any, Any, Any])
+U = TypeVar("U", bound=UnitOfWork | AsyncUnitOfWork)
 
 
 class _Counts:
@@ -161,27 +159,51 @@ def _slots(uow_class: type) -> dict[str, RepositorySlot[Any]]:
     return slots
 
 
-class _BaseFake(Generic[UB]):
-    _uow_base: ClassVar[type]
-    _session_class: ClassVar[type]
+def _make_slot(factory: Any, is_async: bool) -> RepositorySlot[Any]:
+    # Two calls: `is_async` must be a literal for RepositorySlot's overloads
+    if is_async:
+        return RepositorySlot(factory, is_async=True)
+    return RepositorySlot(factory, is_async=False)
 
-    uow: UB
+
+class FakeUnitOfWork(Generic[U]):
+    """
+    Builds a fake of a `UnitOfWork` or `AsyncUnitOfWork` class, with mocked
+    repositories and no database.
+
+    `fake.uow` is an object of a generated subclass of the faked class. It
+    runs the real `transaction()`, `savepoint()` and `after_commit()` code,
+    so hooks, exits, nesting and active-state errors behave as they do with a
+    database. Its `__init__` is not called, so attributes set by a custom
+    `__init__` are missing, and `use_session()` raises `NotImplementedError`
+    in a transaction.
+
+    Each repository slot is replaced by a stand-in, shared by all the
+    transactions: a mock built by `mock_repository()` from the class the slot
+    declares, unless one is given by slot name. Slots built by a custom
+    factory need one.
+    """
+
+    uow: U
     """The unit of work to inject, of a subclass of the faked class."""
 
-    def __init__(self, uow_class: type[UB], /, **stand_ins: object) -> None:
+    def __init__(self, uow_class: type[U], /, **stand_ins: object) -> None:
         """
         :param uow_class: the application's unit of work class
         :param stand_ins: replacements of repositories, by slot name, used
             instead of the automatic mocks
-        :raises TypeError: if `uow_class` is not a unit of work class of the
-            right kind (sync/async)
+        :raises TypeError: if `uow_class` is not a unit of work class
         :raises ValueError: if a stand-in is given for a name that is not a slot
         """
-        if not (isinstance(uow_class, type) and issubclass(uow_class, self._uow_base)):
+        if not (
+            isinstance(uow_class, type)
+            and issubclass(uow_class, UnitOfWork | AsyncUnitOfWork)
+        ):
             raise TypeError(
-                f"{type(self).__name__} requires a subclass of "
-                f"{self._uow_base.__name__}, got {uow_class!r}."
+                "FakeUnitOfWork requires a subclass of UnitOfWork or "
+                f"AsyncUnitOfWork, got {uow_class!r}."
             )
+        is_async = issubclass(uow_class, AsyncUnitOfWork)
         self._uow_class = uow_class
         self._slots = _slots(uow_class)
         for name in stand_ins:
@@ -195,7 +217,7 @@ class _BaseFake(Generic[UB]):
         self._stand_ins.update(stand_ins)
 
         namespace: dict[str, object] = {
-            name: self._make_slot(functools.partial(self._stand_in_for, name))
+            name: _make_slot(functools.partial(self._stand_in_for, name), is_async)
             for name in self._slots
         }
         namespace["use_session"] = _no_session
@@ -212,14 +234,12 @@ class _BaseFake(Generic[UB]):
         uow = fake_class.__new__(fake_class)
         uow._set_bind(
             SimpleNamespace(
-                session_class=functools.partial(self._session_class, self._counts)
+                session_class=functools.partial(
+                    _AsyncSession if is_async else _Session, self._counts
+                )
             )
         )
         self.uow = uow
-
-    @staticmethod
-    def _make_slot(factory: Any) -> RepositorySlot[Any]:
-        raise NotImplementedError  # pragma: no cover
 
     def _stand_in_for(self, name: str, uow: object = None) -> Any:
         """The factory of the fake's slots: every transaction shares the stand-ins."""
@@ -248,7 +268,7 @@ class _BaseFake(Generic[UB]):
             raise ValueError(
                 f"{self._uow_class.__name__}.{name} is built by a custom factory, "
                 "so its repository class is unknown and it can't be mocked: pass "
-                f"a stand-in, e.g. {type(self).__name__}("
+                "a stand-in, e.g. FakeUnitOfWork("
                 f"{self._uow_class.__name__}, {name}=...)."
             ) from None
 
@@ -261,53 +281,3 @@ class _BaseFake(Generic[UB]):
     def rollbacks(self) -> int:
         """How many transactions were rolled back, read-only ones included."""
         return self._counts.rollbacks
-
-
-class FakeUnitOfWork(_BaseFake[U]):
-    """
-    Builds a fake of a `UnitOfWork` class, with mocked repositories and no
-    database.
-
-    `fake.uow` is an object of a generated subclass of the faked class. It
-    runs the real `transaction()`, `savepoint()` and `after_commit()` code,
-    so hooks, exits, nesting and active-state errors behave as they do with a
-    database. Its `__init__` is not called, so attributes set by a custom
-    `__init__` are missing, and `use_session()` raises `NotImplementedError`
-    in a transaction.
-
-    Each repository slot is replaced by a stand-in, shared by all the
-    transactions: an autospec mock of the class the slot declares, unless
-    one is given by slot name. Slots built by a custom factory need one.
-    """
-
-    _uow_base = UnitOfWork
-    _session_class = _Session
-
-    @staticmethod
-    def _make_slot(factory: Any) -> RepositorySlot[Any]:
-        return RepositorySlot(factory, is_async=False)
-
-
-class FakeAsyncUnitOfWork(_BaseFake[UA]):
-    """
-    Builds a fake of an `AsyncUnitOfWork` class, with mocked repositories
-    and no database.
-
-    `fake.uow` is an object of a generated subclass of the faked class. It
-    runs the real `transaction()`, `savepoint()` and `after_commit()` code,
-    so hooks, exits, nesting and active-state errors behave as they do with a
-    database. Its `__init__` is not called, so attributes set by a custom
-    `__init__` are missing, and `use_session()` raises `NotImplementedError`
-    in a transaction.
-
-    Each repository slot is replaced by a stand-in, shared by all the
-    transactions: an autospec mock of the class the slot declares, unless
-    one is given by slot name. Slots built by a custom factory need one.
-    """
-
-    _uow_base = AsyncUnitOfWork
-    _session_class = _AsyncSession
-
-    @staticmethod
-    def _make_slot(factory: Any) -> RepositorySlot[Any]:
-        return RepositorySlot(factory, is_async=True)
