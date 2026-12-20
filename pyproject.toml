@@ -85,6 +85,8 @@ path = "sqlalchemy_bind_manager/version.py"
 
 [tool.coverage.run]
 branch = true
+# Required by python-coverage-comment-action, which reads .coverage in another container
+relative_files = true
 source = ["sqlalchemy_bind_manager"]
 
 [tool.coverage.report]
