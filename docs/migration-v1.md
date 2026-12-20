@@ -197,12 +197,12 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 
 | v0 | v1 |
 |---|---|
-| `Repository(bind)`, committing on each call | `Repository(bind=...)`, still committing on each call, or `with uow.transaction() as tx:` to commit once at the end |
-| `Repository(session=...)` | a repository declared on the unit of work, used as `tx.books` |
+| `Repository(bind)`, committing on each call | `Repository(bind=...)`, still committing on each call, or `with uow.transaction() as active_uow:` to commit once at the end |
+| `Repository(session=...)` | a repository declared on the unit of work, used as `active_uow.books` |
 | `from sqlalchemy_bind_manager.repository import UnitOfWork` | `from sqlalchemy_bind_manager.uow import UnitOfWork` |
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
-| `with uow.transaction() as session:` | `as tx`, with the session at `tx.session` |
-| `register_repository()`, `uow.repository(name)` | `books = repository(BookModel)` on the class, used as `tx.books` |
+| `with uow.transaction() as session:` | `as active_uow`, with the session at `active_uow.session`, or `active_uow.use_session()` for code running in several tasks or threads |
+| `register_repository()`, `uow.repository(name)` | `books = repository(BookModel)` on the class, used as `active_uow.books` |
 | `RepositoryNotFoundError` | removed |
 | `with self._get_session() as session:` in subclasses | `with self._session() as session:` |
 
@@ -282,9 +282,9 @@ class AppUnitOfWork(UnitOfWork):
 
 uow = AppUnitOfWork([sa_manager.get_sync_bind()])
 
-with uow.transaction() as tx:
-    tx.books.save(book)
-    tx.books.save(other_book)
+with uow.transaction() as active_uow:
+    active_uow.books.save(book)
+    active_uow.books.save(other_book)
 # both are committed here
 
 # v1, asynchronous engines
@@ -293,24 +293,24 @@ class AppUnitOfWork(AsyncUnitOfWork):
 
 uow = AppUnitOfWork([sa_manager.get_async_bind()])
 
-async with uow.transaction() as tx:
-    await tx.books.save(book)
-    await tx.books.save(other_book)
+async with uow.transaction() as active_uow:
+    await active_uow.books.save(book)
+    await active_uow.books.save(other_book)
 # both are committed here
 ```
 
 The unit of work has no session of its own, so you can create it once and share it between threads and
-asyncio tasks. Repositories belong to one transaction: using `tx.books` after the block raises
+asyncio tasks. Repositories belong to one transaction: using `active_uow.books` after the block raises
 `NoActiveTransactionError`, and so does `uow.books`.
 
-Pass `tx` to the functions you call inside the block. Opening a second transaction of the same unit of work
+Pass `active_uow` to the functions you call inside the block. Opening a second transaction of the same unit of work
 there raises `TransactionAlreadyActiveError`.
 
 The next examples are synchronous. With asynchronous engines, use `async with` and `await` in the same places.
 
 ### Repositories created with a session
 
-The unit of work creates the session. Use `tx.session` for your own statements:
+The unit of work creates the session. Use `active_uow.session` for your own statements:
 
 ```python
 # v0
@@ -319,13 +319,13 @@ with sa_manager.get_session() as session, session.begin():
     session.execute(update(AuthorModel).values(active=True))
 
 # v1
-with uow.transaction() as tx:
-    tx.books.save(book)
-    tx.session.execute(update(AuthorModel).values(active=True))
+with uow.transaction() as active_uow:
+    active_uow.books.save(book)
+    active_uow.session.execute(update(AuthorModel).values(active=True))
 ```
 
 Passing a session to a repository raises `InvalidConfigError`. Don't call `commit()` or `rollback()` on
-`tx.session`: the unit of work does it.
+`active_uow.session`: the unit of work does it.
 
 ### Units of work
 
@@ -349,18 +349,23 @@ class AppUnitOfWork(UnitOfWork):
 
 uow = AppUnitOfWork([sa_manager.get_sync_bind()])
 
-with uow.transaction() as tx:
-    tx.books.save(book)
-    tx.authors.save(author)
-    tx.session.execute(update(AuthorModel).values(active=True))
+with uow.transaction() as active_uow:
+    active_uow.books.save(book)
+    active_uow.authors.save(author)
+    active_uow.session.execute(update(AuthorModel).values(active=True))
 ```
+
+`transaction()` now yields an active copy of the unit of work, of the same class, instead of a session: the
+repositories declared on the class are typed on it. Name it something other than `uow`, as the examples do with
+`active_uow`: in a function that uses a module-level `uow`, `as uow` makes `uow` local to the whole function, and
+`uow.transaction()` raises `UnboundLocalError`.
 
 The old code fails in these ways:
 
 * `UnitOfWork(bind)` raises `InvalidConfigError`, and `UnitOfWork(bind=bind)` raises a `TypeError`.
 * `register_repository()` and `repository()` raise an `AttributeError`.
 * `uow.transaction(True)` raises a `TypeError`. `read_only` is now keyword-only: use `read_only=True`.
-* Using `tx` as a session, for example `tx.execute()`, raises an `AttributeError`.
+* Using `active_uow` as a session, for example `active_uow.execute()`, raises an `AttributeError`.
 * Importing `RepositoryNotFoundError` raises an `ImportError`. Remove the code that catches it.
 
 `repository()` and `async_repository()` take one argument: the model, to use the generic repository, or your
@@ -370,7 +375,7 @@ factory:
 
 ```python
 class AppUnitOfWork(UnitOfWork):
-    books = RepositorySlot(lambda tx: BookRepository(tx=tx, clock=clock), is_async=False)
+    books = RepositorySlot(lambda uow: BookRepository(uow=uow, clock=clock), is_async=False)
 ```
 
 ### Custom repository methods
@@ -396,15 +401,15 @@ class BookRepository(SQLAlchemyRepository[BookModel]):
 ```
 
 Calling `self._get_session()` raises an `AttributeError`. Its `commit=False` becomes `read_only=True`, which
-only applies to a repository built with a bind: with `tx`, the transaction belongs to the caller. A method that
+only applies to a repository built with a bind: with `uow=`, the transaction belongs to the caller. A method that
 writes should call `session.flush()` inside the block, as `save()` does.
 
 `self._session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
 same transaction. A custom method must not `yield` inside it, see
 [methods that yield results](designs/v1-redesign.md#methods-that-yield-results).
 
-If your subclass has its own `__init__`, it must accept the transaction as the `tx` keyword and pass it on with
-`super().__init__(tx=tx)`, because slots build repositories with `tx=`. To also allow repositories built with a
+If your subclass has its own `__init__`, it must accept the active unit of work as the `uow` keyword and pass it on with
+`super().__init__(uow=uow)`, because slots build repositories with `uow=`. To also allow repositories built with a
 bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfigError`.
 
 ### What behaves differently
@@ -414,10 +419,10 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
   tracked, and its changes are written by the next flush or by the commit:
 
     ```python
-    one, two = tx.books.get(1), tx.books.get(2)
+    one, two = active_uow.books.get(1), active_uow.books.get(2)
     two.title = "display only"
     one.title = "changed"
-    tx.books.save(one)  # v0 stores only `one`, v1 stores both
+    active_uow.books.save(one)  # v0 stores only `one`, v1 stores both
     ```
 
     Use `uow.transaction(read_only=True)` for blocks that only read. Leaving such a block with unsaved changes
@@ -428,13 +433,13 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
     outside any transaction, and write in a second one:
 
     ```python
-    with uow.transaction(read_only=True) as tx:   # 1. read the data you need
-        book = tx.books.get(1)
+    with uow.transaction(read_only=True) as active_uow:   # 1. read the data you need
+        book = active_uow.books.get(1)
 
     book.title = book.title.strip()               # 2. domain logic, no connection held
 
-    with uow.transaction() as tx:                 # 3. save the changes
-        tx.books.save(book)
+    with uow.transaction() as active_uow:                 # 3. save the changes
+        active_uow.books.save(book)
     ```
 
     Between the two blocks the model is detached. Its columns are loaded by default, but lazy loaded data, such as
@@ -459,7 +464,7 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
 * **Read-only transactions refuse writes.** With `uow.transaction(read_only=True)`, v0 discarded the changes
   without an error. Now `save()` raises `ReadOnlyTransactionError`.
 * **One transaction can't be used by two tasks at the same time.** Calling repository methods of the same
-  `tx` with `asyncio.gather()` raises `ConcurrentSessionError`. Open a transaction in each task instead.
+  `active_uow` with `asyncio.gather()` raises `ConcurrentSessionError`. Open a transaction in each task instead.
 
 To catch an error of a repository method that writes, and continue the transaction, use a savepoint around the
 call. Catch the error outside the `savepoint()` block:
@@ -473,11 +478,11 @@ except IntegrityError:
     ...
 
 # v1
-with uow.transaction() as tx:
-    tx.books.save(book)
+with uow.transaction() as active_uow:
+    active_uow.books.save(book)
     try:
-        with tx.savepoint():
-            tx.books.save(duplicate)
+        with active_uow.savepoint():
+            active_uow.books.save(duplicate)
     except IntegrityError:
         ...  # `book` is committed at the end of the transaction
 ```

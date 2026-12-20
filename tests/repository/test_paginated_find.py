@@ -1,7 +1,7 @@
 async def test_paginated_find_page_length(
-    repository_class, model_class, tx, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     model = model_class(
         name="Someone",
     )
@@ -28,9 +28,9 @@ async def test_paginated_find_page_length(
 
 
 async def test_paginated_find_max_page_length_is_respected(
-    repository_class, model_class, tx, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     repo._max_query_limit = 2
     model = model_class(
         name="Someone",
@@ -58,9 +58,9 @@ async def test_paginated_find_max_page_length_is_respected(
 
 
 async def test_paginated_find_last_page(
-    repository_class, model_class, tx, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     model = model_class(
         name="Someone",
     )
@@ -86,9 +86,9 @@ async def test_paginated_find_last_page(
 
 
 async def test_paginated_find_after_last_page(
-    repository_class, model_class, tx, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     model = model_class(
         name="Someone",
     )
@@ -112,9 +112,9 @@ async def test_paginated_find_after_last_page(
 
 
 async def test_paginated_find_no_result_filters(
-    repository_class, model_class, tx, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     model = model_class(
         name="Someone",
     )

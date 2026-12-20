@@ -110,7 +110,7 @@ def _enter_marker(key: object) -> _Marker:
     if any(m.key is key and m.owner is owner for m in markers):
         raise TransactionAlreadyActiveError(
             "A transaction of this unit of work is already active: pass the "
-            "object yielded by transaction() down and use `tx` directly, or "
+            "object yielded by transaction() down and use it directly, or "
             "create a second unit of work for an independent transaction."
         )
     marker = _Marker(key, owner)
@@ -263,7 +263,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
 
     def _enter_operation(self) -> tuple[SESSION, OperationGuard]:
         """
-        Starts an operation, which `_session()` runs in a context manager.
+        Starts an operation, which `use_session()` runs in a context manager.
 
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running

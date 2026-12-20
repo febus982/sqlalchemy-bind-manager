@@ -47,12 +47,12 @@ class BooksUnitOfWork(Protocol):
     def books(self) -> SQLAlchemyAsyncRepositoryInterface[BookModel]: ...
 
 
-async def reserve_book(tx: BooksUnitOfWork, book_id: int) -> BookModel:
-    book = await tx.books.get(book_id)
+async def reserve_book(active_uow: BooksUnitOfWork, book_id: int) -> BookModel:
+    book = await active_uow.books.get(book_id)
     if not book.available:
         raise BookUnavailableError(book_id)
     book.available = False
-    return await tx.books.save(book)
+    return await active_uow.books.save(book)
 
 
 # Domain, opening its own transaction
@@ -67,12 +67,12 @@ class BookService:
         self._uow = uow
 
     async def reserve(self, book_id: int) -> BookModel:
-        async with self._uow.transaction() as tx:
-            return await reserve_book(tx, book_id)
+        async with self._uow.transaction() as active_uow:
+            return await reserve_book(active_uow, book_id)
 
     async def is_available(self, book_id: int) -> bool:
-        async with self._uow.transaction(read_only=True) as tx:
-            book = await tx.books.get(book_id)
+        async with self._uow.transaction(read_only=True) as active_uow:
+            book = await active_uow.books.get(book_id)
             return book.available
 
 
@@ -84,9 +84,9 @@ class AppUnitOfWork(AsyncUnitOfWork):
 
 # Application: opens the transaction and passes it down
 async def checkout(uow: AppUnitOfWork, book_id: int) -> OrderModel:
-    async with uow.transaction() as tx:
-        book = await reserve_book(tx, book_id)
-        return await tx.orders.save(OrderModel(book_id=book.id))
+    async with uow.transaction() as active_uow:
+        book = await reserve_book(active_uow, book_id)
+        return await active_uow.orders.save(OrderModel(book_id=book.id))
 
 
 def make_service(uow: AppUnitOfWork) -> BookService:

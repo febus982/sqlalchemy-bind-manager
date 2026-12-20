@@ -34,22 +34,24 @@ def new_uow(bind):
 
 
 async def count_rows(bind, model_class, cm_wrapper, wrapper) -> int:
-    async with cm_wrapper(new_uow(bind).transaction()) as tx:
+    async with cm_wrapper(new_uow(bind).transaction()) as active_uow:
         return await wrapper(
-            tx.session.scalar(select(func.count()).select_from(model_class))
+            active_uow.session.scalar(select(func.count()).select_from(model_class))
         )
 
 
 async def create_item_table(uow, cm_wrapper, wrapper) -> None:
-    async with cm_wrapper(uow.transaction()) as tx:
+    async with cm_wrapper(uow.transaction()) as active_uow:
         await wrapper(
-            tx.session.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY)"))
+            active_uow.session.execute(
+                text("CREATE TABLE item (id INTEGER PRIMARY KEY)")
+            )
         )
 
 
 async def count_items(uow, cm_wrapper, wrapper) -> int:
-    async with cm_wrapper(uow.transaction()) as tx:
-        result = await wrapper(tx.session.execute(text("SELECT id FROM item")))
+    async with cm_wrapper(uow.transaction()) as active_uow:
+        result = await wrapper(active_uow.session.execute(text("SELECT id FROM item")))
         return len(result.all())
 
 

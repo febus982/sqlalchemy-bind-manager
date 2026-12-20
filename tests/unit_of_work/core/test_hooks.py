@@ -49,30 +49,30 @@ async def test_run_in_order_after_the_commit(
     count_rows,
     sync_async_cm_wrapper,
 ):
-    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-        tx.session.add(model_class(name="a"))
-        tx.after_commit(recorder("a"))
-        tx.after_commit(recorder("b"))
+    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
+        active_uow.session.add(model_class(name="a"))
+        active_uow.after_commit(recorder("a"))
+        active_uow.after_commit(recorder("b"))
         assert calls == []
 
     assert calls == ["a", "b"]
     assert await count_rows() == 1
 
 
-async def test_session_is_closed_and_tx_inactive(
+async def test_session_is_closed_and_active_uow_inactive(
     sa_bind, uow_class, calls, as_hook, sync_async_cm_wrapper
 ):
-    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-        session = tx.session
+    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
+        session = active_uow.session
 
         def hook() -> None:
             calls.append(session.in_transaction())
             try:
-                tx.session
+                active_uow.session
             except NoActiveTransactionError as e:
                 calls.append(e)
 
-        tx.after_commit(as_hook(hook))
+        active_uow.after_commit(as_hook(hook))
 
     assert calls[0] is False
     assert isinstance(calls[1], NoActiveTransactionError)
@@ -87,11 +87,11 @@ async def test_hook_reads_a_committed_model(
     sync_async_cm_wrapper,
     sync_async_wrapper,
 ):
-    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
+    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
         model = model_class(name="a")
-        tx.session.add(model)
-        await sync_async_wrapper(tx.session.flush())
-        tx.after_commit(as_hook(lambda: calls.append(model.name)))
+        active_uow.session.add(model)
+        await sync_async_wrapper(active_uow.session.flush())
+        active_uow.after_commit(as_hook(lambda: calls.append(model.name)))
 
     assert calls == ["a"]
 
@@ -102,16 +102,16 @@ async def test_hook_opens_a_transaction(
     uow = uow_class([sa_bind])
 
     async def async_hook() -> None:
-        async with uow.transaction() as tx:
-            tx.session.add(model_class(name="b"))
+        async with uow.transaction() as active_uow:
+            active_uow.session.add(model_class(name="b"))
 
     def sync_hook() -> None:
-        with uow.transaction() as tx:
-            tx.session.add(model_class(name="b"))
+        with uow.transaction() as active_uow:
+            active_uow.session.add(model_class(name="b"))
 
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        tx.session.add(model_class(name="a"))
-        tx.after_commit(
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        active_uow.session.add(model_class(name="a"))
+        active_uow.after_commit(
             async_hook if isinstance(sa_bind, SQLAlchemyAsyncBind) else sync_hook
         )
 
@@ -122,8 +122,10 @@ async def test_not_run_when_the_block_raises(
     sa_bind, uow_class, calls, recorder, sync_async_cm_wrapper
 ):
     with pytest.raises(ValueError):
-        async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-            tx.after_commit(recorder("a"))
+        async with sync_async_cm_wrapper(
+            uow_class([sa_bind]).transaction()
+        ) as active_uow:
+            active_uow.after_commit(recorder("a"))
             raise ValueError
 
     assert calls == []
@@ -133,10 +135,12 @@ async def test_not_run_when_the_commit_fails(
     sa_bind, uow_class, model_class, calls, recorder, sync_async_cm_wrapper
 ):
     with pytest.raises(IntegrityError):
-        async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-            tx.session.add(model_class(model_id=1, name="a"))
-            tx.session.add(model_class(model_id=1, name="b"))
-            tx.after_commit(recorder("a"))
+        async with sync_async_cm_wrapper(
+            uow_class([sa_bind]).transaction()
+        ) as active_uow:
+            active_uow.session.add(model_class(model_id=1, name="a"))
+            active_uow.session.add(model_class(model_id=1, name="b"))
+            active_uow.after_commit(recorder("a"))
 
     assert calls == []
 
@@ -154,11 +158,13 @@ async def test_failing_hook(
     error = RuntimeError("failed")
 
     with pytest.raises(AfterCommitHookError) as raised:
-        async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-            tx.session.add(model_class(name="a"))
-            tx.after_commit(recorder("a"))
-            tx.after_commit(as_hook(_raiser(error)))
-            tx.after_commit(recorder("c"))
+        async with sync_async_cm_wrapper(
+            uow_class([sa_bind]).transaction()
+        ) as active_uow:
+            active_uow.session.add(model_class(name="a"))
+            active_uow.after_commit(recorder("a"))
+            active_uow.after_commit(as_hook(_raiser(error)))
+            active_uow.after_commit(recorder("c"))
 
     assert raised.value.__cause__ is error
     assert calls == ["a"]
@@ -169,9 +175,11 @@ async def test_base_exceptions_are_not_wrapped(
     sa_bind, uow_class, calls, recorder, as_hook, sync_async_cm_wrapper
 ):
     with pytest.raises(KeyboardInterrupt):
-        async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-            tx.after_commit(as_hook(_raiser(KeyboardInterrupt())))
-            tx.after_commit(recorder("b"))
+        async with sync_async_cm_wrapper(
+            uow_class([sa_bind]).transaction()
+        ) as active_uow:
+            active_uow.after_commit(as_hook(_raiser(KeyboardInterrupt())))
+            active_uow.after_commit(recorder("b"))
 
     assert calls == []
 
@@ -187,10 +195,10 @@ async def test_cancelled_hook(
 
     with pytest.raises(TimeoutError):
         async with asyncio.timeout(0.05):
-            async with uow_class([sa_bind]).transaction() as tx:
-                tx.session.add(model_class(name="a"))
-                tx.after_commit(waiting)
-                tx.after_commit(recorder("b"))
+            async with uow_class([sa_bind]).transaction() as active_uow:
+                active_uow.session.add(model_class(name="a"))
+                active_uow.after_commit(waiting)
+                active_uow.after_commit(recorder("b"))
 
     assert calls == []
     assert await count_rows() == 1
@@ -201,9 +209,9 @@ async def test_read_only_refuses_hooks(
 ):
     async with sync_async_cm_wrapper(
         uow_class([sa_bind]).transaction(read_only=True)
-    ) as tx:
+    ) as active_uow:
         with pytest.raises(ReadOnlyTransactionError):
-            tx.after_commit(recorder("a"))
+            active_uow.after_commit(recorder("a"))
 
     assert calls == []
 
@@ -216,19 +224,19 @@ async def test_refused_without_a_transaction(
     with pytest.raises(NoActiveTransactionError):
         uow.after_commit(recorder("a"))
 
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
 
         def refused_in_a_hook() -> None:
             with pytest.raises(NoActiveTransactionError):
-                tx.after_commit(recorder("b"))
+                active_uow.after_commit(recorder("b"))
             calls.append("checked")
 
-        tx.after_commit(as_hook(refused_in_a_hook))
+        active_uow.after_commit(as_hook(refused_in_a_hook))
 
     assert calls == ["checked"]
 
     with pytest.raises(NoActiveTransactionError):
-        tx.after_commit(recorder("c"))
+        active_uow.after_commit(recorder("c"))
 
 
 async def test_same_hook_twice(
@@ -236,9 +244,9 @@ async def test_same_hook_twice(
 ):
     hook = recorder("a")
 
-    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as tx:
-        tx.after_commit(hook)
-        tx.after_commit(hook)
+    async with sync_async_cm_wrapper(uow_class([sa_bind]).transaction()) as active_uow:
+        active_uow.after_commit(hook)
+        active_uow.after_commit(hook)
 
     assert calls == ["a", "a"]
 
@@ -261,8 +269,8 @@ async def test_overlapping_transactions_have_their_own_hooks(
         return lambda: calls.append(name)
 
     async def child() -> None:
-        async with sync_async_cm_wrapper(uow.transaction()) as tx:
-            tx.after_commit(hook_for("child"))
+        async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+            active_uow.after_commit(hook_for("child"))
             started.set()
             async with asyncio.timeout(TIMEOUT):
                 await release.wait()
@@ -271,8 +279,8 @@ async def test_overlapping_transactions_have_their_own_hooks(
     async with asyncio.timeout(TIMEOUT):
         await started.wait()
 
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        tx.after_commit(hook_for("parent"))
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        active_uow.after_commit(hook_for("parent"))
 
     assert calls == ["parent"]
 
@@ -290,16 +298,16 @@ async def test_failing_hook_in_the_transaction_of_a_hook(
     error = RuntimeError("failed")
 
     async def async_hook() -> None:
-        async with uow.transaction() as tx:
-            tx.after_commit(_async_raiser(error))
+        async with uow.transaction() as active_uow:
+            active_uow.after_commit(_async_raiser(error))
 
     def sync_hook() -> None:
-        with uow.transaction() as tx:
-            tx.after_commit(_raiser(error))
+        with uow.transaction() as active_uow:
+            active_uow.after_commit(_raiser(error))
 
     with pytest.raises(AfterCommitHookError) as raised:
-        async with sync_async_cm_wrapper(uow.transaction()) as tx:
-            tx.after_commit(
+        async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+            active_uow.after_commit(
                 async_hook if isinstance(sa_bind, SQLAlchemyAsyncBind) else sync_hook
             )
 
@@ -320,7 +328,7 @@ async def test_sync_hook_on_the_async_class(sa_bind, uow_class):
         pytest.skip("Only the asynchronous class awaits its hooks")
 
     with pytest.raises(AfterCommitHookError) as raised:
-        async with uow_class([sa_bind]).transaction() as tx:
-            tx.after_commit(lambda: None)  # type: ignore[arg-type,return-value]
+        async with uow_class([sa_bind]).transaction() as active_uow:
+            active_uow.after_commit(lambda: None)  # type: ignore[arg-type,return-value]
 
     assert isinstance(raised.value.__cause__, TypeError)

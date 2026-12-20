@@ -87,8 +87,8 @@ def custom_repository_class(sa_bind):
 async def stored_names(repository_class, model_class, transaction, sync_async_wrapper):
     """The names of five models stored by an earlier transaction."""
     names = list("abcde")
-    async with transaction() as tx:
-        repo = repository_class(tx=tx, model_class=model_class)
+    async with transaction() as active_uow:
+        repo = repository_class(uow=active_uow, model_class=model_class)
         await sync_async_wrapper(repo.save_many([model_class(name=n) for n in names]))
     return names
 
@@ -106,9 +106,9 @@ async def _remaining_names(generator) -> list[str]:
 
 
 async def test_many_accept_generators(
-    repository_class, model_class, tx, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     saved = await sync_async_wrapper(
         repo.save_many(model_class(name=name) for name in ("a", "b"))
     )
@@ -120,13 +120,13 @@ async def test_many_accept_generators(
 
 
 async def test_invalid_model_in_a_generator(
-    repository_class, model_classes, tx, sync_async_wrapper
+    repository_class, model_classes, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_classes[0])
+    repo = repository_class(uow=active_uow, model_class=model_classes[0])
     models = [model_classes[0](name="a"), model_classes[1](name="b")]
     with pytest.raises(InvalidModelError):
         await sync_async_wrapper(repo.save_many(model for model in models))
-    assert not tx.session.new
+    assert not active_uow.session.new
 
 
 @pytest.mark.parametrize(
@@ -146,16 +146,16 @@ async def test_invalid_model_in_a_generator(
 async def test_methods_are_refused_while_in_use(
     repository_class,
     model_class,
-    tx,
+    active_uow,
     hold_operation,
     sync_async_wrapper,
     method,
     get_argument,
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     model = await sync_async_wrapper(repo.save(model_class(name="a")))
 
-    await hold_operation(tx)
+    await hold_operation(active_uow)
     with pytest.raises(ConcurrentSessionError):
         await sync_async_wrapper(getattr(repo, method)(get_argument(model)))
     await hold_operation.release()
@@ -164,9 +164,9 @@ async def test_methods_are_refused_while_in_use(
 
 
 async def test_methods_release_the_guard(
-    repository_class, model_class, tx, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     with pytest.raises(ModelNotFoundError):
         await sync_async_wrapper(repo.get(1))
 
@@ -178,9 +178,9 @@ async def test_methods_release_the_guard(
 
 
 async def test_custom_method_is_reentrant(
-    custom_repository_class, model_class, tx, sync_async_wrapper
+    custom_repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = custom_repository_class(tx=tx, model_class=model_class)
+    repo = custom_repository_class(uow=active_uow, model_class=model_class)
     old = await sync_async_wrapper(repo.save(model_class(name="old")))
     new = await sync_async_wrapper(repo.replace(old, model_class(name="new")))
     assert await sync_async_wrapper(repo.find()) == [new]
@@ -198,8 +198,8 @@ async def test_streaming_method_stopped_early(
                 break
         return model.name
 
-    async with transaction() as tx:
-        repo = custom_repository_class(tx=tx, model_class=model_class)
+    async with transaction() as active_uow:
+        repo = custom_repository_class(uow=active_uow, model_class=model_class)
         # Referenced until the end, so it stays suspended instead of being closed
         generator = repo.stream_all(2)
         async with asyncio.timeout(TIMEOUT):
@@ -207,9 +207,9 @@ async def test_streaming_method_stopped_early(
         assert len(await sync_async_wrapper(repo.find())) == 5
         await sync_async_wrapper(repo.save(model_class(name="new")))
 
-    async with transaction() as tx:
+    async with transaction() as active_uow:
         models = await sync_async_wrapper(
-            custom_repository_class(tx=tx, model_class=model_class).find()
+            custom_repository_class(uow=active_uow, model_class=model_class).find()
         )
         assert sorted(model.name for model in models) == [*stored_names, "new"]
 
@@ -217,8 +217,8 @@ async def test_streaming_method_stopped_early(
 async def test_streaming_method_interleaved(
     custom_repository_class, model_class, transaction, stored_names, sync_async_wrapper
 ):
-    async with transaction() as tx:
-        repo = custom_repository_class(tx=tx, model_class=model_class)
+    async with transaction() as active_uow:
+        repo = custom_repository_class(uow=active_uow, model_class=model_class)
         generator = repo.stream_all(2)
         first = await _next(generator)
         new = await sync_async_wrapper(repo.save(model_class(name="new")))
@@ -233,8 +233,8 @@ async def test_streaming_method_interleaved(
 async def test_streaming_method_with_wait_for(
     custom_repository_class, model_class, transaction, stored_names
 ):
-    async with transaction() as tx:
-        repo = custom_repository_class(tx=tx, model_class=model_class)
+    async with transaction() as active_uow:
+        repo = custom_repository_class(uow=active_uow, model_class=model_class)
         generator = repo.stream_all(2)
         # Exercises the guard only on Python 3.11, which runs it in a child task:
         # from 3.12 `wait_for` runs it in the task of the caller
@@ -248,10 +248,10 @@ async def test_streaming_method_with_wait_for(
 async def test_streaming_method_after_the_block(
     custom_repository_class, model_class, transaction, stored_names
 ):
-    async with transaction() as tx:
-        generator = custom_repository_class(tx=tx, model_class=model_class).stream_all(
-            2
-        )
+    async with transaction() as active_uow:
+        generator = custom_repository_class(
+            uow=active_uow, model_class=model_class
+        ).stream_all(2)
         await _next(generator)
 
     await _next(generator)  # Already fetched, with the first one

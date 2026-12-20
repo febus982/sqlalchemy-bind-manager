@@ -9,25 +9,25 @@ def bind_repo(repository_class, model_class, sa_bind):
 
 
 async def stored_names(repository_class, model_class, transaction, sync_async_wrapper):
-    async with transaction() as tx:
+    async with transaction() as active_uow:
         models = await sync_async_wrapper(
-            repository_class(tx=tx, model_class=model_class).find()
+            repository_class(uow=active_uow, model_class=model_class).find()
         )
         return sorted(model.name for model in models)
 
 
 async def test_unit_of_work_repository_yields_itself(
-    repository_class, model_class, tx, sync_async_cm_wrapper
+    repository_class, model_class, active_uow, sync_async_cm_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     async with sync_async_cm_wrapper(repo._transaction()) as bound:
         assert bound is repo
 
 
 async def test_unit_of_work_decides_read_only(
-    repository_class, model_class, tx, sync_async_cm_wrapper, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_cm_wrapper, sync_async_wrapper
 ):
-    repo = repository_class(tx=tx, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     async with sync_async_cm_wrapper(repo._transaction(read_only=True)) as bound:
         await sync_async_wrapper(bound.save(model_class(name="a")))
 

@@ -39,13 +39,13 @@ async def test_overlapping_tasks(file_bind, sync_async_cm_wrapper, sync_async_wr
     sessions = []
 
     async def block(number):
-        async with sync_async_cm_wrapper(uow.transaction()) as tx:
-            sessions.append(tx.session)
+        async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+            sessions.append(active_uow.session)
             async with asyncio.timeout(TIMEOUT):
                 await barrier.wait()
             # Write only when all the blocks are open
             await sync_async_wrapper(
-                tx.session.execute(
+                active_uow.session.execute(
                     text("INSERT INTO item (id) VALUES (:id)"), {"id": number}
                 )
             )
@@ -69,11 +69,11 @@ async def test_overlapping_threads(
     sessions = []
 
     def block(number):
-        with uow.transaction() as tx:
-            sessions.append(tx.session)
+        with uow.transaction() as active_uow:
+            sessions.append(active_uow.session)
             barrier.wait()
             # Write only when all the blocks are open
-            tx.session.execute(
+            active_uow.session.execute(
                 text("INSERT INTO item (id) VALUES (:id)"), {"id": number}
             )
 

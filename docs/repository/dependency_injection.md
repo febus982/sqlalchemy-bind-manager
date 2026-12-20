@@ -52,12 +52,12 @@ class BooksUnitOfWork(Protocol):
     def books(self) -> SQLAlchemyAsyncRepositoryInterface[BookModel]: ...
 
 
-async def reserve_book(tx: BooksUnitOfWork, book_id: int) -> BookModel:
-    book = await tx.books.get(book_id)
+async def reserve_book(active_uow: BooksUnitOfWork, book_id: int) -> BookModel:
+    book = await active_uow.books.get(book_id)
     if not book.available:
         raise BookUnavailableError(book_id)
     book.available = False
-    return await tx.books.save(book)
+    return await active_uow.books.save(book)
 ```
 
 `AppUnitOfWork` never mentions `BooksUnitOfWork`. It satisfies the protocol because it has a `books`
@@ -85,20 +85,20 @@ Choose for each use case:
 
 | The transaction is opened by | Use it when |
 |---|---|
-| the caller, which passes `tx` to the domain | several domain operations must commit together |
+| the caller, which passes `active_uow` to the domain | several domain operations must commit together |
 | the domain, which receives the unit of work | the domain operation is a complete unit of work by itself |
 
 Both can live in the same application: `reserve_book()` above runs inside a transaction opened by either.
 
 ### The caller opens it
 
-The caller opens the transaction, and passes `tx` to the domain functions it combines:
+The caller opens the transaction, and passes `active_uow` to the domain functions it combines:
 
 ```python
 async def checkout(uow: AppUnitOfWork, book_id: int) -> OrderModel:
-    async with uow.transaction() as tx:
-        book = await reserve_book(tx, book_id)
-        return await tx.orders.save(OrderModel(book_id=book.id))
+    async with uow.transaction() as active_uow:
+        book = await reserve_book(active_uow, book_id)
+        return await active_uow.orders.save(OrderModel(book_id=book.id))
 ```
 
 The book and the order are committed together when the block ends, or neither is if it raises.
@@ -124,12 +124,12 @@ class BookService:
         self._uow = uow
 
     async def reserve(self, book_id: int) -> BookModel:
-        async with self._uow.transaction() as tx:
-            return await reserve_book(tx, book_id)
+        async with self._uow.transaction() as active_uow:
+            return await reserve_book(active_uow, book_id)
 
     async def is_available(self, book_id: int) -> bool:
-        async with self._uow.transaction(read_only=True) as tx:
-            book = await tx.books.get(book_id)
+        async with self._uow.transaction(read_only=True) as active_uow:
+            book = await active_uow.books.get(book_id)
             return book.available
 ```
 
@@ -140,8 +140,8 @@ transaction starts and ends.
 
 Calling `BookService.reserve()` inside an open transaction of the same unit of work raises
 `TransactionAlreadyActiveError`, because each transaction has its own session and they would commit
-separately. To run it as part of a larger transaction, call `reserve_book(tx, ...)` with the caller's
-`tx` instead.
+separately. To run it as part of a larger transaction, call `reserve_book(active_uow, ...)` with the caller's
+`active_uow` instead.
 ///
 
 ## Testing the domain

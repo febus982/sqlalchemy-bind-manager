@@ -43,9 +43,11 @@ def ids(uow, model_class, sync_async_cm_wrapper, sync_async_wrapper):
     """Reads the ids of the table from a new transaction."""
 
     async def f() -> list[int]:
-        async with sync_async_cm_wrapper(uow.transaction()) as tx:
+        async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
             result = await sync_async_wrapper(
-                tx.session.scalars(select(model_class.model_id).order_by("model_id"))
+                active_uow.session.scalars(
+                    select(model_class.model_id).order_by("model_id")
+                )
             )
             return list(result)
 
@@ -56,13 +58,13 @@ def ids(uow, model_class, sync_async_cm_wrapper, sync_async_wrapper):
 def write(model_class, sync_async_wrapper):
     """Adds a model with the given id, flushing it unless told otherwise."""
 
-    async def f(tx, model_id: int, *, flush: bool = True) -> None:
+    async def f(active_uow, model_id: int, *, flush: bool = True) -> None:
         model = model_class(model_id=model_id, name=str(model_id))
-        tx.session.add(model)
+        active_uow.session.add(model)
         if flush:
-            await sync_async_wrapper(tx.session.flush())
+            await sync_async_wrapper(active_uow.session.flush())
             # A later duplicate would conflict with the loaded identity
-            tx.session.expunge(model)
+            active_uow.session.expunge(model)
 
     return f
 
@@ -74,9 +76,9 @@ def begin(write, recorder):
     and the hook "outer".
     """
 
-    async def f(tx) -> None:
-        await write(tx, 1)
-        tx.after_commit(recorder("outer"))
+    async def f(active_uow) -> None:
+        await write(active_uow, 1)
+        active_uow.after_commit(recorder("outer"))
 
     return f
 
@@ -84,12 +86,12 @@ def begin(write, recorder):
 async def test_clean_exit(
     uow, calls, recorder, begin, write, ids, sync_async_cm_wrapper
 ):
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await begin(tx)
-        async with sync_async_cm_wrapper(tx.savepoint()) as entered:
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await begin(active_uow)
+        async with sync_async_cm_wrapper(active_uow.savepoint()) as entered:
             assert entered is None
-            await write(tx, 2)
-            tx.after_commit(recorder("inner"))
+            await write(active_uow, 2)
+            active_uow.after_commit(recorder("inner"))
         assert calls == []
 
     assert await ids() == [1, 2]
@@ -100,11 +102,11 @@ async def test_outer_rollback_undoes_a_released_savepoint(
     uow, calls, recorder, begin, write, ids, sync_async_cm_wrapper
 ):
     with pytest.raises(ValueError):
-        async with sync_async_cm_wrapper(uow.transaction()) as tx:
-            await begin(tx)
-            async with sync_async_cm_wrapper(tx.savepoint()):
-                await write(tx, 2)
-                tx.after_commit(recorder("inner"))
+        async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+            await begin(active_uow)
+            async with sync_async_cm_wrapper(active_uow.savepoint()):
+                await write(active_uow, 2)
+                active_uow.after_commit(recorder("inner"))
             raise ValueError
 
     assert await ids() == []
@@ -116,15 +118,15 @@ async def test_failure_keeps_the_outer_transaction(
 ):
     error = RuntimeError("failed")
 
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await begin(tx)
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await begin(active_uow)
         with pytest.raises(RuntimeError) as raised:
-            async with sync_async_cm_wrapper(tx.savepoint()):
-                await write(tx, 2)
-                tx.after_commit(recorder("inner"))
+            async with sync_async_cm_wrapper(active_uow.savepoint()):
+                await write(active_uow, 2)
+                active_uow.after_commit(recorder("inner"))
                 raise error
         assert raised.value is error
-        await write(tx, 3)
+        await write(active_uow, 3)
 
     assert await ids() == [1, 3]
     assert calls == ["outer"]
@@ -133,13 +135,13 @@ async def test_failure_keeps_the_outer_transaction(
 async def test_flush_error_on_exit(
     uow, calls, recorder, begin, write, ids, sync_async_cm_wrapper
 ):
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await begin(tx)
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await begin(active_uow)
         with pytest.raises(IntegrityError):
-            async with sync_async_cm_wrapper(tx.savepoint()):
-                tx.after_commit(recorder("inner"))
-                await write(tx, 1, flush=False)
-        await write(tx, 3)
+            async with sync_async_cm_wrapper(active_uow.savepoint()):
+                active_uow.after_commit(recorder("inner"))
+                await write(active_uow, 1, flush=False)
+        await write(active_uow, 3)
 
     assert await ids() == [1, 3]
     assert calls == ["outer"]
@@ -155,14 +157,14 @@ async def test_swallowed_flush_error(
     sync_async_cm_wrapper,
     sync_async_wrapper,
 ):
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await begin(tx)
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await begin(active_uow)
         with pytest.raises(PendingRollbackError):
-            async with sync_async_cm_wrapper(tx.savepoint()):
-                tx.after_commit(recorder("inner"))
+            async with sync_async_cm_wrapper(active_uow.savepoint()):
+                active_uow.after_commit(recorder("inner"))
                 with pytest.raises(IntegrityError):
-                    await write(tx, 1)
-        await write(tx, 3)
+                    await write(active_uow, 1)
+        await write(active_uow, 3)
 
     assert await ids() == [1, 3]
     assert calls == ["outer"]
@@ -171,13 +173,13 @@ async def test_swallowed_flush_error(
 async def test_nested_failure_keeps_the_enclosing_savepoint(
     uow, calls, recorder, begin, sync_async_cm_wrapper
 ):
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await begin(tx)
-        async with sync_async_cm_wrapper(tx.savepoint()):
-            tx.after_commit(recorder("middle"))
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await begin(active_uow)
+        async with sync_async_cm_wrapper(active_uow.savepoint()):
+            active_uow.after_commit(recorder("middle"))
             with pytest.raises(RuntimeError):
-                async with sync_async_cm_wrapper(tx.savepoint()):
-                    tx.after_commit(recorder("inner"))
+                async with sync_async_cm_wrapper(active_uow.savepoint()):
+                    active_uow.after_commit(recorder("inner"))
                     raise RuntimeError
 
     assert calls == ["outer", "middle"]
@@ -186,13 +188,13 @@ async def test_nested_failure_keeps_the_enclosing_savepoint(
 async def test_failure_discards_released_nested_savepoints(
     uow, calls, recorder, begin, write, ids, sync_async_cm_wrapper
 ):
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await begin(tx)
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await begin(active_uow)
         with pytest.raises(RuntimeError):
-            async with sync_async_cm_wrapper(tx.savepoint()):
-                async with sync_async_cm_wrapper(tx.savepoint()):
-                    await write(tx, 2)
-                    tx.after_commit(recorder("inner"))
+            async with sync_async_cm_wrapper(active_uow.savepoint()):
+                async with sync_async_cm_wrapper(active_uow.savepoint()):
+                    await write(active_uow, 2)
+                    active_uow.after_commit(recorder("inner"))
                 raise RuntimeError
 
     assert await ids() == [1]
@@ -202,13 +204,13 @@ async def test_failure_discards_released_nested_savepoints(
 async def test_hook_registered_after_a_failed_savepoint(
     uow, calls, recorder, begin, sync_async_cm_wrapper
 ):
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await begin(tx)
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await begin(active_uow)
         with pytest.raises(RuntimeError):
-            async with sync_async_cm_wrapper(tx.savepoint()):
-                tx.after_commit(recorder("inner"))
+            async with sync_async_cm_wrapper(active_uow.savepoint()):
+                active_uow.after_commit(recorder("inner"))
                 raise RuntimeError
-        tx.after_commit(recorder("after"))
+        active_uow.after_commit(recorder("after"))
 
     assert calls == ["outer", "after"]
 
@@ -219,15 +221,15 @@ async def test_cancellation(
     if not isinstance(sa_bind, SQLAlchemyAsyncBind):
         pytest.skip("Only asynchronous code can be cancelled")
 
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await begin(tx)
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await begin(active_uow)
         with pytest.raises(TimeoutError):
             async with asyncio.timeout(0.05):
-                async with sync_async_cm_wrapper(tx.savepoint()):
-                    await write(tx, 2)
-                    tx.after_commit(recorder("inner"))
+                async with sync_async_cm_wrapper(active_uow.savepoint()):
+                    await write(active_uow, 2)
+                    active_uow.after_commit(recorder("inner"))
                     await asyncio.Event().wait()
-        await write(tx, 3)
+        await write(active_uow, 3)
 
     assert await ids() == [1, 3]
     assert calls == ["outer"]
@@ -240,20 +242,22 @@ async def test_cancelled_statement_loses_the_outer_transaction(
         pytest.skip("Only asynchronous code can be cancelled")
 
     uow = new_uow(file_bind)
-    async with uow.transaction() as tx:
-        await tx.session.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY)"))
+    async with uow.transaction() as active_uow:
+        await active_uow.session.execute(
+            text("CREATE TABLE item (id INTEGER PRIMARY KEY)")
+        )
 
     with pytest.raises(PendingRollbackError):
-        async with uow.transaction() as tx:
-            await tx.session.execute(text("INSERT INTO item (id) VALUES (1)"))
-            tx.after_commit(recorder("outer"))
+        async with uow.transaction() as active_uow:
+            await active_uow.session.execute(text("INSERT INTO item (id) VALUES (1)"))
+            active_uow.after_commit(recorder("outer"))
             with pytest.raises(TimeoutError):
                 async with asyncio.timeout(0.05):
-                    async with tx.savepoint():
-                        await tx.session.execute(slow_query)
+                    async with active_uow.savepoint():
+                        await active_uow.session.execute(slow_query)
 
-    async with uow.transaction() as tx:
-        count = await tx.session.scalar(text("SELECT count(*) FROM item"))
+    async with uow.transaction() as active_uow:
+        count = await active_uow.session.scalar(text("SELECT count(*) FROM item"))
     assert count == 0
     assert calls == []
 
@@ -263,24 +267,24 @@ async def test_refused_without_a_transaction(uow, sync_async_cm_wrapper):
         async with sync_async_cm_wrapper(uow.savepoint()):
             pass
 
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
         pass
 
     with pytest.raises(NoActiveTransactionError):
-        async with sync_async_cm_wrapper(tx.savepoint()):
+        async with sync_async_cm_wrapper(active_uow.savepoint()):
             pass
 
 
 async def test_read_only(
     uow, model_class, write, ids, sync_async_cm_wrapper, sync_async_wrapper
 ):
-    async with sync_async_cm_wrapper(uow.transaction(read_only=True)) as tx:
-        async with sync_async_cm_wrapper(tx.savepoint()):
-            await sync_async_wrapper(tx.session.execute(select(model_class)))
+    async with sync_async_cm_wrapper(uow.transaction(read_only=True)) as active_uow:
+        async with sync_async_cm_wrapper(active_uow.savepoint()):
+            await sync_async_wrapper(active_uow.session.execute(select(model_class)))
 
         with pytest.raises(ReadOnlyTransactionError):
-            async with sync_async_cm_wrapper(tx.savepoint()):
-                await write(tx, 2, flush=False)
+            async with sync_async_cm_wrapper(active_uow.savepoint()):
+                await write(active_uow, 2, flush=False)
 
     assert await ids() == []
 
@@ -288,15 +292,15 @@ async def test_read_only(
 async def test_pending_error_on_entry(
     uow, calls, recorder, write, sync_async_cm_wrapper
 ):
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        await write(tx, 1)
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        await write(active_uow, 1)
 
     with pytest.raises(PendingRollbackError):
-        async with sync_async_cm_wrapper(uow.transaction()) as tx:
-            tx.after_commit(recorder("outer"))
-            await write(tx, 1, flush=False)
+        async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+            active_uow.after_commit(recorder("outer"))
+            await write(active_uow, 1, flush=False)
             with pytest.raises(IntegrityError):
-                async with sync_async_cm_wrapper(tx.savepoint()):
+                async with sync_async_cm_wrapper(active_uow.savepoint()):
                     pass
 
     assert calls == []

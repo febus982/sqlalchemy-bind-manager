@@ -53,42 +53,42 @@ class SQLAlchemyAsyncRepository(
     Generic[MODEL],
     BaseRepository[MODEL],
 ):
-    # Exactly one is set: the caller's transaction, built with `tx=`, or a
+    # Exactly one is set: the caller's active unit of work, built with `uow=`, or a
     # unit of work of the repository's own, built with `bind=`
-    _tx: AsyncUnitOfWork | None
+    _uow: AsyncUnitOfWork | None
     _own_uow: AsyncUnitOfWork | None
 
     def __init__(
         self,
         *,
-        tx: AsyncUnitOfWork | None = None,
+        uow: AsyncUnitOfWork | None = None,
         model_class: type[MODEL] | None = None,
         bind: SQLAlchemyAsyncBind | None = None,
     ) -> None:
         """
-        Pass either `tx` or `bind`, by keyword.
+        Pass either `uow` or `bind`, by keyword.
 
-        :param tx: the object yielded by `transaction()`: the methods run in
+        :param uow: the object yielded by `transaction()`: the methods run in
             that transaction
         :param model_class: the mapped class, unless `_model` is set
         :param bind: a bind from `get_async_bind()`: each method runs in its
             own transaction, committed before it returns
-        :raises InvalidConfigError: if both or neither of `tx` and `bind` are
-            given, or if `tx` is not a unit of work of the same kind
+        :raises InvalidConfigError: if both or neither of `uow` and `bind` are
+            given, or if `uow` is not a unit of work of the same kind
             (sync/async)
         :raises UnsupportedBindError: if `bind` is a sync bind
         :raises InvalidModelError: if the model class is missing or not mapped
-        :raises NoActiveTransactionError: if `tx` has no active transaction
+        :raises NoActiveTransactionError: if `uow` has no active transaction
         """
-        if isinstance(tx, AsyncUnitOfWork) and bind is None:
+        if isinstance(uow, AsyncUnitOfWork) and bind is None:
             super().__init__(model_class=model_class)
             # Fails here instead of at the first query. The session is not
             # kept, so the repository can't be used after the block.
-            _ = tx.session
-            self._tx, self._own_uow = tx, None
-        elif tx is None and bind is not None:
+            _ = uow.session
+            self._uow, self._own_uow = uow, None
+        elif uow is None and bind is not None:
             super().__init__(model_class=model_class)
-            self._tx, self._own_uow = None, AsyncUnitOfWork([bind])
+            self._uow, self._own_uow = None, AsyncUnitOfWork([bind])
         else:
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
 
@@ -113,13 +113,13 @@ class SQLAlchemyAsyncRepository(
             task: use `_transaction()` to run several operations
         """
         if self._own_uow is None:
-            # Built with `tx=`: the constructor sets exactly one of the two
-            async with cast(AsyncUnitOfWork, self._tx)._session() as session:
+            # Built with `uow=`: the constructor sets exactly one of the two
+            async with cast(AsyncUnitOfWork, self._uow).use_session() as session:
                 yield session
         else:
             async with (
-                self._own_uow.transaction(read_only=read_only) as tx,
-                tx._session() as session,
+                self._own_uow.transaction(read_only=read_only) as active_uow,
+                active_uow.use_session() as session,
             ):
                 yield session
 
@@ -154,9 +154,9 @@ class SQLAlchemyAsyncRepository(
         # context, where it would refuse the repository's other calls.
         async with AsyncUnitOfWork([self._own_uow._bind]).transaction(
             read_only=read_only
-        ) as tx:
+        ) as active_uow:
             bound = copy.copy(self)
-            bound._tx, bound._own_uow = tx, None
+            bound._uow, bound._own_uow = active_uow, None
             yield bound
 
     async def get(self, identifier: PRIMARY_KEY) -> MODEL:

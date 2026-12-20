@@ -45,7 +45,7 @@ from .common import (
 )
 
 UOW_REQUIRED_MESSAGE = (
-    "Repositories need either tx=, the object yielded by transaction(), "
+    "Repositories need either uow=, the object yielded by transaction(), "
     "or bind=, a bind from the bind manager; not a session."
 )
 

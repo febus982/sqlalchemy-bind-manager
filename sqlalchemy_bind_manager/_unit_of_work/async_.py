@@ -109,13 +109,17 @@ class AsyncUnitOfWork(
                 await hook()
 
     @asynccontextmanager
-    async def _session(self) -> AsyncIterator[AsyncSession]:
+    async def use_session(self) -> AsyncIterator[AsyncSession]:
         """
-        Guards an operation on the session. The task that started it can nest
-        operations, any other one is refused until it ends. If the transaction
-        ended meanwhile, the last operation to end closes the session.
-        Starting and ending a savepoint are operations too. `session` is not
-        guarded.
+        Yields the session for one operation, under the concurrency guard:
+        use it instead of `session` in code that can run in several tasks.
+        The task that started the operation can nest others, any other one
+        is refused until it ends. If the transaction ended meanwhile, the
+        last operation to end closes the session. Starting and ending a
+        savepoint are operations too.
+
+        Never `yield` inside the block: the operation would stay in use
+        while the generator is paused.
 
         :return: the session of the active transaction
         :raises NoActiveTransactionError: outside of a transaction
@@ -135,7 +139,7 @@ class AsyncUnitOfWork(
         until the transaction commits. If the block raises, or flushing its
         remaining changes fails, the savepoint is rolled back and the hooks
         registered inside it are discarded, those of nested savepoints
-        included. The outer transaction stays usable and `tx` stays in use
+        included. The outer transaction stays usable and the unit of work stays in use
         inside the block. Models changed inside a savepoint that rolls back
         are expired.
 
@@ -155,7 +159,7 @@ class AsyncUnitOfWork(
         If another task is using the session, starting the block raises, and
         the transaction stays usable. If the block ends while another task is
         using the session, the savepoint can't be rolled back, so the whole
-        transaction is over: `tx` can't be used any more, and nothing is
+        transaction is over: the unit of work can't be used any more, and nothing is
         committed, even if the caller catches the exception.
 
         Wait for child tasks before leaving the transaction block: a

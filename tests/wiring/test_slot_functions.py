@@ -29,9 +29,9 @@ async def test_model_builds_the_generic_repository(
     class App(uow_class):
         books = slot_function(model_class)
 
-    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as tx:
-        assert type(tx.books) is repository_class
-        assert tx.books._model is model_class
+    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as active_uow:
+        assert type(active_uow.books) is repository_class
+        assert active_uow.books._model is model_class
 
 
 async def test_repository_class_uses_its_model(
@@ -48,9 +48,9 @@ async def test_repository_class_uses_its_model(
     class App(uow_class):
         books = slot_function(Custom)
 
-    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as tx:
-        assert type(tx.books) is Custom
-        assert tx.books._model is model_class
+    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as active_uow:
+        assert type(active_uow.books) is Custom
+        assert active_uow.books._model is model_class
 
 
 def test_repository_class_without_model_raises(slot_function, repository_class):

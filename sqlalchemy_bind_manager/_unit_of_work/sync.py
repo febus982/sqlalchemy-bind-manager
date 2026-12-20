@@ -99,13 +99,17 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
                 hook()
 
     @contextmanager
-    def _session(self) -> Iterator[Session]:
+    def use_session(self) -> Iterator[Session]:
         """
-        Guards an operation on the session. The task or thread that started
-        it can nest operations, any other one is refused until it ends. If
-        the transaction ended meanwhile, the last operation to end closes the
-        session. Starting and ending a savepoint are operations too. `session`
-        is not guarded.
+        Yields the session for one operation, under the concurrency guard:
+        use it instead of `session` in code that can run in several threads
+        or tasks. The task or thread that started the operation can nest
+        others, any other one is refused until it ends. If the transaction
+        ended meanwhile, the last operation to end closes the session.
+        Starting and ending a savepoint are operations too.
+
+        Never `yield` inside the block: the operation would stay in use
+        while the generator is paused.
 
         :return: the session of the active transaction
         :raises NoActiveTransactionError: outside of a transaction
@@ -125,7 +129,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         until the transaction commits. If the block raises, or flushing its
         remaining changes fails, the savepoint is rolled back and the hooks
         registered inside it are discarded, those of nested savepoints
-        included. The outer transaction stays usable and `tx` stays in use
+        included. The outer transaction stays usable and the unit of work stays in use
         inside the block. Models changed inside a savepoint that rolls back
         are expired.
 
@@ -140,7 +144,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
         If another task or thread is using the session, starting the block
         raises, and the transaction stays usable. If the block ends while
         another one is using the session, the savepoint can't be rolled back,
-        so the whole transaction is over: `tx` can't be used any more, and
+        so the whole transaction is over: the unit of work can't be used any more, and
         nothing is committed, even if the caller catches the exception.
 
         Wait for child tasks or threads before leaving the transaction block: a
