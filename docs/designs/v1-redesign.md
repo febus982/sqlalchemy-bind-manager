@@ -902,7 +902,7 @@ been converted to a 500 response, so the block exits cleanly and commits a faile
 
 ### Testing
 
-`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork` and `FakeAsyncUnitOfWork`, to test
+`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork`, `FakeAsyncUnitOfWork` and `mock_repository()`, to test
 application code without a database and without patching. The runtime package never imports it.
 
 ```python
@@ -944,6 +944,10 @@ Anything that depends on a real session is not reproduced: constraints, generate
 detection of writes in a read-only transaction, and the concurrency guard inside repository methods.
 `active_uow.use_session()` raises an error in a fake. Test that code with the real unit of work and a test database.
 ///
+
+Code that receives a repository, such as one built with a bind, needs no unit of work:
+`mock_repository(BookRepository)` builds the same mock the fakes use for a slot. A fake bind would not
+help, because a repository built with a bind creates a unit of work of its own, which requires a real one.
 
 Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
 slice. Test repositories themselves against a real database, with a unit of work subclass

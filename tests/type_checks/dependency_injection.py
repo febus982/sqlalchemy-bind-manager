@@ -10,10 +10,12 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from sqlalchemy_bind_manager import SQLAlchemyBindManager
 from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyAsyncRepositoryInterface,
 )
+from sqlalchemy_bind_manager.testing import FakeAsyncUnitOfWork, mock_repository
 from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, async_repository
 
 
@@ -105,3 +107,40 @@ async def test_unavailable_book_is_refused() -> None:
 
     with pytest.raises(BookUnavailableError):
         await reserve_book(FakeBooksUnitOfWork(books), book_id=1)
+
+
+async def test_reserve_commits() -> None:
+    fake = FakeAsyncUnitOfWork(AppUnitOfWork)
+    fake.repo("books").get.return_value = BookModel(id=1, available=True)
+
+    book = await BookService(fake.uow).reserve(book_id=1)
+
+    assert not book.available
+    fake.repo("books").save.assert_awaited_once_with(book)
+    assert fake.commits == 1
+
+
+# Code that receives a repository, built with a bind in production
+class BookCatalog:
+    def __init__(self, books: SQLAlchemyAsyncRepositoryInterface[BookModel]) -> None:
+        self._books = books
+
+    async def is_available(self, book_id: int) -> bool:
+        book = await self._books.get(book_id)
+        return book.available
+
+
+def make_catalog(sa_manager: SQLAlchemyBindManager) -> BookCatalog:
+    return BookCatalog(
+        SQLAlchemyAsyncRepository(
+            model_class=BookModel, bind=sa_manager.get_async_bind()
+        )
+    )
+
+
+async def test_reserved_book_is_unavailable() -> None:
+    books = mock_repository(SQLAlchemyAsyncRepository)
+    books.get.return_value = BookModel(id=1, available=False)
+
+    assert not await BookCatalog(books).is_available(book_id=1)
+    books.get.assert_awaited_once_with(1)

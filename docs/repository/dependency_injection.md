@@ -163,4 +163,80 @@ async def test_unavailable_book_is_refused() -> None:
         await reserve_book(FakeBooksUnitOfWork(books), book_id=1)
 ```
 
+### Code that opens transactions
+
+`BookService` opens its own transactions, so its tests need something with a `transaction()` method.
+`FakeAsyncUnitOfWork`, from `sqlalchemy_bind_manager.testing`, builds one from the application's unit of
+work, with no database and no patching:
+
+```python
+from sqlalchemy_bind_manager.testing import FakeAsyncUnitOfWork
+
+
+async def test_reserve_commits() -> None:
+    fake = FakeAsyncUnitOfWork(AppUnitOfWork)
+    fake.repo("books").get.return_value = BookModel(id=1, available=True)
+
+    book = await BookService(fake.uow).reserve(book_id=1)
+
+    assert not book.available
+    fake.repo("books").save.assert_awaited_once_with(book)
+    assert fake.commits == 1
+```
+
+- `fake.uow` is typed as `AppUnitOfWork`, so it can be passed wherever the application's unit of work is
+  expected.
+- `fake.repo(name)` is the stand-in for a repository slot: by default a mock created with
+  `create_autospec` from the class the slot declares, so a misspelled method or a wrong call signature
+  raises. `save()` and `save_many()` return what they were given, and every other return value is set by
+  the test.
+- To use your own stand-in, pass it by slot name: `FakeAsyncUnitOfWork(AppUnitOfWork, books=my_books)`.
+  This is required for a `RepositorySlot` built by a custom factory, whose class is not known.
+- `fake.commits` and `fake.rollbacks` count how the transactions ended. A read-only transaction ends
+  with a rollback.
+
+`fake.uow` runs the real `transaction()`, `savepoint()` and `after_commit()` code, so after-commit hooks,
+nesting errors and read-only rules behave as in production. The unit of work's `__init__` is not called,
+so attributes set by a custom `__init__` are missing. `FakeUnitOfWork` is the synchronous version.
+
+### Code that receives a repository
+
+Code that receives a repository, such as one built with a bind, is tested with a mock of that repository.
+`mock_repository()` builds the same mocks the fake unit of work uses for its slots:
+
+```python
+from sqlalchemy_bind_manager.testing import mock_repository
+
+
+class BookCatalog:
+    def __init__(self, books: SQLAlchemyAsyncRepositoryInterface[BookModel]) -> None:
+        self._books = books
+
+    async def is_available(self, book_id: int) -> bool:
+        book = await self._books.get(book_id)
+        return book.available
+
+
+catalog = BookCatalog(
+    SQLAlchemyAsyncRepository(model_class=BookModel, bind=sa_manager.get_async_bind())
+)
+
+
+async def test_reserved_book_is_unavailable() -> None:
+    books = mock_repository(SQLAlchemyAsyncRepository)
+    books.get.return_value = BookModel(id=1, available=False)
+
+    assert not await BookCatalog(books).is_available(book_id=1)
+    books.get.assert_awaited_once_with(1)
+```
+
+Pass a custom repository class to mock its own methods too: `mock_repository(OrderRepository)`.
+
+/// warning | What the fakes can't tell you
+
+Anything that depends on a real session is not reproduced: constraints, generated primary keys, queries,
+and writes refused in a read-only transaction. `active_uow.use_session()` raises `NotImplementedError`.
+Test that code, and your repositories, with a real unit of work or bind and a test database.
+///
+
 The code on this page is type-checked with `mypy --strict` in the library's own test suite.

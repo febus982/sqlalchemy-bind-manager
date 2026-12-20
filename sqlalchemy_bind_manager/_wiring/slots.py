@@ -60,6 +60,9 @@ class RepositorySlot(SlotBase, Generic[R]):
     """
 
     factory: Callable[[Any], R]
+    # The class the factory builds, set by repository() and async_repository().
+    # None for other factories. The testing module mocks it.
+    repository_class: type | None = None
 
     @overload
     def __init__(
@@ -109,12 +112,13 @@ class RepositorySlot(SlotBase, Generic[R]):
 def _factory(
     target: object,
     generic: type[SQLAlchemyRepository[Any]] | type[SQLAlchemyAsyncRepository[Any]],
-) -> Callable[[Any], Any]:
+) -> tuple[Callable[[Any], Any], type]:
     """
     :param target: a mapped model, or a repository class that sets `_model`
     :param generic: the repository class to build for a model, which a
         repository class must also extend
-    :return: a function building the repository from the active unit of work
+    :return: a function building the repository from the active unit of work,
+        and the class of the repository it builds
     :raises InvalidModelError: if the model is missing or not mapped
     :raises TypeError: if the repository class is of the wrong kind (sync/async)
     """
@@ -134,13 +138,17 @@ def _factory(
                 f"{target.__name__} must set `_model` to a mapped class "
                 "to be used in a slot, or pass the model instead."
             )
-        return lambda uow: target(uow=uow)
-    if not is_mapped_class(target):
+        repository_class: type = target
+        factory: Callable[[Any], Any] = lambda uow: target(uow=uow)  # noqa: E731
+    elif is_mapped_class(target):
+        repository_class = generic
+        factory = lambda uow: generic(uow=uow, model_class=target)  # noqa: E731
+    else:
         raise InvalidModelError(
             f"{target!r} is neither a mapped model nor a repository class "
             "that sets `_model`."
         )
-    return lambda uow: generic(uow=uow, model_class=target)
+    return factory, repository_class
 
 
 # A repository class matches both overloads: the first, more specific one, wins
@@ -160,7 +168,10 @@ def repository(target: type[Any]) -> RepositorySlot[Any]:
         repository class that sets `_model`
     :raises InvalidModelError: if the model is missing or not mapped
     """
-    return RepositorySlot(_factory(target, SQLAlchemyRepository), is_async=False)
+    factory, repository_class = _factory(target, SQLAlchemyRepository)
+    slot: RepositorySlot[Any] = RepositorySlot(factory, is_async=False)
+    slot.repository_class = repository_class
+    return slot
 
 
 @overload
@@ -181,4 +192,7 @@ def async_repository(target: type[Any]) -> RepositorySlot[Any]:
         repository class that sets `_model`
     :raises InvalidModelError: if the model is missing or not mapped
     """
-    return RepositorySlot(_factory(target, SQLAlchemyAsyncRepository), is_async=True)
+    factory, repository_class = _factory(target, SQLAlchemyAsyncRepository)
+    slot: RepositorySlot[Any] = RepositorySlot(factory, is_async=True)
+    slot.repository_class = repository_class
+    return slot

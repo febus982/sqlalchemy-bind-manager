@@ -161,6 +161,11 @@ manager and use the same models.
 Tests that don't need a database can use an empty configuration. Mapping the models and creating a
 manager don't connect to a database.
 
+Code that receives a unit of work can be tested without a database, and without patching, with
+`FakeUnitOfWork` and `FakeAsyncUnitOfWork` from `sqlalchemy_bind_manager.testing`, and code that receives
+a repository with `mock_repository()`. See
+[Testing the domain](repository/dependency_injection.md#code-that-opens-transactions).
+
 ## Replace `dispose_engines()` with a context manager
 
 | Engines | v0 | v1 |

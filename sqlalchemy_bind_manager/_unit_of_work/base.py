@@ -242,6 +242,13 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
                 "use get_sync_bind() for UnitOfWork and get_async_bind() "
                 "for AsyncUnitOfWork."
             )
+        self._set_bind(bind)
+
+    def _set_bind(self, bind: BIND) -> None:
+        """
+        Sets the state of a unit of work with no active transaction.
+        The testing module calls it on objects that skip `__init__`.
+        """
         self._bind = bind
         self._active_session = None
         self._hooks = []
