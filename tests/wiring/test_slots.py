@@ -16,7 +16,7 @@ def counting_slot(repository_class, model_class, is_async):
     def make(calls: list):
         def factory(uow):
             calls.append(uow)
-            return repository_class(uow, model_class)
+            return repository_class(uow=uow, model_class=model_class)
 
         return RepositorySlot(factory, is_async=is_async)
 
@@ -36,10 +36,10 @@ async def test_repository_is_built_on_first_access(
     class App(uow_class):
         books = counting_slot(calls)
 
-    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as tx:
+    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as active_uow:
         assert calls == []
-        books = tx.books
-        assert calls == [tx]
+        books = active_uow.books
+        assert calls == [active_uow]
         assert isinstance(books, repository_class)
         assert books._model is model_class
 
@@ -52,8 +52,8 @@ async def test_repository_is_cached_per_transaction(
     class App(uow_class):
         books = counting_slot(calls)
 
-    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as tx:
-        assert tx.books is tx.books
+    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as active_uow:
+        assert active_uow.books is active_uow.books
         assert len(calls) == 1
 
 
@@ -87,9 +87,15 @@ async def test_slot_outside_transaction_raises(
     with pytest.raises(NoActiveTransactionError):
         uow.books
 
-    async with sync_async_cm_wrapper(uow.transaction()) as tx:
-        tx.books
-    assert calls[-1] is tx
+    assert calls == []
+
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        active_uow.books
+    assert calls == [active_uow]
+
+    # Built inside the block, refused after it
+    with pytest.raises(NoActiveTransactionError):
+        active_uow.books
 
 
 def test_class_access_returns_the_slot(uow_class, counting_slot):
@@ -114,18 +120,18 @@ async def test_subclass_replaces_slot(
     class GrandChild(Child):
         pass
 
-    async with sync_async_cm_wrapper(Child([sa_bind]).transaction()) as tx:
-        tx.books
-    assert child_calls == [tx]
+    async with sync_async_cm_wrapper(Child([sa_bind]).transaction()) as active_uow:
+        active_uow.books
+    assert child_calls == [active_uow]
     assert parent_calls == []
 
-    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as tx:
-        tx.books
-    assert parent_calls == [tx]
+    async with sync_async_cm_wrapper(App([sa_bind]).transaction()) as active_uow:
+        active_uow.books
+    assert parent_calls == [active_uow]
 
-    async with sync_async_cm_wrapper(GrandChild([sa_bind]).transaction()) as tx:
-        tx.books
-    assert child_calls[-1] is tx
+    async with sync_async_cm_wrapper(GrandChild([sa_bind]).transaction()) as active_uow:
+        active_uow.books
+    assert child_calls[-1] is active_uow
 
 
 def test_mismatched_slot_raises_type_error(uow_class, is_async):
@@ -144,14 +150,13 @@ def test_mismatched_slot_raises_type_error(uow_class, is_async):
 @pytest.mark.parametrize(
     "name",
     [
-        "session",
         "transaction",
         "savepoint",
         "after_commit",
         "_hooks",
         "_key",
         "_repositories",
-        "_session",
+        "use_session",
     ],
 )
 def test_reserved_name_raises_type_error(uow_class, is_async, name):

@@ -18,13 +18,15 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from abc import ABC
+import inspect
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from typing import (
     Any,
     Generic,
     Literal,
     Self,
+    TypeGuard,
 )
 
 from sqlalchemy import asc, desc, func, select
@@ -45,12 +47,16 @@ from .common import (
 )
 
 UOW_REQUIRED_MESSAGE = (
-    "Repositories need an active unit of work: pass the object yielded by "
-    "transaction(), not a bind or a session."
+    "Repositories need either uow=, the object yielded by transaction(), "
+    "or bind=, a bind from the bind manager; not a session."
 )
 
 
-def is_mapped_class(class_: object) -> bool:
+# Set on the wrappers of public methods, so that they are not wrapped again
+WRAPPED_MARK = "__sqlalchemy_bind_manager_wrapped__"
+
+
+def is_mapped_class(class_: object) -> TypeGuard[type[Any]]:
     """
     :param class_: the object to check
     :return: True if it is a class mapped in SQLAlchemy
@@ -68,10 +74,48 @@ class BaseRepository(Generic[MODEL], ABC):
     _max_query_limit: int = 50
     _model: type[MODEL]
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """
+        Wraps the public methods of the class, inherited ones included, so
+        that on a repository built with a bind each call runs in a
+        transaction of its own, on a copy of the repository bound to it.
+        Inside the method, `self` is that copy, and its calls join the
+        transaction.
+
+        :raises TypeError: if a public method can't run in the repository's
+            kind of transaction: a sync method of an async repository, or an
+            async one of a sync repository
+        """
+        super().__init_subclass__(**kwargs)
+        for name in dir(cls):
+            method = inspect.getattr_static(cls, name)
+            if (
+                name.startswith("_")
+                or not inspect.isfunction(method)
+                or getattr(method, WRAPPED_MARK, False)
+            ):
+                continue
+            wrapper = cls._wrap_method_in_transaction(method)
+            setattr(wrapper, WRAPPED_MARK, True)
+            setattr(cls, name, wrapper)
+
+    @staticmethod
+    @abstractmethod
+    def _wrap_method_in_transaction(
+        method: Callable[..., Any],
+    ) -> Callable[..., Any]:
+        """
+        :param method: a public method of the class
+        :return: the wrapper running it in a transaction of its own on a
+            repository built with a bind
+        :raises TypeError: if the method can't run in this kind of
+            transaction
+        """
+
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         # Checked here because a subclass with its own constructor would raise
         # a TypeError that doesn't explain what to pass instead
-        if "bind" in kwargs or "session" in kwargs:
+        if "session" in kwargs:
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
         return super().__new__(cls)
 

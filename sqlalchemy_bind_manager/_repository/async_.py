@@ -18,19 +18,27 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import Iterable, Mapping
-from contextlib import AbstractAsyncContextManager
+import copy
+import functools
+import inspect
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
+from contextlib import aclosing, asynccontextmanager
 from typing import (
     Any,
     Generic,
     Literal,
+    Self,
 )
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .._bind_manager import SQLAlchemyAsyncBind
 from .._unit_of_work.async_ import AsyncUnitOfWork
-from ..exceptions import InvalidConfigError, ModelNotFoundError
+from ..exceptions import (
+    InvalidConfigError,
+    ModelNotFoundError,
+)
 from .base_repository import (
     UOW_REQUIRED_MESSAGE,
     BaseRepository,
@@ -49,41 +57,137 @@ class SQLAlchemyAsyncRepository(
     Generic[MODEL],
     BaseRepository[MODEL],
 ):
+    # The caller's active unit of work, built with `uow=`, or a unit of work of the
+    # repository's own, built with `bind=`, which then also sets `_bind`
     _uow: AsyncUnitOfWork
+    _bind: SQLAlchemyAsyncBind | None
 
     def __init__(
         self,
-        uow: AsyncUnitOfWork,
+        *,
+        uow: AsyncUnitOfWork | None = None,
         model_class: type[MODEL] | None = None,
+        bind: SQLAlchemyAsyncBind | None = None,
     ) -> None:
         """
-        :param uow: the object yielded by `transaction()`
-        :param model_class: the mapped class, unless `_model` is set
-        :raises InvalidConfigError: if `uow` is not a unit of work of the same
-            kind (sync/async)
-        :raises InvalidModelError: if the model class is missing or not mapped
-        :raises NoActiveTransactionError: if `uow` has no active transaction
-        """
-        if not isinstance(uow, AsyncUnitOfWork):
-            raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
-        super().__init__(model_class=model_class)
-        # Fails here instead of at the first query. The session is not kept, so
-        # the repository can't be used after the block.
-        _ = uow.session
-        self._uow = uow
+        Pass either `uow` or `bind`, by keyword.
 
-    def _session(self) -> AbstractAsyncContextManager[AsyncSession]:
+        :param uow: the object yielded by `transaction()`: the methods run in
+            that transaction
+        :param model_class: the mapped class, unless `_model` is set
+        :param bind: a bind from `get_async_bind()`: each method runs in its
+            own transaction, committed before it returns
+        :raises InvalidConfigError: if both or neither of `uow` and `bind` are
+            given, or if `uow` is not a unit of work of the same kind
+            (sync/async)
+        :raises UnsupportedBindError: if `bind` is a sync bind
+        :raises InvalidModelError: if the model class is missing or not mapped
+        """
+        if (uow is None) == (bind is None):
+            raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
+
+        super().__init__(model_class=model_class)
+        self._bind = bind
+        if bind is not None:
+            # The unit of work checks the bind
+            self._uow = AsyncUnitOfWork([bind])
+        elif isinstance(uow, AsyncUnitOfWork):
+            self._uow = uow
+        else:
+            raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
+
+    @staticmethod
+    def _wrap_method_in_transaction(
+        method: Callable[..., Any],
+    ) -> Callable[..., Any]:
+        """
+        :param method: a public method of the class
+        :return: the wrapper running it in a transaction of its own on a
+            repository built with a bind
+        :raises TypeError: if the method is neither a coroutine function
+            nor an async generator function
+        """
+        if inspect.isasyncgenfunction(method):
+
+            @functools.wraps(method)
+            async def generator(self: Self, *args: Any, **kwargs: Any) -> Any:
+                if self._bind is None:
+                    async with aclosing(method(self, *args, **kwargs)) as results:
+                        async for result in results:
+                            yield result
+                    return
+                # A new unit of work, not `self._uow`: the generator runs in
+                # its caller's context, so while it is paused its transaction
+                # would be marked as active there, and refuse the caller's
+                # other calls
+                async with (
+                    self._bound_to(AsyncUnitOfWork([self._bind])) as repo,
+                    aclosing(method(repo, *args, **kwargs)) as results,
+                ):
+                    async for result in results:
+                        yield result
+
+            return generator
+        if not inspect.iscoroutinefunction(method):
+            raise TypeError(
+                f"{method.__qualname__} is not async, and every public method "
+                "of an async repository must be: `async def`, so that it runs "
+                "in the repository's transaction. Make it async, or make it "
+                "protected, with a name starting with `_`."
+            )
+
+        @functools.wraps(method)
+        async def coroutine(self: Self, *args: Any, **kwargs: Any) -> Any:
+            if self._bind is None:
+                return await method(self, *args, **kwargs)
+            # The repository's own unit of work, unlike generators: a call
+            # inside one of its `_get_session()` blocks is refused, not run in a
+            # transaction of its own
+            async with self._bound_to(self._uow) as repo:
+                return await method(repo, *args, **kwargs)
+
+        return coroutine
+
+    @asynccontextmanager
+    async def _get_session(self) -> AsyncIterator[AsyncSession]:
         """
         Guards the use of the session: every method uses the session inside
         this context manager. Never `yield` inside it.
 
-        :return: a context manager that yields the session of the active
-            transaction
+        Public methods always run it on a repository bound to a transaction.
+        Run directly on a repository built with a bind, each block is a
+        transaction of its own, committed when the block ends without errors.
+
+        :return: a context manager that yields the session of the transaction
         :raises NoActiveTransactionError: outside of a transaction
-        :raises ConcurrentSessionError: if another task or thread is running
-            an operation of this transaction
+        :raises ConcurrentSessionError: if another task is running an
+            operation of this transaction
+        :raises TransactionAlreadyActiveError: run directly on a repository
+            built with a bind, if a block of the same repository is already
+            open in this task
         """
-        return self._uow._session()
+        if self._bind is None:
+            async with self._uow.use_session() as session:
+                yield session
+        else:
+            async with (
+                self._uow.transaction() as active_uow,
+                active_uow.use_session() as session,
+            ):
+                yield session
+
+    @asynccontextmanager
+    async def _bound_to(self, uow: AsyncUnitOfWork) -> AsyncIterator[Self]:
+        """
+        :param uow: the unit of work to open the transaction of
+        :return: a context manager that yields a copy of the repository
+            bound to the transaction, committed when the block ends without
+            errors
+        """
+        async with uow.transaction() as active_uow:
+            bound = copy.copy(self)
+            bound._uow, bound._bind = active_uow, None
+            yield bound
 
     async def get(self, identifier: PRIMARY_KEY) -> MODEL:
         """Get a model by primary key.
@@ -92,7 +196,7 @@ class SQLAlchemyAsyncRepository(
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
         """
-        async with self._session() as session:
+        async with self._get_session() as session:
             model = await session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
@@ -108,7 +212,7 @@ class SQLAlchemyAsyncRepository(
             getattr(self._model, self._model_pk()).in_(identifiers)
         )
 
-        async with self._session() as session:
+        async with self._get_session() as session:
             return [x for x in (await session.execute(stmt)).scalars()]
 
     async def save(self, instance: MODEL) -> MODEL:
@@ -118,7 +222,7 @@ class SQLAlchemyAsyncRepository(
         :return: The model instance after being persisted
         """
         self._fail_if_invalid_models([instance])
-        async with self._session() as session:
+        async with self._get_session() as session:
             session.add(instance)
             await session.flush()
         return instance
@@ -134,7 +238,7 @@ class SQLAlchemyAsyncRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        async with self._session() as session:
+        async with self._get_session() as session:
             session.add_all(instances)
             await session.flush()
         return instances
@@ -145,7 +249,7 @@ class SQLAlchemyAsyncRepository(
         :param instance: The model instance
         """
         self._fail_if_invalid_models([instance])
-        async with self._session() as session:
+        async with self._get_session() as session:
             await session.delete(instance)
             await session.flush()
 
@@ -156,7 +260,7 @@ class SQLAlchemyAsyncRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        async with self._session() as session:
+        async with self._get_session() as session:
             for instance in instances:
                 await session.delete(instance)
             await session.flush()
@@ -185,7 +289,7 @@ class SQLAlchemyAsyncRepository(
         """
         stmt = self._find_query(search_params, order_by)
 
-        async with self._session() as session:
+        async with self._get_session() as session:
             result = await session.execute(stmt)
             return [x for x in result.scalars()]
 
@@ -226,7 +330,7 @@ class SQLAlchemyAsyncRepository(
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
-        async with self._session() as session:
+        async with self._get_session() as session:
             total_items_count = (await session.execute(count_stmt)).scalar() or 0
             result_items = [
                 x for x in (await session.execute(paginated_stmt)).scalars()
@@ -280,7 +384,7 @@ class SQLAlchemyAsyncRepository(
             items_per_page=items_per_page,
         )
 
-        async with self._session() as session:
+        async with self._get_session() as session:
             total_items_count = (await session.execute(count_stmt)).scalar() or 0
             result_items = [
                 x for x in (await session.execute(paginated_stmt)).scalars()

@@ -31,7 +31,11 @@ from sqlalchemy_bind_manager._repository.base_repository import (
 )
 from sqlalchemy_bind_manager._unit_of_work import AsyncUnitOfWork, UnitOfWork
 from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork, SlotBase
-from sqlalchemy_bind_manager.exceptions import InvalidModelError
+from sqlalchemy_bind_manager._unit_of_work.guard import NO_TRANSACTION_MESSAGE
+from sqlalchemy_bind_manager.exceptions import (
+    InvalidModelError,
+    NoActiveTransactionError,
+)
 
 R = TypeVar("R")
 M = TypeVar("M")
@@ -48,7 +52,7 @@ class RepositorySlot(SlotBase, Generic[R]):
     Use it directly when the repository needs more constructor arguments:
 
         orders = RepositorySlot(
-            lambda uow: OrderRepository(uow, clock), is_async=True
+            lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True
         )
 
     :param factory: builds the repository from the active unit of work
@@ -89,18 +93,23 @@ class RepositorySlot(SlotBase, Generic[R]):
         """
         :return: the slot itself when read on the class, otherwise the
             repository of the active transaction
-        :raises NoActiveTransactionError: outside of a transaction, raised by
-            the repository constructor
+        :raises NoActiveTransactionError: outside of a transaction, also
+            after the block that built the repository
         """
         if instance is None:
             return self
+        if instance._active_session is None:
+            raise NoActiveTransactionError(NO_TRANSACTION_MESSAGE)
         if self not in instance._repositories:
             # Stored only once built, so a failure caches nothing
             instance._repositories[self] = self.factory(instance)
         return cast(R, instance._repositories[self])
 
 
-def _factory(target: object, generic: type[Any]) -> Callable[[Any], Any]:
+def _factory(
+    target: object,
+    generic: type[SQLAlchemyRepository[Any]] | type[SQLAlchemyAsyncRepository[Any]],
+) -> Callable[[Any], Any]:
     """
     :param target: a mapped model, or a repository class that sets `_model`
     :param generic: the repository class to build for a model, which a
@@ -125,14 +134,13 @@ def _factory(target: object, generic: type[Any]) -> Callable[[Any], Any]:
                 f"{target.__name__} must set `_model` to a mapped class "
                 "to be used in a slot, or pass the model instead."
             )
-        repository_class = target
-        return lambda uow: repository_class(uow)
+        return lambda uow: target(uow=uow)
     if not is_mapped_class(target):
         raise InvalidModelError(
             f"{target!r} is neither a mapped model nor a repository class "
             "that sets `_model`."
         )
-    return lambda uow: generic(uow, target)
+    return lambda uow: generic(uow=uow, model_class=target)
 
 
 # A repository class matches both overloads: the first, more specific one, wins

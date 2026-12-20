@@ -66,20 +66,20 @@ def make_uow(manager: SQLAlchemyBindManager) -> None:
 
 
 async def check_async(uow: AppUnitOfWork) -> None:
-    async with uow.transaction() as tx:
-        assert_type(tx, AppUnitOfWork)
-        assert_type(tx.books, SQLAlchemyAsyncRepository[BookModel])
-        assert_type(await tx.books.get(1), BookModel)
-        assert_type(tx.orders, OrderRepository)
-        needs_books(tx)
+    async with uow.transaction() as active_uow:
+        assert_type(active_uow, AppUnitOfWork)
+        assert_type(active_uow.books, SQLAlchemyAsyncRepository[BookModel])
+        assert_type(await active_uow.books.get(1), BookModel)
+        assert_type(active_uow.orders, OrderRepository)
+        needs_books(active_uow)
     assert_type(
         AppUnitOfWork.books, RepositorySlot[SQLAlchemyAsyncRepository[BookModel]]
     )
 
 
 def check_sync(uow: SyncUnitOfWork) -> None:
-    with uow.transaction() as tx:
-        assert_type(tx, SyncUnitOfWork)
-        assert_type(tx.books, SQLAlchemyRepository[BookModel])
-        assert_type(tx.books.get(1), BookModel)
-        assert_type(tx.custom_books, SyncBookRepository)
+    with uow.transaction() as active_uow:
+        assert_type(active_uow, SyncUnitOfWork)
+        assert_type(active_uow.books, SQLAlchemyRepository[BookModel])
+        assert_type(active_uow.books.get(1), BookModel)
+        assert_type(active_uow.custom_books, SyncBookRepository)

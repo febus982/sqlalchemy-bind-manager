@@ -190,10 +190,10 @@ def transaction(sa_bind, uow_class, sync_async_cm_wrapper):
 
 
 @pytest.fixture
-async def tx(transaction):
+async def active_uow(transaction):
     """A unit of work with a transaction active for the whole test."""
-    async with transaction() as tx:
-        yield tx
+    async with transaction() as active_uow:
+        yield active_uow
 
 
 def _run_sync(coroutine):
@@ -220,22 +220,22 @@ class HeldOperations:
         self._release_task = asyncio.Event()
         self._release_thread = threading.Event()
 
-    async def __call__(self, tx, during=None) -> None:
+    async def __call__(self, active_uow, during=None) -> None:
         """
-        Starts an operation of `tx` and returns once it has started. The
+        Starts an operation of `active_uow` and returns once it has started. The
         operation lasts until `release()`, then it runs the `async def`
         function `during`, if any, and ends.
         """
         if self._in_thread:
-            await self._start_in_thread(tx, during)
+            await self._start_in_thread(active_uow, during)
         else:
-            await self._start_in_task(tx, during)
+            await self._start_in_task(active_uow, during)
 
-    async def _start_in_task(self, tx, during) -> None:
+    async def _start_in_task(self, active_uow, during) -> None:
         entered = asyncio.Event()
 
         async def hold() -> None:
-            async with self._cm_wrapper(tx._session()):
+            async with self._cm_wrapper(active_uow.use_session()):
                 entered.set()
                 await self._release_task.wait()
                 if during:
@@ -251,11 +251,11 @@ class HeldOperations:
         if not entered.is_set():
             await task  # Raises the error that stopped it
 
-    async def _start_in_thread(self, tx, during) -> None:
+    async def _start_in_thread(self, active_uow, during) -> None:
         entered = threading.Event()
 
         def hold() -> None:
-            with tx._session():
+            with active_uow.use_session():
                 entered.set()
                 self._release_thread.wait(TIMEOUT)
                 if during:

@@ -18,19 +18,27 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import Iterable, Mapping
-from contextlib import AbstractContextManager
+import copy
+import functools
+import inspect
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from typing import (
     Any,
     Generic,
     Literal,
+    Self,
 )
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .._bind_manager import SQLAlchemyBind
 from .._unit_of_work.sync import UnitOfWork
-from ..exceptions import InvalidConfigError, ModelNotFoundError
+from ..exceptions import (
+    InvalidConfigError,
+    ModelNotFoundError,
+)
 from .base_repository import (
     UOW_REQUIRED_MESSAGE,
     BaseRepository,
@@ -49,41 +57,130 @@ class SQLAlchemyRepository(
     Generic[MODEL],
     BaseRepository[MODEL],
 ):
+    # The caller's active unit of work, built with `uow=`, or a unit of work of the
+    # repository's own, built with `bind=`, which then also sets `_bind`
     _uow: UnitOfWork
+    _bind: SQLAlchemyBind | None
 
     def __init__(
         self,
-        uow: UnitOfWork,
+        *,
+        uow: UnitOfWork | None = None,
         model_class: type[MODEL] | None = None,
+        bind: SQLAlchemyBind | None = None,
     ) -> None:
         """
-        :param uow: the object yielded by `transaction()`
-        :param model_class: the mapped class, unless `_model` is set
-        :raises InvalidConfigError: if `uow` is not a unit of work of the same
-            kind (sync/async)
-        :raises InvalidModelError: if the model class is missing or not mapped
-        :raises NoActiveTransactionError: if `uow` has no active transaction
-        """
-        if not isinstance(uow, UnitOfWork):
-            raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
-        super().__init__(model_class=model_class)
-        # Fails here instead of at the first query. The session is not kept, so
-        # the repository can't be used after the block.
-        _ = uow.session
-        self._uow = uow
+        Pass either `uow` or `bind`, by keyword.
 
-    def _session(self) -> AbstractContextManager[Session]:
+        :param uow: the object yielded by `transaction()`: the methods run in
+            that transaction
+        :param model_class: the mapped class, unless `_model` is set
+        :param bind: a bind from `get_sync_bind()`: each method runs in its
+            own transaction, committed before it returns
+        :raises InvalidConfigError: if both or neither of `uow` and `bind` are
+            given, or if `uow` is not a unit of work of the same kind
+            (sync/async)
+        :raises UnsupportedBindError: if `bind` is an async bind
+        :raises InvalidModelError: if the model class is missing or not mapped
+        """
+        if (uow is None) == (bind is None):
+            raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
+
+        super().__init__(model_class=model_class)
+        self._bind = bind
+        if bind is not None:
+            # The unit of work checks the bind
+            self._uow = UnitOfWork([bind])
+        elif isinstance(uow, UnitOfWork):
+            self._uow = uow
+        else:
+            raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
+
+    @staticmethod
+    def _wrap_method_in_transaction(
+        method: Callable[..., Any],
+    ) -> Callable[..., Any]:
+        """
+        :param method: a public method of the class
+        :return: the wrapper running it in a transaction of its own on a
+            repository built with a bind
+        :raises TypeError: if the method is async
+        """
+        if inspect.iscoroutinefunction(method) or inspect.isasyncgenfunction(method):
+            raise TypeError(
+                f"{method.__qualname__} is async, and the public methods of a "
+                "sync repository must not be: a sync repository blocks the "
+                "event loop on every query. Extend SQLAlchemyAsyncRepository "
+                "for async methods, or make the method protected, with a name "
+                "starting with `_`."
+            )
+        if inspect.isgeneratorfunction(method):
+
+            @functools.wraps(method)
+            def generator(self: Self, *args: Any, **kwargs: Any) -> Any:
+                if self._bind is None:
+                    return (yield from method(self, *args, **kwargs))
+                # A new unit of work, not `self._uow`: the generator runs in
+                # its caller's context, so while it is paused its transaction
+                # would be marked as active there, and refuse the caller's
+                # other calls
+                with self._bound_to(UnitOfWork([self._bind])) as repo:
+                    return (yield from method(repo, *args, **kwargs))
+
+            return generator
+
+        @functools.wraps(method)
+        def function(self: Self, *args: Any, **kwargs: Any) -> Any:
+            if self._bind is None:
+                return method(self, *args, **kwargs)
+            # The repository's own unit of work, unlike generators: a call
+            # inside one of its `_get_session()` blocks is refused, not run in a
+            # transaction of its own
+            with self._bound_to(self._uow) as repo:
+                return method(repo, *args, **kwargs)
+
+        return function
+
+    @contextmanager
+    def _get_session(self) -> Iterator[Session]:
         """
         Guards the use of the session: every method uses the session inside
         this context manager. Never `yield` inside it.
 
-        :return: a context manager that yields the session of the active
-            transaction
+        Public methods always run it on a repository bound to a transaction.
+        Run directly on a repository built with a bind, each block is a
+        transaction of its own, committed when the block ends without errors.
+
+        :return: a context manager that yields the session of the transaction
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
+        :raises TransactionAlreadyActiveError: run directly on a repository
+            built with a bind, if a block of the same repository is already
+            open in this thread
         """
-        return self._uow._session()
+        if self._bind is None:
+            with self._uow.use_session() as session:
+                yield session
+        else:
+            with (
+                self._uow.transaction() as active_uow,
+                active_uow.use_session() as session,
+            ):
+                yield session
+
+    @contextmanager
+    def _bound_to(self, uow: UnitOfWork) -> Iterator[Self]:
+        """
+        :param uow: the unit of work to open the transaction of
+        :return: a context manager that yields a copy of the repository
+            bound to the transaction, committed when the block ends without
+            errors
+        """
+        with uow.transaction() as active_uow:
+            bound = copy.copy(self)
+            bound._uow, bound._bind = active_uow, None
+            yield bound
 
     def get(self, identifier: PRIMARY_KEY) -> MODEL:
         """Get a model by primary key.
@@ -92,7 +189,7 @@ class SQLAlchemyRepository(
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
         """
-        with self._session() as session:
+        with self._get_session() as session:
             model = session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
@@ -108,7 +205,7 @@ class SQLAlchemyRepository(
             getattr(self._model, self._model_pk()).in_(identifiers)
         )
 
-        with self._session() as session:
+        with self._get_session() as session:
             return [x for x in session.execute(stmt).scalars()]
 
     def save(self, instance: MODEL) -> MODEL:
@@ -118,7 +215,7 @@ class SQLAlchemyRepository(
         :return: The model instance after being persisted
         """
         self._fail_if_invalid_models([instance])
-        with self._session() as session:
+        with self._get_session() as session:
             session.add(instance)
             session.flush()
         return instance
@@ -131,7 +228,7 @@ class SQLAlchemyRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        with self._session() as session:
+        with self._get_session() as session:
             session.add_all(instances)
             session.flush()
         return instances
@@ -142,7 +239,7 @@ class SQLAlchemyRepository(
         :param instance: The model instance
         """
         self._fail_if_invalid_models([instance])
-        with self._session() as session:
+        with self._get_session() as session:
             session.delete(instance)
             session.flush()
 
@@ -153,7 +250,7 @@ class SQLAlchemyRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        with self._session() as session:
+        with self._get_session() as session:
             for instance in instances:
                 session.delete(instance)
             session.flush()
@@ -182,7 +279,7 @@ class SQLAlchemyRepository(
         """
         stmt = self._find_query(search_params, order_by)
 
-        with self._session() as session:
+        with self._get_session() as session:
             result = session.execute(stmt)
             return [x for x in result.scalars()]
 
@@ -223,7 +320,7 @@ class SQLAlchemyRepository(
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
-        with self._session() as session:
+        with self._get_session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
             result_items = [x for x in session.execute(paginated_stmt).scalars()]
 
@@ -275,7 +372,7 @@ class SQLAlchemyRepository(
             items_per_page=items_per_page,
         )
 
-        with self._session() as session:
+        with self._get_session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
             result_items = [x for x in session.execute(paginated_stmt).scalars()]
 
