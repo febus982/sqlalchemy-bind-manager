@@ -43,6 +43,7 @@ Repository = "https://github.com/febus982/sqlalchemy-bind-manager"
 [dependency-groups]
 dev = [
     "aiosqlite>=0.18.0",
+    "alembic>=1.13",
     "coverage>=6.5.0",
     "mike>=2.0.0",
     "mkdocs>=1.4.3",
