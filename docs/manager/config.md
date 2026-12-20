@@ -138,8 +138,9 @@ The engines are disposed also when the block raises an exception, and the except
 | Only synchronous | Supported | Supported |
 | Only asynchronous, or both kinds | Raises `UnsupportedBindError` | Supported |
 
-Close the sessions you use before leaving the block: disposing an engine doesn't close the connections
-that are still in use.
+Let transactions end before leaving the block: disposing an engine doesn't close the connections still in use.
+A [unit of work](../repository/uow.md) closes its session when the `transaction()` block ends. Close the sessions
+you get from `get_session()` yourself, and wait for background tasks and open streams to finish.
 
 The same manager can be entered again, because SQLAlchemy engines open new connections when they are used
 after disposal. This allows a global manager to be used by an application that restarts in the same process,
