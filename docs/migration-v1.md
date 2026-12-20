@@ -244,14 +244,15 @@ repo = BookRepository(bind=sa_manager.get_async_bind())
 await repo.save(book)  # commits
 ```
 
-The transactions behave as in v0:
+The transactions behave as in v0, except that reads commit too:
 
-| | v0 and v1 |
-|---|---|
-| A write (`save`, `save_many`, `delete`, `delete_many`) | its own transaction, committed before the call returns, rolled back if it fails |
-| A read (`get`, `get_many`, `find`, `paginated_find`, `cursor_paginated_find`) | its own transaction, never committed |
-| Returned models | detached, with their loaded attributes readable |
-| Two calls | two transactions |
+| | v0 | v1 |
+|---|---|---|
+| A write (`save`, `save_many`, `delete`, `delete_many`) | its own transaction, committed before the call returns, rolled back if it fails | the same |
+| A read (`get`, `get_many`, `find`, `paginated_find`, `cursor_paginated_find`) | its own transaction, never committed | its own transaction, committed: with no writes, the database is left the same |
+| A custom method | each operation inside it, its own transaction | one transaction for the whole method |
+| Returned models | detached, with their loaded attributes readable | the same |
+| Two calls | two transactions | the same |
 
 What you change, or may notice:
 
@@ -260,16 +261,14 @@ What you change, or may notice:
   the wrong kind raises `UnsupportedBindError`.
 * `get_bind()` is replaced by `get_sync_bind()` and `get_async_bind()`, see
   [Replace `get_bind()` with the typed accessors](#replace-get_bind-with-the-typed-accessors).
-* Reads are read-only transactions: they roll back instead of not committing. In a custom method, a block
-  opened with `self._session(read_only=True)` raises `ReadOnlyTransactionError` on a write, such as a changed
-  model that would be flushed, instead of discarding it.
+* Reads commit instead of not committing. A custom read method that changes a model commits the change: v0
+  discarded it. To refuse writes, use the repository in a unit of work with `transaction(read_only=True)`.
 * Write methods flush before committing. The result is the same, but an integrity error is raised by the flush.
 * Each call gets a new session, rather than one from a registry per thread or asyncio task, which kept every
   task's session in v0.
-* In a custom method, several operations, or several `_session()` blocks, are several transactions. Wrap
-  them in `self._atomic()` and use the repository it yields, so that they share one. Calling another
-  method of the repository inside a `_session()` block, without it, raises `TransactionAlreadyActiveError`.
-  See [Extending the repository](designs/v1-redesign.md#extending-the-repository).
+* A custom method is one transaction: the calls it makes on `self`, and its `_session()` blocks, share it.
+  In v0, each was a transaction of its own. See
+  [Extending the repository](designs/v1-redesign.md#extending-the-repository).
 
 Each call is a separate transaction: if the second of two calls fails, the first stays committed. When the
 calls must succeed or fail together, declare the repository on a unit of work class, and use it on the object
@@ -402,9 +401,9 @@ class BookRepository(SQLAlchemyRepository[BookModel]):
             return session.execute(self._count_query(self._find_query())).scalar_one()
 ```
 
-Calling `self._get_session()` raises an `AttributeError`. Its `commit=False` becomes `read_only=True`, which
-only applies to a repository built with a bind: with `uow=`, the transaction belongs to the caller. A method that
-writes should call `session.flush()` inside the block, as `save()` does.
+Calling `self._get_session()` raises an `AttributeError`. `commit=False` has no replacement: the transaction
+commits when the method returns with a bind, and belongs to the caller with `uow=`. A method that writes should
+call `session.flush()` inside the block, as `save()` does.
 
 `self._session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
 same transaction. A custom method must not `yield` inside it, see

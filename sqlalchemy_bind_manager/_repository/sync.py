@@ -19,7 +19,9 @@
 #  DEALINGS IN THE SOFTWARE.
 
 import copy
-from collections.abc import Iterable, Iterator, Mapping
+import functools
+import inspect
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import (
     Any,
@@ -94,42 +96,91 @@ class SQLAlchemyRepository(
         else:
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
 
+    @staticmethod
+    def _wrap_method(method: Callable[..., Any]) -> Callable[..., Any] | None:
+        """
+        :param method: a public method of the class
+        :return: the wrapper running it in a transaction of its own on a
+            repository built with a bind, or None for a coroutine function,
+            which can't run in a sync transaction
+        """
+        if inspect.iscoroutinefunction(method) or inspect.isasyncgenfunction(method):
+            return None
+        if inspect.isgeneratorfunction(method):
+
+            @functools.wraps(method)
+            def generator(self: Self, *args: Any, **kwargs: Any) -> Any:
+                if self._bind is None:
+                    return (yield from method(self, *args, **kwargs))
+                with self._atomic() as repo:
+                    return (yield from method(repo, *args, **kwargs))
+
+            return generator
+
+        @functools.wraps(method)
+        def function(self: Self, *args: Any, **kwargs: Any) -> Any:
+            if self._bind is None:
+                return method(self, *args, **kwargs)
+            # The repository's own unit of work, unlike `_atomic()`: a call
+            # inside one of its `_session()` blocks is refused, not run in a
+            # transaction of its own
+            with self._bound_to(self._uow) as repo:
+                return method(repo, *args, **kwargs)
+
+        return function
+
     @contextmanager
-    def _session(self, *, read_only: bool = False) -> Iterator[Session]:
+    def _session(self) -> Iterator[Session]:
         """
         Guards the use of the session: every method uses the session inside
         this context manager. Never `yield` inside it.
 
-        A repository built with a bind runs each block in its own
-        transaction, committed when the block ends without errors.
+        Public methods always run it on a repository bound to a transaction.
+        Run directly on a repository built with a bind, each block is a
+        transaction of its own, committed when the block ends without errors.
 
-        :param read_only: for a repository built with a bind, roll back
-            instead of committing, and refuse writes. Ignored for a
-            repository built with a unit of work: its transaction decides.
         :return: a context manager that yields the session of the transaction
         :raises NoActiveTransactionError: outside of a transaction
         :raises ConcurrentSessionError: if another task or thread is running
             an operation of this transaction
-        :raises TransactionAlreadyActiveError: for a repository built with a
-            bind, if a block of the same repository is already open in this
-            thread: use `_atomic()` to run several operations
+        :raises TransactionAlreadyActiveError: run directly on a repository
+            built with a bind, if a block of the same repository is already
+            open in this thread
         """
         if self._bind is None:
             with self._uow.use_session() as session:
                 yield session
         else:
             with (
-                self._uow.transaction(read_only=read_only) as active_uow,
+                self._uow.transaction() as active_uow,
                 active_uow.use_session() as session,
             ):
                 yield session
 
     @contextmanager
-    def _atomic(self, *, read_only: bool = False) -> Iterator[Self]:
+    def _bound_to(self, uow: UnitOfWork) -> Iterator[Self]:
+        """
+        :param uow: the unit of work to open the transaction of
+        :return: a context manager that yields a copy of the repository
+            bound to the transaction, committed when the block ends without
+            errors
+        """
+        with uow.transaction() as active_uow:
+            bound = copy.copy(self)
+            bound._uow, bound._bind = active_uow, None
+            yield bound
+
+    @contextmanager
+    def _atomic(self) -> Iterator[Self]:
         """
         Runs several operations atomically: in the caller's transaction if
         there is one, otherwise in a transaction of their own. Use the
         repository it yields, not `self`, inside the block.
+
+        Public methods already run this way, so `self` inside them is bound
+        to their transaction: they don't need it. It is for code that runs
+        outside them, and it is how public generator methods keep their
+        transaction while they are paused.
 
         It turns any repository into one built with a unit of work for the
         length of the block, so the code inside behaves the same in both
@@ -145,9 +196,6 @@ class SQLAlchemyRepository(
         paused. With a bind it holds a connection until the generator ends
         or is closed.
 
-        :param read_only: applies only when the block opens the transaction,
-            with a bind: roll back instead of committing, and refuse writes.
-            With a unit of work, the caller's transaction decides.
         :return: a context manager that yields a repository bound to the
             transaction
         """
@@ -157,9 +205,7 @@ class SQLAlchemyRepository(
         # A new unit of work, not `self._uow`: a generator paused inside the
         # block leaves its transaction marked as active in the caller's
         # context, where it would refuse the repository's other calls.
-        with UnitOfWork([self._bind]).transaction(read_only=read_only) as active_uow:
-            bound = copy.copy(self)
-            bound._uow, bound._bind = active_uow, None
+        with self._bound_to(UnitOfWork([self._bind])) as bound:
             yield bound
 
     def get(self, identifier: PRIMARY_KEY) -> MODEL:
@@ -169,7 +215,7 @@ class SQLAlchemyRepository(
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
         """
-        with self._session(read_only=True) as session:
+        with self._session() as session:
             model = session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
@@ -185,7 +231,7 @@ class SQLAlchemyRepository(
             getattr(self._model, self._model_pk()).in_(identifiers)
         )
 
-        with self._session(read_only=True) as session:
+        with self._session() as session:
             return [x for x in session.execute(stmt).scalars()]
 
     def save(self, instance: MODEL) -> MODEL:
@@ -259,7 +305,7 @@ class SQLAlchemyRepository(
         """
         stmt = self._find_query(search_params, order_by)
 
-        with self._session(read_only=True) as session:
+        with self._session() as session:
             result = session.execute(stmt)
             return [x for x in result.scalars()]
 
@@ -300,7 +346,7 @@ class SQLAlchemyRepository(
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
-        with self._session(read_only=True) as session:
+        with self._session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
             result_items = [x for x in session.execute(paginated_stmt).scalars()]
 
@@ -352,7 +398,7 @@ class SQLAlchemyRepository(
             items_per_page=items_per_page,
         )
 
-        with self._session(read_only=True) as session:
+        with self._session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
             result_items = [x for x in session.execute(paginated_stmt).scalars()]
 

@@ -60,7 +60,7 @@ async def test_failed_write_rolls_back(
     ) == ["a"]
 
 
-async def test_reads_never_commit(
+async def test_each_read_commits(
     bind_repo, model_class, sync_async_wrapper, engine_events
 ):
     model = await sync_async_wrapper(bind_repo.save(model_class(name="a")))
@@ -72,7 +72,8 @@ async def test_reads_never_commit(
     await sync_async_wrapper(bind_repo.paginated_find(10))
     await sync_async_wrapper(bind_repo.cursor_paginated_find(10))
 
-    assert "commit" not in engine_events
+    # Read-only transactions are for units of work: a bind always commits
+    assert engine_events == ["commit"] * 5
 
 
 async def test_models_are_usable_across_calls(

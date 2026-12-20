@@ -19,8 +19,10 @@
 #  DEALINGS IN THE SOFTWARE.
 
 import copy
-from collections.abc import AsyncIterator, Iterable, Mapping
-from contextlib import asynccontextmanager
+import functools
+import inspect
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
+from contextlib import aclosing, asynccontextmanager
 from typing import (
     Any,
     Generic,
@@ -94,42 +96,99 @@ class SQLAlchemyAsyncRepository(
         else:
             raise InvalidConfigError(UOW_REQUIRED_MESSAGE)
 
+    @staticmethod
+    def _wrap_method(method: Callable[..., Any]) -> Callable[..., Any] | None:
+        """
+        :param method: a public method of the class
+        :return: the wrapper running it in a transaction of its own on a
+            repository built with a bind, or None for a method that is not a
+            coroutine or async generator function, which can't run in an
+            async transaction
+        """
+        if inspect.isasyncgenfunction(method):
+
+            @functools.wraps(method)
+            async def generator(self: Self, *args: Any, **kwargs: Any) -> Any:
+                if self._bind is None:
+                    async with aclosing(method(self, *args, **kwargs)) as results:
+                        async for result in results:
+                            yield result
+                    return
+                async with (
+                    self._atomic() as repo,
+                    aclosing(method(repo, *args, **kwargs)) as results,
+                ):
+                    async for result in results:
+                        yield result
+
+            return generator
+        if not inspect.iscoroutinefunction(method):
+            return None
+
+        @functools.wraps(method)
+        async def coroutine(self: Self, *args: Any, **kwargs: Any) -> Any:
+            if self._bind is None:
+                return await method(self, *args, **kwargs)
+            # The repository's own unit of work, unlike `_atomic()`: a call
+            # inside one of its `_session()` blocks is refused, not run in a
+            # transaction of its own
+            async with self._bound_to(self._uow) as repo:
+                return await method(repo, *args, **kwargs)
+
+        return coroutine
+
     @asynccontextmanager
-    async def _session(self, *, read_only: bool = False) -> AsyncIterator[AsyncSession]:
+    async def _session(self) -> AsyncIterator[AsyncSession]:
         """
         Guards the use of the session: every method uses the session inside
         this context manager. Never `yield` inside it.
 
-        A repository built with a bind runs each block in its own
-        transaction, committed when the block ends without errors.
+        Public methods always run it on a repository bound to a transaction.
+        Run directly on a repository built with a bind, each block is a
+        transaction of its own, committed when the block ends without errors.
 
-        :param read_only: for a repository built with a bind, roll back
-            instead of committing, and refuse writes. Ignored for a
-            repository built with a unit of work: its transaction decides.
         :return: a context manager that yields the session of the transaction
         :raises NoActiveTransactionError: outside of a transaction
-        :raises ConcurrentSessionError: if another task or thread is running
-            an operation of this transaction
-        :raises TransactionAlreadyActiveError: for a repository built with a
-            bind, if a block of the same repository is already open in this
-            task: use `_atomic()` to run several operations
+        :raises ConcurrentSessionError: if another task is running an
+            operation of this transaction
+        :raises TransactionAlreadyActiveError: run directly on a repository
+            built with a bind, if a block of the same repository is already
+            open in this task
         """
         if self._bind is None:
             async with self._uow.use_session() as session:
                 yield session
         else:
             async with (
-                self._uow.transaction(read_only=read_only) as active_uow,
+                self._uow.transaction() as active_uow,
                 active_uow.use_session() as session,
             ):
                 yield session
 
     @asynccontextmanager
-    async def _atomic(self, *, read_only: bool = False) -> AsyncIterator[Self]:
+    async def _bound_to(self, uow: AsyncUnitOfWork) -> AsyncIterator[Self]:
+        """
+        :param uow: the unit of work to open the transaction of
+        :return: a context manager that yields a copy of the repository
+            bound to the transaction, committed when the block ends without
+            errors
+        """
+        async with uow.transaction() as active_uow:
+            bound = copy.copy(self)
+            bound._uow, bound._bind = active_uow, None
+            yield bound
+
+    @asynccontextmanager
+    async def _atomic(self) -> AsyncIterator[Self]:
         """
         Runs several operations atomically: in the caller's transaction if
         there is one, otherwise in a transaction of their own. Use the
         repository it yields, not `self`, inside the block.
+
+        Public methods already run this way, so `self` inside them is bound
+        to their transaction: they don't need it. It is for code that runs
+        outside them, and it is how public generator methods keep their
+        transaction while they are paused.
 
         It turns any repository into one built with a unit of work for the
         length of the block, so the code inside behaves the same in both
@@ -145,9 +204,6 @@ class SQLAlchemyAsyncRepository(
         paused. With a bind it holds a connection until the generator ends
         or is closed.
 
-        :param read_only: applies only when the block opens the transaction,
-            with a bind: roll back instead of committing, and refuse writes.
-            With a unit of work, the caller's transaction decides.
         :return: a context manager that yields a repository bound to the
             transaction
         """
@@ -157,11 +213,7 @@ class SQLAlchemyAsyncRepository(
         # A new unit of work, not `self._uow`: a generator paused inside the
         # block leaves its transaction marked as active in the caller's
         # context, where it would refuse the repository's other calls.
-        async with AsyncUnitOfWork([self._bind]).transaction(
-            read_only=read_only
-        ) as active_uow:
-            bound = copy.copy(self)
-            bound._uow, bound._bind = active_uow, None
+        async with self._bound_to(AsyncUnitOfWork([self._bind])) as bound:
             yield bound
 
     async def get(self, identifier: PRIMARY_KEY) -> MODEL:
@@ -171,7 +223,7 @@ class SQLAlchemyAsyncRepository(
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
         """
-        async with self._session(read_only=True) as session:
+        async with self._session() as session:
             model = await session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
@@ -187,7 +239,7 @@ class SQLAlchemyAsyncRepository(
             getattr(self._model, self._model_pk()).in_(identifiers)
         )
 
-        async with self._session(read_only=True) as session:
+        async with self._session() as session:
             return [x for x in (await session.execute(stmt)).scalars()]
 
     async def save(self, instance: MODEL) -> MODEL:
@@ -264,7 +316,7 @@ class SQLAlchemyAsyncRepository(
         """
         stmt = self._find_query(search_params, order_by)
 
-        async with self._session(read_only=True) as session:
+        async with self._session() as session:
             result = await session.execute(stmt)
             return [x for x in result.scalars()]
 
@@ -305,7 +357,7 @@ class SQLAlchemyAsyncRepository(
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
-        async with self._session(read_only=True) as session:
+        async with self._session() as session:
             total_items_count = (await session.execute(count_stmt)).scalar() or 0
             result_items = [
                 x for x in (await session.execute(paginated_stmt)).scalars()
@@ -359,7 +411,7 @@ class SQLAlchemyAsyncRepository(
             items_per_page=items_per_page,
         )
 
-        async with self._session(read_only=True) as session:
+        async with self._session() as session:
             total_items_count = (await session.execute(count_stmt)).scalar() or 0
             result_items = [
                 x for x in (await session.execute(paginated_stmt)).scalars()

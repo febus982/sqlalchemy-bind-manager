@@ -18,6 +18,7 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+import inspect
 from abc import ABC
 from collections.abc import Callable, Iterable, Mapping
 from typing import (
@@ -50,6 +51,10 @@ UOW_REQUIRED_MESSAGE = (
 )
 
 
+# Set on the wrappers of public methods, so that they are not wrapped again
+WRAPPED_MARK = "__sqlalchemy_bind_manager_wrapped__"
+
+
 def is_mapped_class(class_: object) -> bool:
     """
     :param class_: the object to check
@@ -67,6 +72,37 @@ def is_mapped_class(class_: object) -> bool:
 class BaseRepository(Generic[MODEL], ABC):
     _max_query_limit: int = 50
     _model: type[MODEL]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """
+        Wraps the public methods of the class, inherited ones included, so
+        that on a repository built with a bind each call runs in a
+        transaction of its own, on a copy of the repository bound to it.
+        Inside the method, `self` is that copy, and its calls join the
+        transaction.
+        """
+        super().__init_subclass__(**kwargs)
+        for name in dir(cls):
+            method = inspect.getattr_static(cls, name)
+            if (
+                name.startswith("_")
+                or not inspect.isfunction(method)
+                or getattr(method, WRAPPED_MARK, False)
+            ):
+                continue
+            wrapper = cls._wrap_method(method)
+            if wrapper is not None:
+                setattr(wrapper, WRAPPED_MARK, True)
+                setattr(cls, name, wrapper)
+
+    @staticmethod
+    def _wrap_method(method: Callable[..., Any]) -> Callable[..., Any] | None:
+        """
+        :param method: a public method of the class
+        :return: the wrapper running it in a transaction of its own on a
+            repository built with a bind, or None to leave it unchanged
+        """
+        return None
 
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         # Checked here because a subclass with its own constructor would raise
