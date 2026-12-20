@@ -231,39 +231,16 @@ def test_wrong_signature_raises(make_fake):
         make_fake().repos.orders.find_open(3, 4)
 
 
-@pytest.mark.parametrize("by_keyword", [False, True])
-async def test_save_returns_its_argument(make_fake, sync_async_wrapper, by_keyword):
+async def test_return_values_are_left_to_the_test(make_fake, sync_async_wrapper):
     repo = make_fake().repos.books
     book = BookModel(book_id=1)
 
-    call = repo.save(instance=book) if by_keyword else repo.save(book)
+    # No default: a database could change what save() returns
+    assert await sync_async_wrapper(repo.save(book)) is not book
 
-    assert await sync_async_wrapper(call) is book
-
-
-@pytest.mark.parametrize("by_keyword", [False, True])
-async def test_save_many_returns_its_argument(
-    make_fake, sync_async_wrapper, by_keyword
-):
-    repo = make_fake().repos.books
-    books = [BookModel(book_id=1), BookModel(book_id=2)]
-
-    call = (
-        repo.save_many(instances=iter(books))
-        if by_keyword
-        else repo.save_many(iter(books))
-    )
-
-    assert await sync_async_wrapper(call) == books
-
-
-async def test_return_values_can_be_overridden(make_fake, sync_async_wrapper):
-    repo = make_fake().repos.books
     saved = BookModel(book_id=2)
-    repo.save.side_effect = None
     repo.save.return_value = saved
-
-    assert await sync_async_wrapper(repo.save(BookModel())) is saved
+    assert await sync_async_wrapper(repo.save(book)) is saved
 
 
 # mock_repository()
@@ -286,8 +263,7 @@ async def test_mock_repository_of_a_generic_class(
 
     assert isinstance(books, generic)
     assert await sync_async_wrapper(books.get(1)) is book
-    assert await sync_async_wrapper(books.save(book)) is book
-    assert await sync_async_wrapper(books.save_many(iter([book]))) == [book]
+    books.save.assert_not_called()
 
 
 async def test_mock_repository_of_a_custom_class(

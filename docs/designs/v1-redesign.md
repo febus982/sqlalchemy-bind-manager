@@ -925,8 +925,9 @@ assert fake.commits == 1
 
 - **Repositories are mocked automatically**, with `create_autospec` on the class each slot declares.
   Custom and async methods work, while a misspelled method or a wrong call signature raises.
-- **`save()` and `save_many()` return what they were given** by default. Primary keys are not
-  generated. Every other return value is set by the test.
+- **Return values are set by the test**, `save()` and `save_many()` included. Their real
+  implementations can populate primary keys and column defaults, so a default that returns the
+  argument unchanged would mislead.
 - **A stand-in can be supplied by slot name**: `FakeUnitOfWork(AppUnitOfWork, books=my_fake)`.
   This is required for a `RepositorySlot` with a custom factory, because its class is not known. Using
   such a slot without one raises an error that says so.

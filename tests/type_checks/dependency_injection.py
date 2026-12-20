@@ -111,9 +111,10 @@ async def test_unavailable_book_is_refused() -> None:
 
 async def test_reserve_commits() -> None:
     fake = FakeUnitOfWork(AppUnitOfWork)
-    fake.repos.books.get.return_value = BookModel(id=1, available=True)
+    book = BookModel(id=1, available=True)
+    fake.repos.books.get.return_value = book
 
-    book = await BookService(fake.uow).reserve(book_id=1)
+    await BookService(fake.uow).reserve(book_id=1)
 
     assert not book.available
     fake.repos.books.save.assert_awaited_once_with(book)

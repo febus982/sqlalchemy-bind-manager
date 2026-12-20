@@ -110,11 +110,6 @@ def _no_session(self: BaseUnitOfWork[Any, Any, Any]) -> NoReturn:
     )
 
 
-def _first_argument(*args: Any, **kwargs: Any) -> Any:
-    # The autospec already checked the call against the method's signature
-    return args[0] if args else next(iter(kwargs.values()))
-
-
 def mock_repository(
     repository_class: type[SQLAlchemyRepository[Any]]
     | type[SQLAlchemyAsyncRepository[Any]],
@@ -122,8 +117,9 @@ def mock_repository(
     """
     Builds a mock of a repository, with the signatures of its class: a
     misspelled method or a wrong call signature raises, and async methods
-    return awaitables. `save()` and `save_many()` return what they were
-    given, and every other return value is set by the test.
+    return awaitables. Return values are set by the test: none is guessed,
+    not even for `save()`, whose real implementation can populate primary
+    keys and defaults.
 
     Use it for code that receives a repository, such as one built with a
     bind. The fake units of work use the same mocks for their slots.
@@ -143,10 +139,7 @@ def mock_repository(
             "mock_repository() requires SQLAlchemyRepository, "
             f"SQLAlchemyAsyncRepository or a subclass, got {repository_class!r}."
         )
-    mock = create_autospec(repository_class, instance=True)
-    mock.save.side_effect = _first_argument
-    mock.save_many.side_effect = lambda *a, **kw: list(_first_argument(*a, **kw))
-    return mock
+    return create_autospec(repository_class, instance=True)
 
 
 def _slots(uow_class: type) -> dict[str, RepositorySlot[Any]]:

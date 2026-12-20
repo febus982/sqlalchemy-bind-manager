@@ -175,9 +175,10 @@ from sqlalchemy_bind_manager.testing import FakeUnitOfWork
 
 async def test_reserve_commits() -> None:
     fake = FakeUnitOfWork(AppUnitOfWork)
-    fake.repos.books.get.return_value = BookModel(id=1, available=True)
+    book = BookModel(id=1, available=True)
+    fake.repos.books.get.return_value = book
 
-    book = await BookService(fake.uow).reserve(book_id=1)
+    await BookService(fake.uow).reserve(book_id=1)
 
     assert not book.available
     fake.repos.books.save.assert_awaited_once_with(book)
@@ -188,8 +189,9 @@ async def test_reserve_commits() -> None:
   expected.
 - `fake.repos.books` is the stand-in for the `books` slot: by default a mock built by `mock_repository()`
   from the class the slot declares, so a misspelled method or a wrong call signature raises. `fake.repos` is
-  typed as `Any`, so mock attributes such as `get.return_value` type check. `save()` and `save_many()` return what they were given, and every other return value is set by
-  the test.
+  typed as `Any`, so mock attributes such as `get.return_value` type check. Every return value is set by
+  the test, `save()` included: the real one can populate primary keys and defaults, so the mock doesn't
+  guess.
 - To use your own stand-in, pass it by slot name: `FakeUnitOfWork(AppUnitOfWork, books=my_books)`.
   This is required for a `RepositorySlot` built by a custom factory, whose class is not known.
 - `fake.commits` and `fake.rollbacks` count how the transactions ended. A read-only transaction ends
