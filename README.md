@@ -134,8 +134,8 @@ The unit of work is the recommended way to use repositories, even with a single 
 * **Tests without a database**: `FakeUnitOfWork`, from `sqlalchemy_bind_manager.testing`, replaces the repositories
   with mocks.
 
-The asynchronous API is the same, with `AsyncUnitOfWork`, `async_repository()`, `SQLAlchemyAsyncRepository`,
-`async with` and `await`.
+The asynchronous API is the same, with `async_engine=True` in the configuration, `get_async_bind()`,
+`AsyncUnitOfWork`, `async_repository()`, `SQLAlchemyAsyncRepository`, `async with` and `await`.
 
 The repositories provide methods for common use cases:
 
@@ -147,5 +147,6 @@ The repositories provide methods for common use cases:
 * `cursor_paginated_find`: Search for a list of models, with cursor based pagination support
 
 A repository can also be built with a bind, `BookRepository(bind=sa_manager.get_sync_bind())`, to run each call
-in a transaction of its own. See the [documentation](https://febus982.github.io/sqlalchemy-bind-manager) for
-the differences.
+in a transaction of its own. See
+[Repositories built with a bind](https://febus982.github.io/sqlalchemy-bind-manager/stable/repository/usage/#repositories-built-with-a-bind)
+for the differences.

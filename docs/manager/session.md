@@ -75,21 +75,6 @@ do_something()
 As long as the `session` variable has no global scope it will be safe.
 ///
 
-If you truly need to have a long-lived session in a variable with global scope,
-you'll need to use a scoped session like this:
-
-```python
-from sqlalchemy.orm import scoped_session
-
-session = scoped_session(sa_manager.get_sync_bind().session_class)
-```
-
-Handling the life cycle of scoped sessions is not supported by this documentations.
-Please refer to [SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/contextual.html)
-about this.
-
-/// tip | The unit of work handles the session life cycle for you
-
-A [unit of work](../repository/uow.md) creates a session for each transaction, and closes it when the block ends,
-with typed repositories, read-only transactions and after-commit hooks.
-///
+To share a session between the functions of one operation, use a [unit of work](../repository/uow.md): each
+`transaction()` block has its own session, also when blocks run concurrently in different threads or tasks, and
+closes it when the block ends.

@@ -158,7 +158,7 @@ tests all of them:
 - **`transaction(read_only=True)`** rolls back at the end, and makes an accidental write raise instead of
   being committed. A repository built with a bind commits every call, reads included.
 - **The code decides where a transaction starts and ends.** Several calls can commit together, or fail
-  together, and read from the same snapshot. With a bind, each call is a transaction of its own.
+  together. With a bind, each call is a transaction of its own.
 - **Adding a second repository later** is a new slot on the unit of work, not a new constructor parameter.
 
 ## Code that receives a repository

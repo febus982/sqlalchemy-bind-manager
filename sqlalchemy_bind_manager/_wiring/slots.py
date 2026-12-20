@@ -167,6 +167,7 @@ def repository(target: type[Any]) -> RepositorySlot[Any]:
     :param target: a mapped model, to use `SQLAlchemyRepository`, or a
         repository class that sets `_model`
     :raises InvalidModelError: if the model is missing or not mapped
+    :raises TypeError: if the repository class is of the other kind (sync/async)
     """
     factory, repository_class = _factory(target, SQLAlchemyRepository)
     slot: RepositorySlot[Any] = RepositorySlot(factory, is_async=False)
@@ -191,6 +192,7 @@ def async_repository(target: type[Any]) -> RepositorySlot[Any]:
     :param target: a mapped model, to use `SQLAlchemyAsyncRepository`, or a
         repository class that sets `_model`
     :raises InvalidModelError: if the model is missing or not mapped
+    :raises TypeError: if the repository class is of the other kind (sync/async)
     """
     factory, repository_class = _factory(target, SQLAlchemyAsyncRepository)
     slot: RepositorySlot[Any] = RepositorySlot(factory, is_async=True)

@@ -258,7 +258,7 @@ class SQLAlchemyBindManager:
             mappers_metadata[name] = bind.metadata
         return mappers_metadata
 
-    def __get_bind(
+    def _get_bind(
         self, bind_name: str = DEFAULT_BIND_NAME
     ) -> SQLAlchemyBind | SQLAlchemyAsyncBind:
         """
@@ -281,7 +281,7 @@ class SQLAlchemyBindManager:
         :raises NotInitializedBindError: if the bind does not exist
         :raises UnsupportedBindError: if the bind is asynchronous
         """
-        bind = self.__get_bind(bind_name)
+        bind = self._get_bind(bind_name)
         if not isinstance(bind, SQLAlchemyBind):
             raise UnsupportedBindError(
                 f"Bind `{bind_name}` is not an instance of SQLAlchemyBind"
@@ -297,7 +297,7 @@ class SQLAlchemyBindManager:
         :raises NotInitializedBindError: if the bind does not exist
         :raises UnsupportedBindError: if the bind is synchronous
         """
-        bind = self.__get_bind(bind_name)
+        bind = self._get_bind(bind_name)
         if not isinstance(bind, SQLAlchemyAsyncBind):
             raise UnsupportedBindError(
                 f"Bind `{bind_name}` is not an instance of SQLAlchemyAsyncBind"
@@ -314,13 +314,15 @@ class SQLAlchemyBindManager:
 
     def get_session(self, bind_name: str = DEFAULT_BIND_NAME) -> Session | AsyncSession:
         """
-        Returns a SQLAlchemy Session object, ready to be used either
-        directly or as a context manager
+        Returns a plain SQLAlchemy session of the bind, outside any unit of
+        work: the caller begins, commits and closes it. Prefer the
+        `transaction()` of a unit of work, which does it for you.
 
         :param bind_name: A registered bind name
-        :return: The SQLAlchemy Session object
+        :return: A new `Session`, or `AsyncSession` for an asynchronous bind
+        :raises NotInitializedBindError: if the bind name is not configured
         """
-        return self.__get_bind(bind_name).session_class()
+        return self._get_bind(bind_name).session_class()
 
 
 @atexit.register

@@ -142,7 +142,9 @@ async with uow.transaction() as active_uow:
     active_uow.after_commit(lambda: mailer.send_confirmation(order))
 ```
 
-* Hooks run after a successful commit, one at a time, in the order they were registered. Async hooks are awaited.
+* Hooks run after a successful commit, one at a time, in the order they were registered.
+* With `AsyncUnitOfWork`, a hook must return an awaitable, such as an `async def` function or a lambda that calls one,
+  and it is awaited. With `UnitOfWork`, hooks are plain functions.
 * They don't run if the block raises, or if the commit fails.
 * If a hook fails, `AfterCommitHookError` is raised, with the original error as its cause, and the remaining hooks
   don't run. The transaction is already committed: **don't retry it**.
@@ -260,8 +262,8 @@ reverse, raises `TypeError`, and a model that is not mapped raises `InvalidModel
 
 ## Columns computed by the database on update
 
-After an `UPDATE`, SQLAlchemy does not read back a column with a server-side `onupdate`, such as
-`onupdate=func.now()`. Reading it raises `MissingGreenlet` inside an async block, and `DetachedInstanceError` after
+After an `UPDATE`, SQLAlchemy does not read back a column whose new value is computed by the database, such as
+`onupdate=func.now()` or a `server_onupdate`. Reading it raises `MissingGreenlet` inside an async block, and `DetachedInstanceError` after
 any block. Set `eager_defaults` on the model to load the value during the flush:
 
 ```python

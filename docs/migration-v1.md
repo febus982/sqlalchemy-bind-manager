@@ -3,8 +3,7 @@
 /// admonition | Version 1 is in development
     type: warning
 
-This page lists the changes already available in v1, and grows with each one.
-The [V1 redesign](designs/v1-redesign.md#breaking-changes) describes the ones still to come.
+This page lists every change needed to upgrade from v0. It is reviewed again before v1 is released.
 ///
 
 ## Update SQLAlchemy
@@ -263,8 +262,8 @@ A repository built with a bind is the shortest upgrade, but a [unit of work](#un
 more control, at the cost of a class declaration:
 
 * `transaction(read_only=True)` rolls back at the end and refuses writes. With a bind, reads commit.
-* The code decides where a transaction ends: several calls can commit or fail together, and read from one
-  snapshot. With a bind, each call is a transaction of its own.
+* The code decides where a transaction ends: several calls can commit or fail together. With a bind, each call
+  is a transaction of its own.
 * Code that receives the unit of work can be tested with `FakeUnitOfWork`, see [Testing](testing.md).
 ///
 
