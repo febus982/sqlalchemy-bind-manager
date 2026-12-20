@@ -359,10 +359,9 @@ methods follow one rule everywhere:
   are populated and integrity errors raise at the call site
 - reads neither commit nor flush beyond SQLAlchemy's autoflush
 
-A repository built with `bind=` holds a unit of work of its own instead, as `self._own_uow`, and
-only `_session()` and `_transaction()` open its transactions, see
-[Repositories built with a bind](#repositories-built-with-a-bind). Exactly one of the two
-attributes is set.
+A repository built with `bind=` holds a unit of work of its own in `self._uow` instead, and the bind
+in `self._bind`, which is `None` otherwise. Only `_session()` and `_transaction()` open its
+transactions, see [Repositories built with a bind](#repositories-built-with-a-bind).
 
 `save_many()` and `delete_many()` turn their input into a list before validating it. Today,
 validation consumes a generator, so nothing is saved or deleted and no error is raised.
