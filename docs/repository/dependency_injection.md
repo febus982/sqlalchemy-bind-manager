@@ -156,11 +156,14 @@ class FakeBooksUnitOfWork:
 
 
 async def test_unavailable_book_is_refused() -> None:
-    books = AsyncMock(spec=SQLAlchemyAsyncRepository)
+    books = create_autospec(SQLAlchemyAsyncRepository, instance=True)
     books.get.return_value = BookModel(id=1, available=False)
 
     with pytest.raises(BookUnavailableError):
         await reserve_book(FakeBooksUnitOfWork(books), book_id=1)
 ```
+
+Code that opens its own transactions, such as `BookService`, and code that receives a repository are
+covered in [Testing](../testing.md).
 
 The code on this page is type-checked with `mypy --strict` in the library's own test suite.

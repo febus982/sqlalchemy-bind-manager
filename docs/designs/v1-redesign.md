@@ -902,35 +902,36 @@ been converted to a 500 response, so the block exits cleanly and commits a faile
 
 ### Testing
 
-`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork` and `FakeAsyncUnitOfWork`, to test
+`sqlalchemy_bind_manager.testing` ships `FakeUnitOfWork`, to test
 application code without a database and without patching. The runtime package never imports it.
 
 ```python
-from sqlalchemy_bind_manager.testing import FakeAsyncUnitOfWork
+from sqlalchemy_bind_manager.testing import FakeUnitOfWork
 
-fake = FakeAsyncUnitOfWork(AppUnitOfWork)
-fake.repo("books").get.return_value = BookModel(book_id=1)
+fake = FakeUnitOfWork(AppUnitOfWork)
+fake.repos.books.get.return_value = BookModel(book_id=1)
 
 await CreateOrder(fake.uow)(book_id=1)
 
-fake.repo("orders").save.assert_awaited_once()
+fake.repos.orders.save.assert_awaited_once()
 assert fake.commits == 1
 ```
 
 | Member | Purpose |
 |---|---|
 | `fake.uow` | the object to inject, statically typed as `AppUnitOfWork` |
-| `fake.repo(name)` | the stand-in for a slot, typed as `Any` so that mock attributes type check |
+| `fake.repos.books` | the stand-in for the `books` slot; `fake.repos` is typed as `Any` so that mock attributes type check |
 | `fake.commits`, `fake.rollbacks` | how many transactions ended each way, a read-only exit being a rollback |
 
 - **Repositories are mocked automatically**, with `create_autospec` on the class each slot declares.
   Custom and async methods work, while a misspelled method or a wrong call signature raises.
-- **`save()` and `save_many()` return what they were given** by default. Primary keys are not
-  generated. Every other return value is set by the test.
-- **A stand-in can be supplied by slot name**: `FakeAsyncUnitOfWork(AppUnitOfWork, books=my_fake)`.
+- **Return values are set by the test**, `save()` and `save_many()` included. Their real
+  implementations can populate primary keys and column defaults, so a default that returns the
+  argument unchanged would mislead.
+- **A stand-in can be supplied by slot name**: `FakeUnitOfWork(AppUnitOfWork, books=my_fake)`.
   This is required for a `RepositorySlot` with a custom factory, because its class is not known. Using
   such a slot without one raises an error that says so.
-- **An unknown slot name raises immediately**, in the constructor and in `repo()`.
+- **An unknown slot name raises immediately**: `ValueError` in the constructor, `AttributeError` from `fake.repos`.
 - **Stand-ins are shared by all the transactions of one fake**, so they can be inspected after the block.
 
 `fake.uow` is an instance of a generated subclass of `AppUnitOfWork`, with its slots replaced and no
@@ -944,6 +945,10 @@ Anything that depends on a real session is not reproduced: constraints, generate
 detection of writes in a read-only transaction, and the concurrency guard inside repository methods.
 `active_uow.use_session()` raises an error in a fake. Test that code with the real unit of work and a test database.
 ///
+
+Code that receives a repository, such as one built with a bind, needs no unit of work:
+`create_autospec(BookRepository, instance=True)` builds the same mock the fakes use for a slot. A fake bind would not
+help, because a repository built with a bind creates a unit of work of its own, which requires a real one.
 
 Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
 slice. Test repositories themselves against a real database, with a unit of work subclass
@@ -1368,6 +1373,6 @@ The release is done when, in addition to the semantics above:
 - mypy checks a module that uses `assert_type` to prove that `transaction()`
   yields `AppUnitOfWork`, that `active_uow.books` is `SQLAlchemyAsyncRepository[BookModel]`, that
   `await active_uow.books.get(1)` is `BookModel`, that a
-  custom repository resolves to its own class, that `FakeAsyncUnitOfWork(AppUnitOfWork).uow` is
+  custom repository resolves to its own class, that `FakeUnitOfWork(AppUnitOfWork).uow` is
   `AppUnitOfWork`, and that `AppUnitOfWork` satisfies a protocol
   with a `@property` member

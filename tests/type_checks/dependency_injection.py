@@ -5,7 +5,7 @@ The example of docs/repository/dependency_injection.md, checked by
 
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
-from unittest.mock import AsyncMock
+from unittest.mock import create_autospec
 
 import pytest
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -100,7 +100,7 @@ class FakeBooksUnitOfWork:
 
 
 async def test_unavailable_book_is_refused() -> None:
-    books = AsyncMock(spec=SQLAlchemyAsyncRepository)
+    books = create_autospec(SQLAlchemyAsyncRepository, instance=True)
     books.get.return_value = BookModel(id=1, available=False)
 
     with pytest.raises(BookUnavailableError):
