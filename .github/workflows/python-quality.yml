@@ -11,12 +11,19 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   quality:
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write # Publish the coverage comment, and edit it on later runs
+      contents: write # Push the coverage badge to the python-coverage-comment-action-data branch
 
     steps:
     - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
     - name: Set up Python 3.14
       uses: actions/setup-python@v7
       with:
@@ -24,13 +31,21 @@ jobs:
     - name: Install uv
       uses: astral-sh/setup-uv@v10.4.2
     - name: Install dependencies
-      run: |
-        make dev-dependencies
-    - name: Install dependencies
       run: make dev-dependencies
     - name: Run coverage
       run: make ci-coverage
-    - uses: qltysh/qlty-action/coverage@v2
+    # The badge shows the coverage of main. Pushes to other branches only run the tests.
+    - name: Coverage comment
+      id: coverage_comment
+      if: github.event_name == 'pull_request' || github.ref_name == 'main'
+      uses: py-cov-action/python-coverage-comment-action@281cb0dcb5b15d4773037d51873558fddc5a7df8 # v4.7
       with:
-        token: ${{secrets.QLTY_COVERAGE_TOKEN}}
-        files: ${{github.workspace}}/coverage.lcov
+        GITHUB_TOKEN: ${{ github.token }}
+        ACTIVITY: ${{ github.event_name == 'pull_request' && 'process_pr' || 'save_coverage_data_files' }}
+    # Pull requests from forks get a read-only token: python-coverage-comment.yml posts their comment
+    - name: Store the pull request comment to be posted
+      uses: actions/upload-artifact@v7
+      if: steps.coverage_comment.outputs.COMMENT_FILE_WRITTEN == 'true'
+      with:
+        name: python-coverage-comment-action
+        path: python-coverage-comment-action.txt
