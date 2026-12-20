@@ -3,12 +3,23 @@ Failure paths, with fake connections: they need errors SQLite cannot produce
 on demand, and two-phase commit, which SQLite does not support.
 """
 
+import asyncio
 from unittest import mock
 
 import pytest
 from alembic import command
 
 from sqlalchemy_bind_manager import alembic as helper
+
+# A connection left to the garbage collector fails the test
+pytestmark = pytest.mark.filterwarnings(
+    "error::pytest.PytestUnraisableExceptionWarning"
+)
+
+
+@pytest.fixture
+def databases(sqlite_databases):
+    return sqlite_databases
 
 
 class MigrationError(Exception):
@@ -77,10 +88,10 @@ def fake_run(make_manager, alembic_project):
         **kwargs,
     ) -> None:
         manager = make_manager({"default": False, "other": True})
-        names = {id(b.engine): name for name, b in manager.get_binds().items()}
+        names = {str(b.engine.url): name for name, b in manager.get_binds().items()}
 
         async def connect(engine):
-            name = names[id(engine)]
+            name = names[str(engine.url)]
             if name == fail_connect:
                 raise ConnectionError(name)
             return FakeBindConnection(log, name, fail_rollback)
@@ -180,3 +191,38 @@ def test_rollback_failure_keeps_original_error(fake_run):
         ("default", "close"),
         ("other", "close"),
     ]
+
+
+def test_configure_kwargs_reach_online_configure(
+    make_manager, alembic_project, configure_spy
+):
+    config = alembic_project(
+        make_manager({"default": False, "other": True}), compare_type=False
+    )
+
+    command.upgrade(config, "head")
+
+    calls = configure_spy.call_args_list
+    assert [c.kwargs["upgrade_token"] for c in calls] == [
+        "default_upgrades",
+        "other_upgrades",
+    ]
+    assert [c.kwargs["downgrade_token"] for c in calls] == [
+        "default_downgrades",
+        "other_downgrades",
+    ]
+    assert all(c.kwargs["compare_type"] is False for c in calls)
+
+
+@pytest.mark.parametrize("running_loop", [False, True])
+async def test_errors_are_not_chained_to_the_event_loop_check(running_loop):
+    async def fail():
+        raise MigrationError()
+
+    with pytest.raises(MigrationError) as exc_info:
+        if running_loop:
+            helper._run_coroutine(fail())
+        else:
+            await asyncio.to_thread(helper._run_coroutine, fail())
+
+    assert exc_info.value.__context__ is None

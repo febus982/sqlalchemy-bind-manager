@@ -27,7 +27,7 @@ which is not a dependency of this package.
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass
@@ -35,7 +35,7 @@ from functools import partial
 from typing import Any, Protocol, TypeVar, cast
 
 from alembic import context
-from sqlalchemy import MetaData
+from sqlalchemy import URL, MetaData
 from sqlalchemy.engine import Connection, Engine, Transaction, TwoPhaseTransaction
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -99,11 +99,31 @@ def run_migrations(
     # Read by script.py.mako, to generate the functions of each bind
     context.config.set_main_option("databases", ",".join(metadata))
 
-    engines = {name: bind.engine for name, bind in manager.get_binds().items()}
     if context.is_offline_mode():
+        engines = {name: bind.engine for name, bind in manager.get_binds().items()}
         _run_offline(engines, metadata, configure_kwargs)
-    else:
-        _run_coroutine(_run_online(engines, metadata, use_twophase, configure_kwargs))
+        return
+
+    engines = {}
+    owned_engines = []
+    for name, bind in manager.get_binds().items():
+        if _is_in_memory_sqlite(bind.engine.url):
+            # The database exists only in the application's connection
+            engines[name] = bind.engine
+        else:
+            # Its own engine and pool, so the migration never uses or closes
+            # connections the application opened, maybe in another event loop
+            engines[name] = manager._create_engine(name)
+            owned_engines.append(engines[name])
+    _run_coroutine(
+        _run_online(engines, owned_engines, metadata, use_twophase, configure_kwargs)
+    )
+
+
+def _is_in_memory_sqlite(url: URL) -> bool:
+    if url.get_backend_name() != "sqlite":
+        return False
+    return url.database in (None, "", ":memory:") or url.query.get("mode") == "memory"
 
 
 def _run_offline(
@@ -193,6 +213,7 @@ def _migrate(
 
 async def _run_online(
     engines: Mapping[str, Engine | AsyncEngine],
+    owned_engines: Sequence[Engine | AsyncEngine],
     metadata: Mapping[str, MetaData],
     use_twophase: bool,
     configure_kwargs: Mapping[str, Any],
@@ -233,11 +254,13 @@ async def _run_online(
     finally:
         for bind in opened:
             await bind.connection.close()
-        # Close pooled async connections inside the event loop: closing them
-        # at exit, outside the loop, logs a `MissingGreenlet` error.
-        for engine in engines.values():
+        # Close the pooled connections in the event loop that opened them:
+        # closing async connections at exit, outside the loop, fails.
+        for engine in owned_engines:
             if isinstance(engine, AsyncEngine):
                 await engine.dispose()
+            else:
+                engine.dispose()
 
 
 async def _rollback(bind: _OpenBind) -> None:
@@ -253,6 +276,11 @@ def _run_coroutine(coroutine: Any) -> None:
     try:
         asyncio.get_running_loop()
     except RuntimeError:
+        loop_is_running = False
+    else:
+        loop_is_running = True
+
+    if not loop_is_running:
         asyncio.run(coroutine)
         return
     # A loop is running in this thread (e.g. an async application calling

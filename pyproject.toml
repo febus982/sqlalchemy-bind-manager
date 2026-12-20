@@ -42,8 +42,11 @@ Repository = "https://github.com/febus982/sqlalchemy-bind-manager"
 
 [dependency-groups]
 dev = [
+    "aiomysql>=0.2.0",
     "aiosqlite>=0.18.0",
     "alembic>=1.13",
+    "asyncpg>=0.30.0",
+    "cryptography>=44.0.0",
     "coverage>=6.5.0",
     "mike>=2.0.0",
     "mkdocs>=1.4.3",
@@ -53,13 +56,17 @@ dev = [
     "mkdocs-material>=9.1.16",
     "mypy>=0.990",
     "poetry-plugin-export",
+    "psycopg[binary]>=3.2.0",
     "pymdown-extensions>=10.0.1",
+    "pymysql>=1.1.0",
     "pytest>=9.0.3,<10",
     "pytest-asyncio>=0.20.3",
     "pytest-cov>=4.0.0",
     "pytest-factoryboy>=2.5.0",
+    "pytest-timeout>=2.3.0",
     "pytest-xdist>=3.0.2",
     "ruff>=0.0.263",
+    "testcontainers[mysql,postgres]>=4.9.0",
     "tox>=4.14.1,<5",
     "tox-uv>=1.26.0",
     "uv-dynamic-versioning>=0.8.2",
@@ -110,7 +117,12 @@ plugins = "pydantic.mypy"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 minversion = "6.0"
-addopts = "-n auto --cov-report=term-missing"
+# loadgroup: the tests of one database server run on one worker, which
+# starts the server's container once
+addopts = "-n auto --dist loadgroup --cov-report=term-missing"
+# A hang (e.g. closing an async connection outside its event loop) fails the
+# test instead of blocking the run. Includes starting a database container.
+timeout = 180
 testpaths = [
     "tests",
 ]

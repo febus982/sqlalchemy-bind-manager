@@ -3,6 +3,16 @@ from alembic import command
 
 from sqlalchemy_bind_manager.exceptions import InvalidConfigError
 
+# A connection left to the garbage collector fails the test
+pytestmark = pytest.mark.filterwarnings(
+    "error::pytest.PytestUnraisableExceptionWarning"
+)
+
+
+@pytest.fixture
+def databases(sqlite_databases):
+    return sqlite_databases
+
 
 def test_invalid_bind_name(make_manager, alembic_project):
     config = alembic_project(make_manager({"read-replica": False}))

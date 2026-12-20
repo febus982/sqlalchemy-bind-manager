@@ -165,3 +165,32 @@ def test_atexit_cleanup_disposes_all_managers(multiple_config):
         _cleanup_all_managers()
 
     mocked_dispose_engines.assert_called_once()
+
+
+@pytest.mark.parametrize("async_engine", [False, True])
+def test_create_engine_builds_a_new_engine_like_the_binds(tmp_path, async_engine):
+    driver = "sqlite+aiosqlite" if async_engine else "sqlite"
+    sa_manager = SQLAlchemyBindManager(
+        config=SQLAlchemyConfig(
+            engine_url=f"{driver}:///{tmp_path}/db.sqlite",
+            engine_options={"pool_size": 3, "echo": True},
+            async_engine=async_engine,
+        )
+    )
+    bind_engine = sa_manager.get_binds()["default"].engine
+
+    engine = sa_manager._create_engine("default")
+
+    assert engine is not bind_engine
+    assert type(engine) is type(bind_engine)
+    assert engine.url == bind_engine.url
+    assert engine.echo is True
+    sync_engine = getattr(engine, "sync_engine", engine)
+    assert sync_engine.pool is not getattr(bind_engine, "sync_engine", bind_engine).pool
+    assert sync_engine.pool.size() == 3
+    sync_engine.dispose()
+
+
+def test_create_engine_raises_on_unknown_bind(single_config):
+    with pytest.raises(KeyError):
+        SQLAlchemyBindManager(config=single_config)._create_engine("unknown")

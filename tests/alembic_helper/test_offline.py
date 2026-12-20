@@ -1,4 +1,10 @@
+import pytest
 from alembic import command
+
+# A connection left to the garbage collector fails the test
+pytestmark = pytest.mark.filterwarnings(
+    "error::pytest.PytestUnraisableExceptionWarning"
+)
 
 
 def test_offline_writes_one_file_per_bind(
