@@ -42,8 +42,7 @@ Using the accessor of the wrong kind raises `UnsupportedBindError`.
 
 ### Code that handles both kinds of bind
 
-Use `get_binds()`, which returns all the binds by name. If your Alembic `env.py` is based on
-[our example](manager/alembic.md), it needs this change:
+Use `get_binds()`, which returns all the binds by name:
 
 ```python
 # v0
@@ -53,7 +52,8 @@ engine = sa_manager.get_bind(name).engine
 engine = sa_manager.get_binds()[name].engine
 ```
 
-An unknown name raises a `KeyError` here, instead of `NotInitializedBindError`.
+An unknown name raises a `KeyError` here, instead of `NotInitializedBindError`. If this code is in an
+Alembic `env.py` copied from our example, replace the file instead, see [Alembic](#alembic).
 
 ## Declare models without the bind manager
 
@@ -129,12 +129,28 @@ sa_manager = SQLAlchemyBindManager(
 `get_bind_mappers_metadata()` now returns the metadata you provide, and raises `InvalidConfigError` if a
 bind has none. If a bind has no models, provide an empty `MetaData()`.
 
+If your `env.py` is a copy of our v0 example, replace it with the one in
+[Alembic integration](manager/alembic.md), which calls `run_migrations()` from
+`sqlalchemy_bind_manager.alembic`. The migration logic now comes with the package, and fixes problems
+of the example: it failed on Python 3.14 and with synchronous engines, and logged a `MissingGreenlet`
+error at exit with asynchronous engines.
+
+1. Keep in `env.py` what is specific to your application: logging, the import of your manager and of
+   your models. Replace the rest with `run_migrations(sa_manager)`. If you set `USE_TWOPHASE = True`,
+   use `run_migrations(sa_manager, use_twophase=True)`.
+2. Replace `script.py.mako` with the new one. Existing revision files keep working, because the
+   functions they contain have the same names.
+3. Add `revision_environment = true` to the Alembic configuration, so the new `script.py.mako` gets the
+   bind names also for `alembic revision` without `--autogenerate`.
+4. Rename binds whose name is not valid in a Python function name, such as `read-replica`: the
+   revision files could not be generated for them anyway.
+
 If your `env.py` declares its own models on `bind.declarative_base`, use a base class with the same
 metadata instead:
 
 ```python
 class Base(DeclarativeBase):
-    metadata = target_metadata[name]
+    metadata = sa_manager.get_bind_mappers_metadata()[name]
 ```
 
 ### Dependency injection containers

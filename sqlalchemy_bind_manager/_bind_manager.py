@@ -74,6 +74,7 @@ DEFAULT_BIND_NAME = "default"
 
 class SQLAlchemyBindManager:
     __binds: MutableMapping[str, SQLAlchemyBind | SQLAlchemyAsyncBind]
+    __engine_configs: MutableMapping[str, SQLAlchemyConfig]
     _instances: ClassVar[weakref.WeakSet["SQLAlchemyBindManager"]] = weakref.WeakSet()
 
     def __init__(
@@ -91,6 +92,7 @@ class SQLAlchemyBindManager:
         :raises InvalidConfigError: if a configuration or metadata has the wrong type
         """
         self.__binds = {}
+        self.__engine_configs = {}
         if metadata is None:
             metadata = {}
         elif not isinstance(metadata, Mapping):
@@ -185,6 +187,7 @@ class SQLAlchemyBindManager:
 
         engine_options: dict = config.engine_options or {}
         engine_options.setdefault("echo", False)
+        self.__engine_configs[name] = config
 
         session_options: dict = config.session_options or {}
         session_options.setdefault("expire_on_commit", False)
@@ -311,6 +314,26 @@ class SQLAlchemyBindManager:
         :returns: A mapping containing the registered binds
         """
         return self.__binds
+
+    def _create_engine(self, bind_name: str) -> Engine | AsyncEngine:
+        """
+        Creates a new engine configured like the bind's engine, with its own
+        pool. Event listeners registered on the bind's engine are not copied.
+        The caller disposes it.
+
+        :param bind_name: A registered bind name
+        :return: A new `Engine`, or `AsyncEngine` for an asynchronous bind
+        :raises KeyError: if the bind name is not configured
+        """
+        config = self.__engine_configs[bind_name]
+        engine_options = dict(config.engine_options or {})
+        if "pool" in engine_options:
+            # A pool instance belongs to the bind's engine: build a new one
+            # with the same configuration
+            engine_options["pool"] = engine_options["pool"].recreate()
+        if config.async_engine:
+            return create_async_engine(config.engine_url, **engine_options)
+        return create_engine(config.engine_url, **engine_options)
 
     def get_session(self, bind_name: str = DEFAULT_BIND_NAME) -> Session | AsyncSession:
         """
