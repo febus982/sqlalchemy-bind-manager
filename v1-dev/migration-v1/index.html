@@ -1156,6 +1156,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../api_reference/alembic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Alembic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../api_reference/exceptions/" class="md-nav__link">
         
   
@@ -1578,15 +1606,15 @@ kind was required. The typed accessors return the precise type.</p>
 </code></pre></div>
 <p>Using the accessor of the wrong kind raises <code>UnsupportedBindError</code>.</p>
 <h3 id="code-that-handles-both-kinds-of-bind">Code that handles both kinds of bind</h3>
-<p>Use <code>get_binds()</code>, which returns all the binds by name. If your Alembic <code>env.py</code> is based on
-<a href="../manager/alembic/">our example</a>, it needs this change:</p>
+<p>Use <code>get_binds()</code>, which returns all the binds by name:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
 <span class="n">engine</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">engine</span>
 
 <span class="c1"># v1</span>
 <span class="n">engine</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_binds</span><span class="p">()[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">engine</span>
 </code></pre></div>
-<p>An unknown name raises a <code>KeyError</code> here, instead of <code>NotInitializedBindError</code>.</p>
+<p>An unknown name raises a <code>KeyError</code> here, instead of <code>NotInitializedBindError</code>. If this code is in an
+Alembic <code>env.py</code> copied from our example, replace the file instead, see <a href="#alembic">Alembic</a>.</p>
 <h2 id="declare-models-without-the-bind-manager">Declare models without the bind manager</h2>
 <table>
 <thead>
@@ -1660,10 +1688,26 @@ the models again, and had no tables to give to Alembic.</p>
 <h3 id="alembic">Alembic</h3>
 <p><code>get_bind_mappers_metadata()</code> now returns the metadata you provide, and raises <code>InvalidConfigError</code> if a
 bind has none. If a bind has no models, provide an empty <code>MetaData()</code>.</p>
+<p>If your <code>env.py</code> is a copy of our v0 example, replace it with the one in
+<a href="../manager/alembic/">Alembic integration</a>, which calls <code>run_migrations()</code> from
+<code>sqlalchemy_bind_manager.alembic</code>. The migration logic now comes with the package, and fixes problems
+of the example: it failed on Python 3.14 and with synchronous engines, and logged a <code>MissingGreenlet</code>
+error at exit with asynchronous engines.</p>
+<ol>
+<li>Keep in <code>env.py</code> what is specific to your application: logging, the import of your manager and of
+   your models. Replace the rest with <code>run_migrations(sa_manager)</code>. If you set <code>USE_TWOPHASE = True</code>,
+   use <code>run_migrations(sa_manager, use_twophase=True)</code>.</li>
+<li>Replace <code>script.py.mako</code> with the new one. Existing revision files keep working, because the
+   functions they contain have the same names.</li>
+<li>Add <code>revision_environment = true</code> to the Alembic configuration, so the new <code>script.py.mako</code> gets the
+   bind names also for <code>alembic revision</code> without <code>--autogenerate</code>.</li>
+<li>Rename binds whose name is not valid in a Python function name, such as <code>read-replica</code>: the
+   revision files could not be generated for them anyway.</li>
+</ol>
 <p>If your <code>env.py</code> declares its own models on <code>bind.declarative_base</code>, use a base class with the same
 metadata instead:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Base</span><span class="p">(</span><span class="n">DeclarativeBase</span><span class="p">):</span>
-    <span class="n">metadata</span> <span class="o">=</span> <span class="n">target_metadata</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+    <span class="n">metadata</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_bind_mappers_metadata</span><span class="p">()[</span><span class="n">name</span><span class="p">]</span>
 </code></pre></div>
 <h3 id="dependency-injection-containers">Dependency injection containers</h3>
 <p><code>dependency-injector</code> copies plain values used as provider arguments. The manager would receive a copy of
