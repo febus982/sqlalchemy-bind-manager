@@ -143,8 +143,11 @@ async with uow.transaction() as active_uow:
 ```
 
 * Hooks run after a successful commit, one at a time, in the order they were registered.
-* With `AsyncUnitOfWork`, a hook must return an awaitable, such as an `async def` function or a lambda that calls one,
-  and it is awaited. With `UnitOfWork`, hooks are plain functions.
+* With `AsyncUnitOfWork`, hooks may be plain functions returning `None` or functions returning an awaitable
+  (such as an `async def` function or a lambda calling one). Awaitable results are awaited. With
+  `UnitOfWork`, hooks are plain functions.
+* Synchronous hooks in `AsyncUnitOfWork` run on the event loop: keep them quick and use
+  `asyncio.to_thread()` inside an async hook for blocking work.
 * They don't run if the block raises, or if the commit fails.
 * If a hook fails, `AfterCommitHookError` is raised, with the original error as its cause, and the remaining hooks
   don't run. The transaction is already committed: **don't retry it**.

@@ -302,8 +302,10 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         registered twice runs twice. They are not run if the transaction
         fails, and a failing hook stops the following ones.
 
-        :param hook: a function taking no arguments, a coroutine function
-            for `AsyncUnitOfWork`
+        :param hook: a function taking no arguments; for `AsyncUnitOfWork`,
+            either a synchronous function returning `None` or a function
+            returning an awaitable. Synchronous hooks run in the event loop
+            and should not block.
         :raises NoActiveTransactionError: outside of a transaction
         :raises ReadOnlyTransactionError: in a read-only transaction
         """

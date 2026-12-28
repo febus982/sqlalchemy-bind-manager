@@ -334,12 +334,43 @@ def _async_raiser(error: BaseException):
     return raise_it
 
 
-async def test_sync_hook_on_the_async_class(sa_bind, uow_class):
+async def test_sync_hook_on_the_async_class(
+    sa_bind, uow_class, calls, count_rows, model_class
+):
     if not isinstance(sa_bind, SQLAlchemyAsyncBind):
-        pytest.skip("Only the asynchronous class awaits its hooks")
+        pytest.skip("Only the asynchronous class accepts both kinds of hooks")
 
+    async def async_hook() -> None:
+        calls.append("async")
+        assert await count_rows() == 1
+
+    def sync_hook() -> None:
+        calls.append("sync")
+
+    async with uow_class([sa_bind]).transaction() as active_uow:
+        session_of(active_uow).add(model_class(name="a"))
+        active_uow.after_commit(sync_hook)
+        active_uow.after_commit(async_hook)
+        active_uow.after_commit(lambda: async_hook())
+        active_uow.after_commit(sync_hook)
+        assert calls == []
+
+    assert calls == ["sync", "async", "async", "sync"]
+
+
+async def test_failing_sync_hook_on_the_async_class(
+    sa_bind, uow_class, calls, count_rows, model_class
+):
+    if not isinstance(sa_bind, SQLAlchemyAsyncBind):
+        pytest.skip("Only the asynchronous class accepts both kinds of hooks")
+
+    error = RuntimeError("failed")
     with pytest.raises(AfterCommitHookError) as raised:
         async with uow_class([sa_bind]).transaction() as active_uow:
-            active_uow.after_commit(lambda: None)  # type: ignore[arg-type,return-value]
+            session_of(active_uow).add(model_class(name="a"))
+            active_uow.after_commit(_raiser(error))
+            active_uow.after_commit(lambda: calls.append("not run"))
 
-    assert isinstance(raised.value.__cause__, TypeError)
+    assert raised.value.__cause__ is error
+    assert calls == []
+    assert await count_rows() == 1

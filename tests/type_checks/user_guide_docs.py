@@ -157,6 +157,7 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> list[str]:
         needs_interface(active_uow.books)
 
     sent: list[OrderModel] = []
+    recorded: list[OrderModel] = []
 
     async def send_confirmation(order: OrderModel) -> None:
         sent.append(order)
@@ -170,7 +171,9 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> list[str]:
         await active_uow.books.save(book)
         order = await active_uow.orders.save(OrderModel(book_id=book.id))
         active_uow.after_commit(lambda: hook(order))
+        active_uow.after_commit(lambda: recorded.append(order))
     assert sent == [order]
+    assert recorded == [order]
     done.append("transaction")
 
     # Read-only transactions
