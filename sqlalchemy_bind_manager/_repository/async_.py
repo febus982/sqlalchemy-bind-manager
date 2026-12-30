@@ -264,7 +264,7 @@ class SQLAlchemyAsyncRepository(
         )
 
         async with self._use_session() as session:
-            return [x for x in (await session.execute(stmt)).scalars()]
+            return list((await session.execute(stmt)).scalars().unique())
 
     async def save(self, instance: MODEL) -> MODEL:
         """Persist a model, flushing it to the database.
@@ -342,7 +342,7 @@ class SQLAlchemyAsyncRepository(
 
         async with self._use_session() as session:
             result = await session.execute(stmt)
-            return [x for x in result.scalars()]
+            return list(result.scalars().unique())
 
     async def stream_find(
         self,
@@ -417,9 +417,9 @@ class SQLAlchemyAsyncRepository(
 
         async with self._use_session() as session:
             total_items_count = (await session.execute(count_stmt)).scalar() or 0
-            result_items = [
-                x for x in (await session.execute(paginated_stmt)).scalars()
-            ]
+            result_items = list(
+                (await session.execute(paginated_stmt)).scalars().unique()
+            )
 
         return PaginatedResultPresenter.build_result(
             result_items=result_items,
@@ -468,9 +468,9 @@ class SQLAlchemyAsyncRepository(
 
         async with self._use_session() as session:
             total_items_count = (await session.execute(count_stmt)).scalar() or 0
-            result_items = [
-                x for x in (await session.execute(paginated_stmt)).scalars()
-            ]
+            result_items = list(
+                (await session.execute(paginated_stmt)).scalars().unique()
+            )
 
         return CursorPaginatedResultPresenter.build_result(
             result_items=result_items,

@@ -253,7 +253,7 @@ class SQLAlchemyRepository(
         )
 
         with self._use_session() as session:
-            return [x for x in session.execute(stmt).scalars()]
+            return list(session.execute(stmt).scalars().unique())
 
     def save(self, instance: MODEL) -> MODEL:
         """Persist a model, flushing it to the database.
@@ -328,7 +328,7 @@ class SQLAlchemyRepository(
 
         with self._use_session() as session:
             result = session.execute(stmt)
-            return [x for x in result.scalars()]
+            return list(result.scalars().unique())
 
     def stream_find(
         self,
@@ -402,7 +402,7 @@ class SQLAlchemyRepository(
 
         with self._use_session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
-            result_items = [x for x in session.execute(paginated_stmt).scalars()]
+            result_items = list(session.execute(paginated_stmt).scalars().unique())
 
         return PaginatedResultPresenter.build_result(
             result_items=result_items,
@@ -451,7 +451,7 @@ class SQLAlchemyRepository(
 
         with self._use_session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
-            result_items = [x for x in session.execute(paginated_stmt).scalars()]
+            result_items = list(session.execute(paginated_stmt).scalars().unique())
 
         return CursorPaginatedResultPresenter.build_result(
             result_items=result_items,
