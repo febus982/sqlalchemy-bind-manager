@@ -3,9 +3,14 @@
 #########################
 ###### dev commands #####
 #########################
+# Installs the versions in uv.lock. Fails if uv.lock doesn't match pyproject.toml.
 dev-dependencies:
+	uv sync --all-groups --locked
+
+# Upgrades uv.lock to the latest allowed versions, and installs them
+update-dependencies:
 	uv lock --upgrade
-	uv sync --all-groups --frozen
+	uv sync --all-groups --locked
 
 test:
 	uv run pytest -n auto --cov
