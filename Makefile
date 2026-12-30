@@ -3,11 +3,17 @@
 #########################
 ###### dev commands #####
 #########################
-# Installs the versions in uv.lock. Fails if uv.lock doesn't match pyproject.toml.
+# Installs the latest runtime dependencies pyproject.toml allows, as users get them,
+# and the development tools at the versions in uv.lock, so that their releases
+# don't break the tests. Fails if uv.lock doesn't match pyproject.toml.
 dev-dependencies:
+	uv lock --check
+	uv export --quiet --frozen --no-dev --no-emit-project --no-hashes --no-annotate --no-header \
+		| sed -E 's/^([A-Za-z0-9._-]+).*/--upgrade-package \1/' \
+		| xargs uv lock
 	uv sync --all-groups --locked
 
-# Upgrades uv.lock to the latest allowed versions, and installs them
+# Upgrades everything in uv.lock, development tools included
 update-dependencies:
 	uv lock --upgrade
 	uv sync --all-groups --locked
