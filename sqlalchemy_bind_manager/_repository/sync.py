@@ -21,7 +21,7 @@
 import copy
 import functools
 import inspect
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import (
     Any,
@@ -182,7 +182,9 @@ class SQLAlchemyRepository(
             bound._uow, bound._bind = active_uow, None
             yield bound
 
-    def _stream(self, stmt: Select, batch_size: int = 100) -> Iterator[list[Any]]:
+    def _stream(
+        self, stmt: Select, batch_size: int = 100
+    ) -> Generator[list[Any], None, None]:
         """
         Runs a query and yields its results in lists, holding the session only
         while it fetches each one, so that other operations can run in between.
@@ -193,7 +195,7 @@ class SQLAlchemyRepository(
         :param stmt: a select of a single model or column
         :param batch_size: Number of results in each list. The last one can be
             shorter
-        :return: An iterator of lists of results, never empty ones
+        :return: A generator of lists of results, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """
@@ -313,7 +315,7 @@ class SQLAlchemyRepository(
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
         batch_size: int = 100,
-    ) -> Iterator[list[MODEL]]:
+    ) -> Generator[list[MODEL], None, None]:
         """Find models using filters, like `find()`, and yield them in lists, without
         loading them all at once. The lists come from a single query.
 
@@ -334,7 +336,7 @@ class SQLAlchemyRepository(
         :param order_by:
         :param batch_size: Number of models in each list. The last one can be
             shorter
-        :return: An iterator of lists of models, never empty ones
+        :return: A generator of lists of models, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """

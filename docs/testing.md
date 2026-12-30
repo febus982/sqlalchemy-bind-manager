@@ -99,6 +99,9 @@ async def test_checkout_commits_and_confirms() -> None:
   `get.return_value` type check.
 - Return values are set by the test. None is guessed, not even for `save()`, whose real implementation can
   populate primary keys and column defaults.
+- `stream_find()`, and custom methods that yield, return an iterator of lists. Set the lists with
+  `fake.repos.books.stream_find.return_value.__aiter__.return_value = [[book]]`, or
+  `stream_find.return_value = [[book]]` for a synchronous repository.
 - `fake.commits` and `fake.rollbacks` count how the transactions ended. A read-only transaction ends with a
   rollback.
 - The same class fakes a synchronous `UnitOfWork`.

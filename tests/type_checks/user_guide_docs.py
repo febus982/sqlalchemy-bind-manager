@@ -1,11 +1,13 @@
 """
-The examples of docs/repository/uow.md and docs/repository/custom.md, checked
+The examples of docs/repository/uow.md and docs/repository/custom.md, and the
+streams of docs/repository/usage.md, checked
 by `mypy --strict` (see tox.ini) and run by tests/testing/test_docs.py. Keep
 them in sync.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import aclosing
 from datetime import datetime
 from typing import Protocol
 
@@ -93,16 +95,10 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
         book.title = title
         return await self.save(book)
 
-    async def stream_all(self, batch_size: int = 100) -> AsyncIterator[BookModel]:
-        async with self._get_session() as session:
-            result = await session.stream_scalars(self._find_query())
-        while True:
-            async with self._get_session():
-                books = await result.fetchmany(batch_size)
-            if not books:
-                return
-            for book in books:
-                yield book  # the session is not in use here
+    async def stream_available(self) -> AsyncGenerator[list[BookModel], None]:
+        stmt = self._find_query({"available": True})
+        async for books in self._stream(stmt, batch_size=500):
+            yield books
 
 
 class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
@@ -212,11 +208,25 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> list[str]:
         with_author = await active_uow.books.get_with_author(1)
         assert with_author.author is not None
         await active_uow.orders.archive(order)
+        renamed.available = True
     assert renamed.updated_at is not None  # eager_defaults loaded it
 
+    # Streams
+    titles: list[str] = []
     async with uow.transaction(read_only=True) as active_uow:
-        titles = [book.title async for book in active_uow.books.stream_all(1)]
-    assert titles == ["Dune Messiah"]
+        async for books in active_uow.books.stream_available():
+            titles += [book.title for book in books]
+        async for books in active_uow.books.stream_find(
+            search_params={"author_id": 1}, order_by=["id"], batch_size=1000
+        ):
+            titles += [book.title for book in books]
+    async with aclosing(
+        BookRepository(bind=sa_manager.get_async_bind()).stream_find()
+    ) as stream:
+        async for books in stream:
+            titles += [book.title for book in books]
+            break
+    assert titles == ["Dune Messiah"] * 3
     done.append("custom")
 
     test_uow = TestUnitOfWork([sa_manager.get_async_bind()])

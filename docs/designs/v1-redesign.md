@@ -1080,12 +1080,12 @@ uses too:
 class LoanRepository(SQLAlchemyAsyncRepository[LoanModel]):
     _model = LoanModel
 
-    async def stream_overdue(self) -> AsyncIterator[list[LoanModel]]:
+    async def stream_overdue(self) -> AsyncGenerator[list[LoanModel], None]:
         async for loans in self._stream(select(LoanModel).where(LoanModel.due < func.now())):
             yield loans
 ```
 
-The signatures, where the sync ones are plain generators returning `Iterator`:
+The signatures, where the sync ones are plain generators returning `Generator`:
 
 ```python
 async def stream_find(
@@ -1093,9 +1093,9 @@ async def stream_find(
     search_params: Mapping[str, Any] | None = None,
     order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
     batch_size: int = 100,
-) -> AsyncIterator[list[MODEL]]: ...
+) -> AsyncGenerator[list[MODEL], None]: ...
 
-async def _stream(self, stmt: Select, batch_size: int = 100) -> AsyncIterator[list[Any]]: ...
+async def _stream(self, stmt: Select, batch_size: int = 100) -> AsyncGenerator[list[Any], None]: ...
 ```
 
 - `_stream()` doesn't infer the type of the results, so custom methods annotate what they yield. The
@@ -1106,6 +1106,8 @@ async def _stream(self, stmt: Select, batch_size: int = 100) -> AsyncIterator[li
   query with no results yields nothing.
 - `_stream()` marks the transaction as in use only while it runs the query or fetches a batch, never
   while it yields. Between two lists, other operations and other tasks can use the transaction.
+- They are annotated as generators, not iterators, because type checkers reject `closing()` and
+  `aclosing()` on an iterator, which has no `close()`.
 - `stream_find()` is added to both repository interfaces. In the async one it is declared with `def`,
   not `async def`, because calling an async generator returns the iterator without awaiting.
 - With a unit of work, the stream runs in the caller's transaction. Fetching a batch after the block

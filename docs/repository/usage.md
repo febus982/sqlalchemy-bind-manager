@@ -33,6 +33,7 @@ async with uow.transaction() as active_uow:
 | `delete(instance)` | delete a model |
 | `delete_many(instances)` | delete several models |
 | `find(search_params, order_by)` | return the models matching the filters, in the given order |
+| `stream_find(search_params, order_by, batch_size)` | yield the same models as `find()` in lists, without loading them all at once |
 | `paginated_find(items_per_page, page, search_params, order_by)` | return one page of results, with the page information |
 | `cursor_paginated_find(items_per_page, cursor_reference, is_before_cursor, search_params)` | return the results before or after a `CursorReference`, with the cursor information |
 
@@ -51,6 +52,36 @@ async with uow.transaction(read_only=True) as active_uow:
     )
 ```
 
+### Read large results in batches
+
+`find()` loads all its results in memory. For large ones, `stream_find()` runs one query and yields lists of
+`batch_size` models, 100 by default:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    async for books in active_uow.books.stream_find(
+        search_params={"author_id": 1}, order_by=["id"], batch_size=1000
+    ):
+        await search_index.add_many(books)
+```
+
+Every list has `batch_size` models, except the last one, which can be shorter. Without results, the loop never runs.
+Other repository methods can run between two lists. Whether an open stream also returns the models saved meanwhile
+depends on the database.
+
+A stream holds its transaction, and a database connection, until it ends. When each batch is slow to process, must be
+committed on its own, or the work must resume after a failure, use `cursor_paginated_find()` on a unique column
+instead, with a transaction for each page.
+
+/// note | Limits
+
+- Models with a collection mapped as `lazy="joined"` can't be streamed: a batch could end in the middle of a
+  collection, so SQLAlchemy raises `InvalidRequestError`. Map it as `lazy="selectin"`, or use `selectinload()` in a
+  [custom method](custom.md#methods-that-yield-results).
+- Some database drivers load the whole result in the client before returning the first row. The models are still
+  created one batch at a time.
+///
+
 ### Maximum query limit
 
 Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. Override
@@ -62,7 +93,7 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _max_query_limit = 2000
 ```
 
-The limit does not apply to `find()`, which is not paginated.
+The limit does not apply to `find()` and `stream_find()`, which are not paginated.
 
 ## Repositories built with a bind
 
@@ -86,6 +117,18 @@ This is a shortcut, for scripts or code where each call stands alone. Compared w
 | Read-only transactions | `transaction(read_only=True)` | no: reads commit too |
 | After-commit hooks, savepoints, `use_session()` | yes | no |
 | Tests without a database | [`FakeUnitOfWork`](../testing.md) | a mock of the repository |
+
+`stream_find()` keeps its transaction and its connection until the loop ends. To leave the loop early, close the
+stream with `aclosing()`, or `closing()` for a synchronous repository, so that the connection is released at once:
+
+```python
+from contextlib import aclosing
+
+async with aclosing(books.stream_find()) as stream:
+    async for batch in stream:
+        if not await process(batch):
+            break
+```
 
 Prefer a unit of work, even for code that uses only one repository: adding a second repository, a read-only block or
 a transaction that spans two calls doesn't change how the code receives it.

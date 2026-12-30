@@ -18,7 +18,7 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import AsyncIterator, Iterable, Iterator, Mapping
+from collections.abc import AsyncGenerator, Generator, Iterable, Mapping
 from typing import (
     Any,
     Literal,
@@ -112,7 +112,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
         batch_size: int = 100,
-    ) -> AsyncIterator[list[MODEL]]:
+    ) -> AsyncGenerator[list[MODEL], None]:
         """Find models using filters, like `find()`, and yield them in lists, without
         loading them all at once. The lists come from a single query.
 
@@ -133,7 +133,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :param order_by:
         :param batch_size: Number of models in each list. The last one can be
             shorter
-        :return: An iterator of lists of models, never empty ones
+        :return: A generator of lists of models, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """
@@ -280,7 +280,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
         batch_size: int = 100,
-    ) -> Iterator[list[MODEL]]:
+    ) -> Generator[list[MODEL], None, None]:
         """Find models using filters, like `find()`, and yield them in lists, without
         loading them all at once. The lists come from a single query.
 
@@ -301,7 +301,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :param order_by:
         :param batch_size: Number of models in each list. The last one can be
             shorter
-        :return: An iterator of lists of models, never empty ones
+        :return: A generator of lists of models, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """

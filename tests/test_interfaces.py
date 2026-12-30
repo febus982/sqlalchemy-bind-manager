@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Generator
 from inspect import signature
 from typing import Protocol, runtime_checkable
 
@@ -51,8 +51,12 @@ def test_interfaces():
         async_signature = signature(getattr(SQLAlchemyAsyncRepositoryInterface, method))
         if method == "stream_find":
             # Called without `await`, so the iterators have different types
-            assert sync_signature.return_annotation == Iterator[list[MODEL]]
-            assert async_signature.return_annotation == AsyncIterator[list[MODEL]]
+            assert (
+                sync_signature.return_annotation == Generator[list[MODEL], None, None]
+            )
+            assert (
+                async_signature.return_annotation == AsyncGenerator[list[MODEL], None]
+            )
             assert async_signature.parameters == sync_signature.parameters
         else:
             assert async_signature == sync_signature

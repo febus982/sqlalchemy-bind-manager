@@ -456,7 +456,8 @@ returns with a bind, and belongs to the caller with `uow=`. A method that writes
 call `session.flush()` inside the block, as `save()` does.
 
 `self._get_session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
-same transaction. A custom method must not `yield` inside it, see
+same transaction. A custom method must not `yield` inside it. To read a large result in batches, use the new
+`stream_find()`, or pass your own query to `self._stream()`, see
 [methods that yield results](repository/custom.md#methods-that-yield-results).
 
 If your subclass has its own `__init__`, it must accept the active unit of work as the `uow` keyword and pass it on with
@@ -515,6 +516,9 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
   and was annotated `Iterable[MODEL]`. If a subclass overrides `save_many()`, make it return a list, and update its
   return type annotation to `list[MODEL]`. Do the same in classes that implement `SQLAlchemyRepositoryInterface` or
   `SQLAlchemyAsyncRepositoryInterface` without inheriting from them, for example a fake repository used in tests.
+* **The interfaces have a new method, `stream_find()`.** Classes that implement `SQLAlchemyRepositoryInterface` or
+  `SQLAlchemyAsyncRepositoryInterface` without inheriting from them need to add it. Classes that extend the
+  repositories already have it.
 * **Read-only transactions refuse writes.** With `uow.transaction(read_only=True)`, v0 discarded the changes
   without an error. Now `save()` raises `ReadOnlyTransactionError`.
 * **One transaction can't be used by two tasks at the same time.** Calling repository methods of the same

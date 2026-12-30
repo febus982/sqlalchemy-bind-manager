@@ -21,7 +21,7 @@
 import copy
 import functools
 import inspect
-from collections.abc import AsyncIterator, Callable, Iterable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable, Mapping
 from contextlib import aclosing, asynccontextmanager
 from typing import (
     Any,
@@ -191,7 +191,7 @@ class SQLAlchemyAsyncRepository(
 
     async def _stream(
         self, stmt: Select, batch_size: int = 100
-    ) -> AsyncIterator[list[Any]]:
+    ) -> AsyncGenerator[list[Any], None]:
         """
         Runs a query and yields its results in lists, holding the session only
         while it fetches each one, so that other operations can run in between.
@@ -202,7 +202,7 @@ class SQLAlchemyAsyncRepository(
         :param stmt: a select of a single model or column
         :param batch_size: Number of results in each list. The last one can be
             shorter
-        :return: An iterator of lists of results, never empty ones
+        :return: A generator of lists of results, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """
@@ -325,7 +325,7 @@ class SQLAlchemyAsyncRepository(
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
         batch_size: int = 100,
-    ) -> AsyncIterator[list[MODEL]]:
+    ) -> AsyncGenerator[list[MODEL], None]:
         """Find models using filters, like `find()`, and yield them in lists, without
         loading them all at once. The lists come from a single query.
 
@@ -346,7 +346,7 @@ class SQLAlchemyAsyncRepository(
         :param order_by:
         :param batch_size: Number of models in each list. The last one can be
             shorter
-        :return: An iterator of lists of models, never empty ones
+        :return: A generator of lists of models, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """

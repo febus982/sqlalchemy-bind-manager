@@ -3,7 +3,7 @@ Typing cases for repositories built with a bind, checked by `mypy --strict`
 (see tox.ini). Not collected by pytest: nothing here runs.
 """
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Generator
 from typing import assert_type
 
 from sqlalchemy import select
@@ -34,7 +34,7 @@ class BookModel(Base):
 class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _model = BookModel
 
-    async def stream_custom(self) -> AsyncIterator[list[BookModel]]:
+    async def stream_custom(self) -> AsyncGenerator[list[BookModel], None]:
         # The type of `select()` changed between SQLAlchemy 2.0 and 2.1
         async for books in self._stream(select(BookModel), batch_size=10):
             yield books
@@ -51,16 +51,16 @@ async def check(manager: SQLAlchemyBindManager) -> None:
     assert_type(books.save_many([BookModel()]), list[BookModel])
     sync_iface: SQLAlchemyRepositoryInterface[BookModel] = books
     assert_type(sync_iface.save_many([BookModel()]), list[BookModel])
-    assert_type(books.stream_find(), Iterator[list[BookModel]])
-    assert_type(sync_iface.stream_find(), Iterator[list[BookModel]])
+    assert_type(books.stream_find(), Generator[list[BookModel], None, None])
+    assert_type(sync_iface.stream_find(), Generator[list[BookModel], None, None])
 
     async_books = SQLAlchemyAsyncRepository(model_class=BookModel, bind=async_bind)
     assert_type(await async_books.get(1), BookModel)
     assert_type(await async_books.save_many([BookModel()]), list[BookModel])
     async_iface: SQLAlchemyAsyncRepositoryInterface[BookModel] = async_books
     assert_type(await async_iface.save_many([BookModel()]), list[BookModel])
-    assert_type(async_books.stream_find(), AsyncIterator[list[BookModel]])
-    assert_type(async_iface.stream_find(), AsyncIterator[list[BookModel]])
+    assert_type(async_books.stream_find(), AsyncGenerator[list[BookModel], None])
+    assert_type(async_iface.stream_find(), AsyncGenerator[list[BookModel], None])
 
     assert_type(await BookRepository(bind=async_bind).get(1), BookModel)
 
