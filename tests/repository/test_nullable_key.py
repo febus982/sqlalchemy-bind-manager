@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import Column, ForeignKey, Integer, Table, func, insert, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from sqlalchemy_bind_manager._repository.base_repository import only_joins_rows
+from sqlalchemy_bind_manager._repository.base_repository import preserves_not_null
 from sqlalchemy_bind_manager.repository import CursorReference
 
 from .relationship_models import Seat
@@ -172,8 +172,8 @@ async def test_get_many_skips_an_empty_key(
 
 
 def test_only_tables_and_inner_joins_keep_columns_not_null():
-    assert only_joins_rows(racks)
-    assert only_joins_rows(racks.join(boxes))
-    assert not only_joins_rows(racks.join(boxes, isouter=True))
-    assert not only_joins_rows(racks.join(boxes, full=True))
-    assert not only_joins_rows(rack_query.subquery())
+    assert preserves_not_null(racks)
+    assert preserves_not_null(racks.join(boxes))
+    assert not preserves_not_null(racks.join(boxes, isouter=True))
+    assert not preserves_not_null(racks.join(boxes, full=True))
+    assert not preserves_not_null(rack_query.subquery())
