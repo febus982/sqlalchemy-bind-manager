@@ -460,6 +460,27 @@ same transaction. A custom method must not `yield` inside it. To read a large re
 `stream_find()`, or pass your own query to `self._stream()`, see [Read large results](repository/streaming.md) and
 [methods that yield results](repository/custom.md#methods-that-yield-results).
 
+Methods that only loaded relationships are no longer needed: name the relationships in `load=` instead, see
+[Relationships](repository/relationships.md):
+
+```python
+# v0
+class BookRepository(SQLAlchemyRepository[BookModel]):
+    _model = BookModel
+
+    def get_with_author(self, book_id: int) -> BookModel:
+        stmt = self._find_query({"id": book_id}).options(joinedload(BookModel.author))
+        with self._get_session(commit=False) as session:
+            return session.execute(stmt).scalar_one()
+
+# v1
+books.get(1, load=["author"])
+```
+
+If your subclass overrides `get()`, `get_many()`, `find()`, `paginated_find()` or `cursor_paginated_find()`, or a class
+of yours implements `SQLAlchemyRepositoryInterface` or `SQLAlchemyAsyncRepositoryInterface`, add the new keyword-only
+argument to these methods: `*, load: Iterable[str] | None = None`.
+
 If your subclass has its own `__init__`, it must accept the active unit of work as the `uow` keyword and pass it on with
 `super().__init__(uow=uow)`, because slots build repositories with `uow=`. To also allow repositories built with a
 bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfigError`.
@@ -495,8 +516,9 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
     ```
 
     Between the two blocks the model is detached. Its columns are loaded by default, but lazy loaded data, such as
-    relationships and deferred columns, is not: load what step 2 needs in step 1, because reading it later raises
-    `DetachedInstanceError`. Don't load the same row again in step 3 before saving it: a block can't hold two
+    relationships and deferred columns, is not: load what step 2 needs in step 1, for example with
+    `active_uow.books.get(1, load=["author"])`, because reading it later raises `DetachedInstanceError`. See
+    [Relationships](repository/relationships.md). Don't load the same row again in step 3 before saving it: a block can't hold two
     copies of a row.
 
     Nothing locks the row between the two blocks, so a change made by someone else in the meantime is

@@ -95,9 +95,11 @@ class BookModel(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     author_id: Mapped[int] = mapped_column(ForeignKey("authors.id"))
 
-    author: Mapped[AuthorModel] = relationship(lazy="joined")  # with every book
-    tags: Mapped[list[TagModel]] = relationship(lazy="raise")  # only with load=["tags"]
+    author: Mapped[AuthorModel] = relationship(lazy="joined")
+    tags: Mapped[list[TagModel]] = relationship(lazy="raise")
 ```
+
+Here every book comes with its author, and with its tags only when `load=["tags"]` asks for them.
 
 An eager mapping, `"joined"` or `"selectin"`, applies to every query of the model, also where nobody reads the
 relationship. Start with the default, and use `load=` where the data is needed.

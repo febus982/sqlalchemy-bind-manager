@@ -52,6 +52,16 @@ async with uow.transaction(read_only=True) as active_uow:
     )
 ```
 
+The methods that return models from a query also accept `load=`, the names of the relationships to load with them:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    book = await active_uow.books.get(1, load=["author"])
+```
+
+Relationships that are not loaded can't be read after the transaction, nor in asynchronous code. See
+[Relationships](relationships.md).
+
 `find()` loads all its results in memory. To read more than fits, use `stream_find()`, see
 [Read large results](streaming.md).
 
@@ -101,7 +111,7 @@ Calling a repository built with a bind inside a unit of work block opens a secon
 block, use the repositories of `active_uow`.
 
 Models returned by the other methods of a repository built with a bind are detached: their loaded attributes stay
-readable, but relationships that were not loaded raise when read.
+readable, but relationships that were not loaded raise when read. [Name them in `load=`](relationships.md).
 
 ## Typing and interfaces
 

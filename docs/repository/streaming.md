@@ -116,13 +116,14 @@ the database. Give work that must be isolated its own transaction.
 
 ## Relationships
 
-- `lazy="selectin"` works, with one more query for each batch.
+Name the relationships you need, as in the other methods: `stream_find(load=["author", "tags"])`. Single models are
+joined to the query, and collections take one more query for each batch. See [Relationships](relationships.md).
+
 - A collection mapped as `lazy="joined"` can't be streamed, and raises `InvalidRequestError`. The database returns one
-  row for each item of the collection, so a batch could end in the middle of one. Map it as `lazy="selectin"`, or use
-  `selectinload()` in a [custom method](custom.md#methods-that-yield-results). A joined relationship to a single
-  model, such as the author of a book, works.
-- Relationships that are not loaded behave as [everywhere else](uow.md#lazy-loading). In a synchronous block, reading
-  one in the loop runs a query for each model: with many models, load it with the batch instead.
+  row for each item of the collection, so a batch could end in the middle of one. Map it as `lazy="selectin"`, or
+  leave the default and name it in `load`. A joined relationship to a single model, such as the author of a book, works.
+- Relationships that are not loaded behave as [everywhere else](relationships.md#lazy-loading). In a synchronous block,
+  reading one in the loop runs a query for each model: with many models, name it in `load` instead.
 
 ## MySQL and MariaDB
 

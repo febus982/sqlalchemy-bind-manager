@@ -294,5 +294,6 @@ Inside a synchronous block, relationships load lazily as in plain SQLAlchemy. Af
 and reading a relationship that was never loaded raises `DetachedInstanceError`.
 
 `AsyncSession` can't load lazily, even inside the block: reading an unloaded relationship raises `MissingGreenlet`.
-Load relationships eagerly, either in the model mapping, for example with `lazy="selectin"`, or in a
-[custom repository method](custom.md) with `selectinload()`.
+
+Name the relationships you need when you read the models, with `load=["author"]`. See [Relationships](relationships.md)
+for when lazy loading can be used, and how to map each relationship.
