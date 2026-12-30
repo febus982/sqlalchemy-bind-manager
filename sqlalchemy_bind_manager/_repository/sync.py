@@ -30,7 +30,7 @@ from typing import (
     Self,
 )
 
-from sqlalchemy import ScalarResult, Select, select
+from sqlalchemy import ScalarResult, Select
 from sqlalchemy.orm import Session
 
 from .._bind_manager import SQLAlchemyBind
@@ -258,18 +258,17 @@ class SQLAlchemyRepository(
     ) -> list[MODEL]:
         """Get a list of models by primary keys.
 
-        :param identifiers: A list of primary keys
+        :param identifiers: The primary keys, each in any form `get()` accepts
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A list of models
+        :raises InvalidRequestError: if an identifier doesn't match the primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`
         """
-        stmt = (
-            select(self._model)
-            .where(getattr(self._model, self._model_pk()).in_(identifiers))
-            .options(*loader_options(self._model, load))
+        stmt = self._get_many_query(identifiers).options(
+            *loader_options(self._model, load)
         )
 
         with self._use_session() as session:

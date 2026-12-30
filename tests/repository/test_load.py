@@ -208,6 +208,62 @@ async def test_get_malformed_identifier(call, model_class, identifier):
             await call(model_class, "get", identifier, load=load)
 
 
+SEATS = [(1, 2), (3, 1)]
+
+
+@pytest.mark.parametrize(
+    "identifiers",
+    [
+        SEATS,
+        [*SEATS, (9, 9)],  # missing ones are skipped
+        [{"number": 2, "row": 1}, (3, 1)],
+        pytest.param(lambda: iter(SEATS), id="generator"),
+    ],
+)
+@pytest.mark.parametrize("load", [None, ["book"]])
+async def test_get_many_composite_keys(call, identifiers, load):
+    if callable(identifiers):
+        identifiers = identifiers()
+    seats = await call(Seat, "get_many", identifiers, load=load)
+    assert sorted((seat.row, seat.number) for seat in seats) == SEATS
+    assert all(is_loaded(seat, "book") == bool(load) for seat in seats)
+
+
+async def test_get_many_identifiers_of_one_column(call):
+    books = await call(Book, "get_many", [1, (2,), {"id": 3}])
+    assert sorted(book.id for book in books) == [1, 2, 3]
+
+
+@pytest.mark.parametrize("model_class", [Book, Seat])
+async def test_get_many_without_identifiers(call, model_class):
+    assert await call(model_class, "get_many", []) == []
+
+
+async def test_get_many_long_list(call):
+    """SQLite refuses an OR of 1,000 conditions."""
+    keys = [(row, number) for row in range(1, 1001) for number in (1, 2)]
+    assert len(await call(Seat, "get_many", keys)) == 10
+
+
+@pytest.mark.parametrize(
+    ("model_class", "identifiers"),
+    [
+        (Book, [1, (1, 2)]),
+        (Book, "12"),
+        (Seat, [(1, 1), 1]),
+        (Seat, [(1, 1), {"row": 1}]),
+        (Seat, (1, 2)),
+        (Seat, {"row": 1, "number": 2}),
+    ],
+)
+async def test_get_many_malformed_identifiers(
+    call, statements, model_class, identifiers
+):
+    with pytest.raises(InvalidRequestError):
+        await call(model_class, "get_many", identifiers)
+    assert statements == []
+
+
 async def test_get_loads_on_a_model_in_the_session(
     store, transaction, repository_class, sync_async_wrapper
 ):

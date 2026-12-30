@@ -29,7 +29,7 @@ from typing import (
     TypeGuard,
 )
 
-from sqlalchemy import and_, asc, desc, func, select
+from sqlalchemy import ColumnElement, and_, asc, desc, func, or_, select, tuple_
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
@@ -431,10 +431,10 @@ class BaseRepository(Generic[MODEL], ABC):
         """
         return get_model_pk_name(self._model)
 
-    def _get_query(self, identifier: PRIMARY_KEY) -> Select:
+    def _identifier_values(self, identifier: PRIMARY_KEY) -> dict[str, Any]:
         """
         :param identifier: a primary key, in any form `Session.get()` accepts
-        :return: the query of the model with this primary key
+        :return: the values by attribute name, in the order of the primary key
         :raises InvalidRequestError: if the identifier doesn't match the primary
             key, as `Session.get()` does
         """
@@ -449,8 +449,55 @@ class BaseRepository(Generic[MODEL], ABC):
                 f"Identifier {identifier!r} doesn't match the primary key of"
                 f" model `{self._model}`: {', '.join(names)}"
             )
+        return {name: values[name] for name in names}
+
+    def _get_query(self, identifier: PRIMARY_KEY) -> Select:
+        """
+        :param identifier: a primary key, in any form `Session.get()` accepts
+        :return: the query of the model with this primary key
+        :raises InvalidRequestError: if the identifier doesn't match the primary
+            key, as `Session.get()` does
+        """
+        return select(self._model).where(self._has_key(identifier))
+
+    def _get_many_query(self, identifiers: Iterable[PRIMARY_KEY]) -> Select:
+        """
+        :param identifiers: primary keys, each in any form `Session.get()` accepts
+        :return: the query of the models with these primary keys
+        :raises InvalidRequestError: if an identifier doesn't match the primary
+            key, or if `identifiers` is a single one
+        """
+        if isinstance(identifiers, (str, dict)):
+            # Iterating it would read each character, or name, as a primary key
+            raise InvalidRequestError(
+                f"Identifiers must be a list of primary keys, not {identifiers!r}"
+            )
+        columns = [getattr(self._model, n) for n in get_model_pk_names(self._model)]
+        keys = [tuple(self._identifier_values(i).values()) for i in identifiers]
+        if len(columns) == 1:
+            return select(self._model).where(columns[0].in_([key[0] for key in keys]))
+
+        # A NULL never matches in an IN. The other keys use it because SQLite
+        # refuses an OR of 1,000 conditions
         return select(self._model).where(
-            *(getattr(self._model, name) == values[name] for name in names)
+            or_(
+                tuple_(*columns).in_([key for key in keys if None not in key]),
+                *(self._has_key(key) for key in keys if None in key),
+            )
+        )
+
+    def _has_key(self, identifier: PRIMARY_KEY) -> ColumnElement[bool]:
+        """
+        :param identifier: a primary key, in any form `Session.get()` accepts
+        :return: the condition that selects the model with this primary key
+        :raises InvalidRequestError: if the identifier doesn't match the primary
+            key
+        """
+        return and_(
+            *(
+                getattr(self._model, name) == value
+                for name, value in self._identifier_values(identifier).items()
+            )
         )
 
     def _fail_if_invalid_models(self, objects: Iterable[MODEL]) -> None:
