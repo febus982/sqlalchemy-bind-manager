@@ -230,7 +230,7 @@ class SQLAlchemyAsyncRepository(
     async def save_many(
         self,
         instances: Iterable[MODEL],
-    ) -> Iterable[MODEL]:
+    ) -> list[MODEL]:
         """Persist many models, flushing them to the database.
 
         :param instances: The mapped objects to be persisted

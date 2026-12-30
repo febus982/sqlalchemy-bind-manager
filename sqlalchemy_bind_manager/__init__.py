@@ -19,11 +19,15 @@
 #  DEALINGS IN THE SOFTWARE.
 
 from ._bind_manager import (
+    SQLAlchemyAsyncBind,
+    SQLAlchemyBind,
     SQLAlchemyBindManager,
     SQLAlchemyConfig,
 )
 
 __all__ = [
+    "SQLAlchemyAsyncBind",
+    "SQLAlchemyBind",
     "SQLAlchemyBindManager",
     "SQLAlchemyConfig",
 ]
