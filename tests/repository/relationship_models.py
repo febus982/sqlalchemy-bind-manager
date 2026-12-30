@@ -3,10 +3,11 @@
 from collections.abc import AsyncIterator
 
 from sqlalchemy import ForeignKey, String, inspect
+from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
-class Base(DeclarativeBase):
+class Base(AsyncAttrs, DeclarativeBase):
     pass
 
 
@@ -73,6 +74,23 @@ class Seat(Base):
     number: Mapped[int] = mapped_column(primary_key=True)
     book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
     book: Mapped[Book] = relationship()
+
+
+class Card(Base):
+    __tablename__ = "cards"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reader_id: Mapped[int] = mapped_column(ForeignKey("readers.id"))
+
+
+class Reader(Base):
+    """The same collection, mapped in the ways that restrict its loading."""
+
+    __tablename__ = "readers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cards: Mapped[list[Card]] = relationship(lazy="raise")
+    dynamic_cards = relationship(Card, lazy="dynamic", viewonly=True)
+    write_only_cards = relationship(Card, lazy="write_only", viewonly=True)
+    subquery_cards = relationship(Card, lazy="subquery", viewonly=True)
 
 
 def make_books() -> list[Book]:
