@@ -727,7 +727,7 @@ operation is not safe either, because a stuck task would block the exit forever.
 ///
 
 The session is closed for good after every block, so an operation left running cannot open a new
-transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, which is the minimum
+transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, below the minimum
 version of v1. If closing the session fails while an exception is already propagating, the error
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.
 

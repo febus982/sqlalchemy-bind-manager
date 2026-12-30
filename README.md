@@ -31,6 +31,12 @@ It is composed by two main components:
 pip install sqlalchemy-bind-manager
 ```
 
+To run migrations with [Alembic](https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/alembic/):
+
+```bash
+pip install "sqlalchemy-bind-manager[alembic]"
+```
+
 ## Components maturity
 
 [//]: # (https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md)
