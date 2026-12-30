@@ -206,12 +206,12 @@ class SQLAlchemyAsyncRepository(
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """
-        stmt = self._stream_query(stmt, batch_size)
         async with self._get_session() as session:
-            result = await session.stream_scalars(stmt)
+            result = await session.run_sync(self._start_stream, stmt, batch_size)
         while True:
-            async with self._get_session():
-                batch = await result.fetchmany(batch_size)
+            async with self._get_session() as session:
+                # Fetching can run queries too, for `selectinload()`
+                batch = await session.run_sync(lambda _: result.fetchmany(batch_size))
             if not batch:
                 return
             yield list(batch)
@@ -337,6 +337,9 @@ class SQLAlchemyAsyncRepository(
         With a unit of work, iterate inside the transaction. With a bind, the
         stream holds a transaction and a connection until it ends: to leave the
         loop early, use `contextlib.aclosing()`, which releases them at once.
+        Until then its models belong to that transaction, which stores their
+        changes, and `save()` and `delete()` refuse them: to change streamed
+        models, use a unit of work.
 
         Models with a collection mapped as `lazy="joined"` can't be streamed,
         because a batch could end in the middle of one: map it as

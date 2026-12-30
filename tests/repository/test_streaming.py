@@ -9,6 +9,7 @@ from contextlib import aclosing, closing
 
 import pytest
 from sqlalchemy import ForeignKey, select
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
@@ -37,6 +38,7 @@ class Book(Base):
 class Shelf(Base):
     __tablename__ = "shelves"
     id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(default="")
     boxes: Mapped[list["Box"]] = relationship(lazy="joined")
 
 
@@ -208,3 +210,27 @@ async def test_async_unit_of_work_streams_in_its_transaction(async_bind):
             if await repo.get(book.id)
         ]
     assert ids == [1, 2, 3, 4, 5]
+
+
+def test_sync_bind_streamed_models_belong_to_the_stream(sync_bind):
+    repo = ShelfRepository(bind=sync_bind)
+    repo.save(Shelf(name="old"))
+    with closing(repo.stream_with_boxes()) as stream:
+        for [shelf] in stream:
+            shelf.name = "new"
+            with pytest.raises(InvalidRequestError, match="already attached"):
+                repo.save(shelf)
+    # The stream's own transaction stored the change
+    assert repo.get(1).name == "new"
+
+
+async def test_async_bind_streamed_models_belong_to_the_stream(async_bind):
+    repo = AsyncShelfRepository(bind=async_bind)
+    await repo.save(Shelf(name="old"))
+    async with aclosing(repo.stream_with_boxes()) as stream:
+        async for [shelf] in stream:
+            shelf.name = "new"
+            with pytest.raises(InvalidRequestError, match="already attached"):
+                await repo.save(shelf)
+    # The stream's own transaction stored the change
+    assert (await repo.get(1)).name == "new"

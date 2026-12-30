@@ -29,8 +29,8 @@ from typing import (
     TypeGuard,
 )
 
-from sqlalchemy import asc, desc, func, select
-from sqlalchemy.orm import Mapper, aliased, class_mapper, lazyload
+from sqlalchemy import ScalarResult, asc, desc, func, select
+from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
 
@@ -51,6 +51,11 @@ UOW_REQUIRED_MESSAGE = (
     "or bind=, a bind from the bind manager; not a session."
 )
 
+
+# The drivers of these databases drop the unread rows of a server-side cursor, with
+# no error, when the connection runs another statement. Streams read all the rows
+# at once there, and only create the models in batches.
+UNBUFFERED_DIALECTS = {"mysql", "mariadb"}
 
 # Set on the wrappers of public methods, so that they are not wrapped again
 WRAPPED_MARK = "__sqlalchemy_bind_manager_wrapped__"
@@ -232,18 +237,24 @@ class BaseRepository(Generic[MODEL], ABC):
 
         return stmt
 
-    def _stream_query(self, stmt: Select, batch_size: int) -> Select:
-        """Makes a query load its results in batches, instead of all at once.
+    @staticmethod
+    def _start_stream(
+        session: Session, stmt: Select, batch_size: int
+    ) -> ScalarResult[Any]:
+        """Runs a query whose results are loaded in batches, not all at once.
 
-        :param stmt: a Select statement
+        :param session: the session to run the query in
+        :param stmt: a select of a single model or column
         :param batch_size: Number of results in each batch
-        :return: The query, with the batch size set
+        :return: The result, to read with `fetchmany(batch_size)`
         :raises ValueError: if `batch_size` is lower than 1
         """
         if batch_size < 1:
             # Fetching 0 results would look like the end of the stream
             raise ValueError("batch_size must be at least 1.")
-        return stmt.execution_options(yield_per=batch_size)
+        if session.get_bind().dialect.name in UNBUFFERED_DIALECTS:
+            return session.scalars(stmt).yield_per(batch_size)
+        return session.scalars(stmt, execution_options={"yield_per": batch_size})
 
     def _count_query(
         self,

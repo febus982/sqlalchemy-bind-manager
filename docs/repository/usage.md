@@ -78,8 +78,9 @@ instead, with a transaction for each page.
 - Models with a collection mapped as `lazy="joined"` can't be streamed: a batch could end in the middle of a
   collection, so SQLAlchemy raises `InvalidRequestError`. Map it as `lazy="selectin"`, or use `selectinload()` in a
   [custom method](custom.md#methods-that-yield-results).
-- Some database drivers load the whole result in the client before returning the first row. The models are still
-  created one batch at a time.
+- On MySQL and MariaDB, all the rows are read into memory at once, and only the models are created one batch at a
+  time: their drivers can't keep a result open while other queries run. For very large tables, use
+  `cursor_paginated_find()`.
 ///
 
 ### Maximum query limit
@@ -130,14 +131,17 @@ async with aclosing(books.stream_find()) as stream:
             break
 ```
 
+While the stream is open, its models belong to its transaction: the changes made to them are stored when it ends,
+and `save()` and `delete()` refuse them. To change the models you stream, use a unit of work.
+
 Prefer a unit of work, even for code that uses only one repository: adding a second repository, a read-only block or
 a transaction that spans two calls doesn't change how the code receives it.
 
 Calling a repository built with a bind inside a unit of work block opens a second, independent transaction. Inside a
 block, use the repositories of `active_uow`.
 
-Models returned by a repository built with a bind are detached: their loaded attributes stay readable, but
-relationships that were not loaded raise when read.
+Models returned by the other methods of a repository built with a bind are detached: their loaded attributes stay
+readable, but relationships that were not loaded raise when read.
 
 ## Typing and interfaces
 

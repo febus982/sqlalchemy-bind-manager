@@ -1119,8 +1119,12 @@ async def _stream(self, stmt: Select, batch_size: int = 100) -> AsyncGenerator[l
   yields nothing, with no error.
 - Eager loading that needs the whole result, `joinedload()` of a collection or `subqueryload()`, raises
   SQLAlchemy's `InvalidRequestError`. `selectinload()` works, one query per batch.
-- Whether the rows are also streamed from the database depends on the driver: some load the whole
-  result in the client, whatever the batch size.
+- With a bind, the streamed models belong to the stream's transaction until it ends. It stores their
+  changes, and `save()` and `delete()`, which run in transactions of their own, refuse them. To change
+  streamed models, use a unit of work.
+- On MySQL and MariaDB, the client reads all the rows at once, and only the models are created in
+  batches. Their drivers drop the unread rows of a server-side cursor when the connection runs another
+  statement, so the stream would end early with no error, even when only `selectinload()` runs one.
 
 Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, so the transaction would stay
 marked as in use while nothing is running. The next operation, or the end of the block, could then raise
