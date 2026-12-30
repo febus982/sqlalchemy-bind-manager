@@ -293,7 +293,8 @@ class BookModel(Base):
 Inside a synchronous block, relationships load lazily as in plain SQLAlchemy. After the block the session is closed,
 and reading a relationship that was never loaded raises `DetachedInstanceError`.
 
-`AsyncSession` can't load lazily, even inside the block: reading an unloaded relationship raises `MissingGreenlet`.
+In asynchronous code, reading an unloaded relationship raises `MissingGreenlet` even inside the block, unless you
+[await it with `AsyncAttrs`](relationships.md#asynchronous-repositories).
 
 Name the relationships you need when you read the models, with `load=["author"]`. See [Relationships](relationships.md)
 for when lazy loading can be used, and how to map each relationship.

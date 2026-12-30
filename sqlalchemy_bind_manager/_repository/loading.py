@@ -22,15 +22,10 @@ from collections.abc import Iterable
 from typing import Any
 
 from sqlalchemy import inspect
-from sqlalchemy.orm import Load, RelationshipProperty
+from sqlalchemy.orm import Load, RelationshipDirection, RelationshipProperty
 from sqlalchemy.orm.interfaces import ORMOption
 
 from ..exceptions import InvalidConfigError, UnmappedPropertyError
-
-# The values of `lazy` that load the relationship with its model. `False` is
-# another way to write "joined". "immediate" is left out: it takes an object found
-# in the session as it is, without loading the rest of the path.
-EAGER_MAPPINGS = {"joined", False, "selectin", "subquery"}
 
 # The values of `lazy` whose relationships SQLAlchemy can't load with their model
 UNLOADABLE_MAPPINGS = {"dynamic", "write_only"}
@@ -39,8 +34,8 @@ UNLOADABLE_MAPPINGS = {"dynamic", "write_only"}
 def loader_options(model: type[Any], load: Iterable[str] | None) -> list[ORMOption]:
     """
     Chooses how to load each relationship: as the mapping says, if it loads
-    it eagerly, otherwise joining single objects and selecting collections
-    with one more query.
+    it eagerly, otherwise joining the objects that the model has a foreign key
+    to, and selecting the others with one more query.
 
     :param model: the mapped class the query returns
     :param load: names of relationships, or paths such as `author.publisher`
@@ -57,14 +52,26 @@ def _path_option(model: type[Any], path: str) -> Load:
     for name in path.split("."):
         relationship = _relationship(entity, name, path)
         attribute = getattr(entity, name)
-        if relationship.lazy in EAGER_MAPPINGS:
-            option = option.defaultload(attribute)
-        elif relationship.uselist:
-            option = option.selectinload(attribute)
-        else:
+        # Eager mappings are named too: SQLAlchemy ignores them when they lead
+        # back to a model already in the path. `False` means "joined".
+        if relationship.lazy in ("joined", False):
             option = option.joinedload(attribute)
+        elif relationship.lazy == "subquery":
+            option = option.subqueryload(attribute)
+        elif relationship.lazy != "selectin" and _is_many_to_one(relationship):
+            option = option.joinedload(attribute)
+        else:
+            option = option.selectinload(attribute)
         entity = relationship.entity.entity
     return option
+
+
+def _is_many_to_one(relationship: RelationshipProperty[Any]) -> bool:
+    """
+    :return: True if at most one row can match, so that a join never repeats
+        the model. `uselist=False` is not enough: it takes one of several rows
+    """
+    return relationship.direction is RelationshipDirection.MANYTOONE
 
 
 def _relationship(entity: Any, name: str, path: str) -> RelationshipProperty[Any]:

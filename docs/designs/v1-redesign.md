@@ -410,10 +410,17 @@ The mapping decides the strategy, separately for each name in a path:
 
 | The relationship is mapped as | Strategy |
 |---|---|
-| `lazy="joined"`, `"selectin"` or `"subquery"` | the one of the mapping: naming it changes nothing |
-| anything else, such as `"select"`, the default, `"raise"` or `"immediate"`, to a single object | `joinedload()` |
-| the same, to a collection | `selectinload()` |
+| `lazy="joined"`, `"selectin"` or `"subquery"` | the one of the mapping |
+| anything else, such as `"select"`, the default, `"raise"` or `"immediate"`, to an object the model has a foreign key to | `joinedload()` |
+| the same, to a collection, or to a single object that has the foreign key | `selectinload()` |
 | `lazy="dynamic"` or `"write_only"` | none: it raises `InvalidConfigError`, because SQLAlchemy can't load them eagerly |
+
+An eager mapping is still named in the query, because SQLAlchemy ignores it when it leads back to a model
+already in the path: a `parent` of the same class, or the `books` of a book's author.
+
+A single object that has the foreign key, `uselist=False`, is not joined, because several rows can match
+it, such as the latest order of a customer. The join would repeat the customer, and push others out of
+the page. A real one-to-one relationship read from that side costs one more query.
 
 `"immediate"` is not kept, because it takes an object already in the session as it is: for
 `"author.publisher"`, it would skip the publisher with no error.
@@ -468,7 +475,7 @@ main query:
 | `tags` | 1 query, 500 rows | 2 queries, 50 rows |
 | `tags` and `reviews` | 1 query, 5000 rows | 3 queries, 50 rows |
 
-Joining a single object saves a query and adds no rows. Joining collections multiplies the rows, and
+Joining an object the model has a foreign key to saves a query and adds no rows. Joining collections multiplies the rows, and
 can't be streamed. A join is worse for a large object shared by many rows, because its columns are sent
 again with each one: use a custom method there. `lazy=` can't express "join it, but only when asked",
 because it applies to every query.

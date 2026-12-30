@@ -59,8 +59,8 @@ async with uow.transaction(read_only=True) as active_uow:
     book = await active_uow.books.get(1, load=["author"])
 ```
 
-Relationships that are not loaded can't be read after the transaction, nor in asynchronous code. See
-[Relationships](relationships.md).
+Relationships that are not loaded can't be read after the transaction. In asynchronous code, reading them inside it
+needs an `await`. See [Relationships](relationships.md).
 
 `find()` loads all its results in memory. To read more than fits, use `stream_find()`, see
 [Read large results](streaming.md).

@@ -84,8 +84,8 @@ where lazy loading works. `load=` still loads them.
 |---|---|---|
 | to a single object, needed sometimes | the default, or `lazy="raise"` | joins it to the query |
 | to a collection, needed sometimes | the default, or `lazy="raise"` | runs one more query, as `selectinload()` |
-| to a single object, needed every time | `lazy="joined"` | nothing: it is already loaded |
-| to a collection, needed every time | `lazy="selectin"` | nothing: it is already loaded |
+| to a single object, needed every time | `lazy="joined"` | nothing more, except [below](#relationships-that-lead-back) |
+| to a collection, needed every time | `lazy="selectin"` | nothing more, except [below](#relationships-that-lead-back) |
 | to a collection too large to load | `lazy="write_only"` | refuses it: [query it](#collections-too-large-to-load) |
 
 ```python
@@ -103,6 +103,21 @@ Here every book comes with its author, and with its tags only when `load=["tags"
 
 An eager mapping, `"joined"` or `"selectin"`, applies to every query of the model, also where nobody reads the
 relationship. Start with the default, and use `load=` where the data is needed.
+
+"Single object" means that the model has the foreign key, as a book has an `author_id`. When the other model has it, and
+the relationship is mapped with `uselist=False`, such as the latest order of a customer, treat it as a collection:
+`load=` runs one more query, and `lazy="selectin"` is the recommended eager mapping. Several rows could match, and a
+join would repeat the customer for each one, so pages would miss other customers.
+
+### Relationships that lead back
+
+SQLAlchemy ignores an eager mapping when it leads back to a class it is already loading, or it could load for ever:
+
+- a relationship to the same class, such as the `parent` of a category
+- the way back of a relationship, such as the `books` of a book's author
+
+Name these in `load`, one name for each level, also when their mapping is eager: `load=["parent.parent"]`,
+`load=["author.books"]`.
 
 /// details | Why join single objects, and not collections?
     type: tip

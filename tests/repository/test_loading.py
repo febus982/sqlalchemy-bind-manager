@@ -184,6 +184,73 @@ def test_immediate_mapping_loads_through_objects_in_the_session(engine):
         assert is_loaded(city, "country")
 
 
+@pytest.mark.parametrize("lazy", ["joined", False, "selectin", "subquery"])
+def test_eager_mappings_that_return_to_a_model_in_the_path(engine, lazy):
+    """
+    SQLAlchemy stops eager mappings there, so that they don't load for ever:
+    only naming the relationship loads it.
+    """
+
+    class Mapping(DeclarativeBase):
+        pass
+
+    class Writer(Mapping):
+        __tablename__ = "writers"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        novels = relationship("Novel", lazy=lazy, back_populates="writer")
+
+    class Novel(Mapping):
+        __tablename__ = "novels"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        writer_id: Mapped[int] = mapped_column(ForeignKey("writers.id"))
+        sequel_of_id: Mapped[int | None] = mapped_column(ForeignKey("novels.id"))
+        writer = relationship(Writer, lazy=lazy, back_populates="novels")
+        sequel_of = relationship("Novel", lazy=lazy, remote_side=[id])
+
+    Mapping.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        first = Novel(id=1, writer=Writer(id=1))
+        session.add(Novel(id=2, writer=Writer(id=2), sequel_of=first))
+
+    novels, _ = read(engine, Novel, ["sequel_of", "writer.novels"])
+    assert {n.id: n.sequel_of and n.sequel_of.id for n in novels} == {1: None, 2: 1}
+    assert {n.id: [m.id for m in n.writer.novels] for n in novels} == {1: [1], 2: [2]}
+
+
+@pytest.mark.filterwarnings("ignore:Multiple rows returned with uselist=False")
+def test_single_object_without_the_foreign_key_is_selected(engine):
+    """
+    Several rows can match it, such as the latest order of a customer: a join
+    would repeat the customer, and take the place of others in a page.
+    """
+
+    class Mapping(DeclarativeBase):
+        pass
+
+    class Order(Mapping):
+        __tablename__ = "orders"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+
+    class Customer(Mapping):
+        __tablename__ = "customers"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        latest = relationship(Order, uselist=False, order_by=Order.id.desc())
+
+    Mapping.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        session.add_all([Customer(id=n) for n in (1, 2, 3)])
+        session.flush()
+        session.add_all([Order(customer_id=n) for n in (1, 1, 2, 2, 3)])
+
+    with Session(engine) as session:
+        options = loader_options(Customer, ["latest"])
+        stmt = select(Customer).options(*options).order_by(Customer.id).limit(2)
+        customers = session.scalars(stmt).unique().all()
+        assert [customer.id for customer in customers] == [1, 2]
+        assert all(is_loaded(customer, "latest") for customer in customers)
+
+
 @pytest.mark.parametrize(
     "load", [["autor"], ["author.nope"], ["author_id"], [""], ["author."], "author"]
 )
