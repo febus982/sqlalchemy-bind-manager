@@ -346,7 +346,7 @@ class SQLAlchemyAsyncRepository(Generic[MODEL], BaseRepository[MODEL]):
             await session.flush()
         return instance
 
-    async def save_many(self, instances: Iterable[MODEL]) -> Iterable[MODEL]:
+    async def save_many(self, instances: Iterable[MODEL]) -> list[MODEL]:
         instances = list(instances)         # validation would consume a generator
         ...
 ```

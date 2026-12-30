@@ -54,17 +54,35 @@ class SQLAlchemyConfig(BaseModel):
 
 
 class SQLAlchemyBind(BaseModel):
+    """
+    Synchronous bind, returned by ``SQLAlchemyBindManager.get_sync_bind()``
+    """
+
     engine: Engine
+    """The initialised SQLAlchemy ``Engine``"""
+
     session_class: sessionmaker[Session]
+    """The session factory, a ``sessionmaker``"""
+
     metadata: MetaData | None = None
+    """The ``MetaData`` provided to the manager for this bind, or ``None``"""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
 class SQLAlchemyAsyncBind(BaseModel):
+    """
+    Asynchronous bind, returned by ``SQLAlchemyBindManager.get_async_bind()``
+    """
+
     engine: AsyncEngine
+    """The initialised SQLAlchemy ``AsyncEngine``"""
+
     session_class: async_sessionmaker[AsyncSession]
+    """The session factory, an ``async_sessionmaker``"""
+
     metadata: MetaData | None = None
+    """The ``MetaData`` provided to the manager for this bind, or ``None``"""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
