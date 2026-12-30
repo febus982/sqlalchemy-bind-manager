@@ -3,7 +3,17 @@
   "extends": [
     "config:recommended"
   ],
+  "lockFileMaintenance": {
+    "enabled": true
+  },
   "packageRules": [
+    {
+      "description": "Python versions are always updated manually",
+      "matchDepNames": [
+        "python"
+      ],
+      "enabled": false
+    },
     {
       "groupName": "all non-major dependencies",
       "groupSlug": "all-minor-patch",
