@@ -486,6 +486,70 @@ again with each one: use a custom method there. `lazy=` can't express "join it, 
 because it applies to every query.
 ///
 
+#### Composite primary keys
+
+`get()` accepts composite keys, so `get_many()` accepts the same identifiers: a value, a tuple in the order
+of the key, or a dictionary by attribute name. Both read them with the same function, so a malformed
+one raises the same `InvalidRequestError`, before any query runs.
+
+| Key | Condition of `get_many()` |
+|---|---|
+| One column | `id IN (1, 2)` |
+| Composite | `(a, b) IN ((1, 2), (3, 4))`, built with `tuple_()` |
+| Composite, with a `None` in the identifier | `a = 1 AND b IS NULL`, joined to the others with `OR` |
+
+A `NULL` never matches inside an `IN`, so identifiers that contain a `None` need a condition of their own.
+They are rare: the database must allow a `NULL` in a primary key, as SQLite does, or the model must be
+mapped to a view. No identifiers return no models.
+
+Cursor pages have a problem with the same rows. They select the models by joining the page on the primary key,
+and `NULL = NULL` is not true, so a row with a `NULL` in its key is missing from the page, with no error.
+The nullable columns of the key are compared with `is_not_distinct_from()`, and the others still with
+`=`, so the query of most models doesn't change.
+
+`cursor_paginated_find()` without a cursor still refuses composite keys with a `NotImplementedError`,
+because a `CursorReference` has a single column: continuing after `order_id = 7` would skip the other lines of
+order 7. The error says to pass a `CursorReference` on a unique column. For the first page, its value is
+one lower than all the values in the column. This is temporary:
+[#186](https://github.com/febus982/sqlalchemy-bind-manager/issues/186) replaces cursor references with
+opaque cursors that hold every ordering column.
+
+`get_model_pk_names()` is the only function that reads the key of a model. `_model_pk()` keeps returning
+one name, because custom repositories use it as a string, and refuses composite keys.
+
+Out of scope: opaque cursors, `order_by` in cursor pages, and splitting a long list of identifiers into
+several queries.
+
+The queries are tested on SQLite, PostgreSQL and MySQL, on sync and async repositories, with and without
+`load`. The rows with a `NULL` in the key are tested on SQLite, because PostgreSQL and MySQL refuse them in
+a primary key.
+
+/// details | Why `tuple_()`, and not `OR`?
+    type: tip
+
+An `OR` of `AND` conditions also works on databases without row values, such as SQL Server, but it fails on
+SQLite with a long list. Measured on SQLAlchemy 2.1.10, with an `(int, UUID)` key and 20,000 rows, the best of 3 runs:
+
+| Database | Keys | `tuple_().in_()` | `OR` |
+|---|---|---|---|
+| SQLite 3.50 | 900 | 2.2 ms | 13.2 ms |
+| SQLite 3.50 | 1100 | 2.7 ms | error: expression tree is too large |
+| PostgreSQL 17 | 5000 | 122.8 ms | 203.4 ms |
+| MySQL 8.4 | 5000 | 37.2 ms | 1690.5 ms |
+
+With two keys, all three databases use the index of the primary key for `tuple_().in_()`. The cost is that `get_many()`
+with a composite key doesn't work on databases without row values.
+///
+
+/// details | Why not support composite keys in cursors now?
+    type: tip
+
+| Alternative | Why not |
+|---|---|
+| Several columns in `CursorReference` | It changes the type of a public class, and #186 would change it again |
+| Opaque cursors in the same change | They change the pagination of every model, not only of those with a composite key |
+///
+
 #### Repositories built with a bind
 
 A repository can be built with `bind=` instead of a unit of work, when each call is a complete
