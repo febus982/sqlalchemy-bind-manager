@@ -29,7 +29,7 @@ from typing import (
     TypeGuard,
 )
 
-from sqlalchemy import ScalarResult, asc, desc, func, select
+from sqlalchemy import asc, desc, func, select
 from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
@@ -238,23 +238,22 @@ class BaseRepository(Generic[MODEL], ABC):
         return stmt
 
     @staticmethod
-    def _start_stream(
-        session: Session, stmt: Select, batch_size: int
-    ) -> ScalarResult[Any]:
-        """Runs a query whose results are loaded in batches, not all at once.
-
-        :param session: the session to run the query in
-        :param stmt: a select of a single model or column
-        :param batch_size: Number of results in each batch
-        :return: The result, to read with `fetchmany(batch_size)`
-        :raises ValueError: if `batch_size` is lower than 1
+    def _check_batch_size(batch_size: int) -> None:
+        """
+        :param batch_size: Number of results in each batch of a stream
+        :raises ValueError: if it is lower than 1
         """
         if batch_size < 1:
             # Fetching 0 results would look like the end of the stream
             raise ValueError("batch_size must be at least 1.")
-        if session.get_bind().dialect.name in UNBUFFERED_DIALECTS:
-            return session.scalars(stmt).yield_per(batch_size)
-        return session.scalars(stmt, execution_options={"yield_per": batch_size})
+
+    @staticmethod
+    def _drops_unread_rows(session: Session) -> bool:
+        """
+        :param session: `session.sync_session` for async sessions
+        :return: True if streams can't use a server-side cursor
+        """
+        return session.get_bind().dialect.name in UNBUFFERED_DIALECTS
 
     def _count_query(
         self,

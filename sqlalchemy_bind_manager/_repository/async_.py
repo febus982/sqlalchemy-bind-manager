@@ -31,7 +31,7 @@ from typing import (
 )
 
 from sqlalchemy import Select, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncResult, AsyncScalarResult, AsyncSession
 
 from .._bind_manager import SQLAlchemyAsyncBind
 from .._unit_of_work.async_ import AsyncUnitOfWork
@@ -189,6 +189,26 @@ class SQLAlchemyAsyncRepository(
             bound._uow, bound._bind = active_uow, None
             yield bound
 
+    async def _start_stream(
+        self, session: AsyncSession, stmt: Select, batch_size: int
+    ) -> AsyncScalarResult[Any]:
+        """
+        Runs a query whose results are loaded in batches, with a server-side
+        cursor where the driver supports it.
+
+        :param session: the session to run the query in
+        :param stmt: a select of a single model or column
+        :param batch_size: Number of results in each batch
+        :return: The result, to read with `fetchmany(batch_size)`
+        """
+        if self._drops_unread_rows(session.sync_session):
+            # `stream_scalars()` always asks for a server-side cursor
+            result = await session.execute(stmt)
+            return AsyncResult(result).scalars().yield_per(batch_size)
+        return await session.stream_scalars(
+            stmt, execution_options={"yield_per": batch_size}
+        )
+
     async def _stream(
         self, stmt: Select, batch_size: int = 100
     ) -> AsyncGenerator[list[Any], None]:
@@ -206,12 +226,12 @@ class SQLAlchemyAsyncRepository(
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """
+        self._check_batch_size(batch_size)
         async with self._get_session() as session:
-            result = await session.run_sync(self._start_stream, stmt, batch_size)
+            result = await self._start_stream(session, stmt, batch_size)
         while True:
-            async with self._get_session() as session:
-                # Fetching can run queries too, for `selectinload()`
-                batch = await session.run_sync(lambda _: result.fetchmany(batch_size))
+            async with self._get_session():
+                batch = await result.fetchmany(batch_size)
             if not batch:
                 return
             yield list(batch)

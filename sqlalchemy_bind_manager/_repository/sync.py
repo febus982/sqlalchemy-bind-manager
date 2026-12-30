@@ -30,7 +30,7 @@ from typing import (
     Self,
 )
 
-from sqlalchemy import Select, select
+from sqlalchemy import ScalarResult, Select, select
 from sqlalchemy.orm import Session
 
 from .._bind_manager import SQLAlchemyBind
@@ -182,6 +182,22 @@ class SQLAlchemyRepository(
             bound._uow, bound._bind = active_uow, None
             yield bound
 
+    def _start_stream(
+        self, session: Session, stmt: Select, batch_size: int
+    ) -> ScalarResult[Any]:
+        """
+        Runs a query whose results are loaded in batches, with a server-side
+        cursor where the driver supports it.
+
+        :param session: the session to run the query in
+        :param stmt: a select of a single model or column
+        :param batch_size: Number of results in each batch
+        :return: The result, to read with `fetchmany(batch_size)`
+        """
+        if self._drops_unread_rows(session):
+            return session.scalars(stmt).yield_per(batch_size)
+        return session.scalars(stmt, execution_options={"yield_per": batch_size})
+
     def _stream(
         self, stmt: Select, batch_size: int = 100
     ) -> Generator[list[Any], None, None]:
@@ -199,6 +215,7 @@ class SQLAlchemyRepository(
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
         """
+        self._check_batch_size(batch_size)
         with self._get_session() as session:
             result = self._start_stream(session, stmt, batch_size)
         while True:
