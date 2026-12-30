@@ -54,6 +54,10 @@ async def check(manager: SQLAlchemyBindManager) -> None:
     assert_type(books.stream_find(), Generator[list[BookModel], None, None])
     assert_type(sync_iface.stream_find(), Generator[list[BookModel], None, None])
 
+    assert_type(sync_iface.get(1, load=["author"]), BookModel)
+    assert_type(sync_iface.get_many([1], load=["author"]), list[BookModel])
+    assert_type(sync_iface.find(load=["author"]), list[BookModel])
+
     async_books = SQLAlchemyAsyncRepository(model_class=BookModel, bind=async_bind)
     assert_type(await async_books.get(1), BookModel)
     assert_type(await async_books.save_many([BookModel()]), list[BookModel])
@@ -62,7 +66,13 @@ async def check(manager: SQLAlchemyBindManager) -> None:
     assert_type(async_books.stream_find(), AsyncGenerator[list[BookModel], None])
     assert_type(async_iface.stream_find(), AsyncGenerator[list[BookModel], None])
 
+    assert_type(await async_iface.get(1, load=["author"]), BookModel)
+    assert_type(await async_iface.get_many([1], load=["author"]), list[BookModel])
+    assert_type(await async_iface.find(load=["author"]), list[BookModel])
+
     assert_type(await BookRepository(bind=async_bind).get(1), BookModel)
+    # Keyword-only
+    await async_books.get(1, ["author"])  # type: ignore[call-arg]
 
     # A bind of the wrong kind
     SQLAlchemyRepository(model_class=BookModel, bind=async_bind)  # type: ignore[arg-type]

@@ -30,6 +30,7 @@ from typing import (
 )
 
 from sqlalchemy import and_, asc, desc, func, select
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
@@ -42,6 +43,7 @@ from sqlalchemy_bind_manager.exceptions import (
 
 from .common import (
     MODEL,
+    PRIMARY_KEY,
     CursorReference,
     get_model_pk_name,
 )
@@ -161,7 +163,6 @@ class BaseRepository(Generic[MODEL], ABC):
         :type search_params: Mapping[str, Any]
         :return: The filtered query
         """
-        # TODO: Add support for relationship eager load
         for k, v in search_params.items():
             """
             This acts as a TypeGuard but using TypeGuard typing would break
@@ -434,6 +435,28 @@ class BaseRepository(Generic[MODEL], ABC):
         """
         mapper: Mapper = class_mapper(self._model)
         return [mapper.get_property_by_column(c).key for c in mapper.primary_key]
+
+    def _get_query(self, identifier: PRIMARY_KEY) -> Select:
+        """
+        :param identifier: a primary key, in any form `Session.get()` accepts
+        :return: the query of the model with this primary key
+        :raises InvalidRequestError: if the identifier doesn't match the primary
+            key, as `Session.get()` does
+        """
+        names = self._primary_key_attributes()
+        if isinstance(identifier, dict):
+            values = identifier
+        else:
+            keys = identifier if isinstance(identifier, (tuple, list)) else [identifier]
+            values = dict(zip(names, keys)) if len(keys) == len(names) else {}
+        if values.keys() != set(names):
+            raise InvalidRequestError(
+                f"Identifier {identifier!r} doesn't match the primary key of"
+                f" model `{self._model}`: {', '.join(names)}"
+            )
+        return select(self._model).where(
+            *(getattr(self._model, name) == values[name] for name in names)
+        )
 
     def _fail_if_invalid_models(self, objects: Iterable[MODEL]) -> None:
         if any(not isinstance(x, self._model) for x in objects):

@@ -50,6 +50,7 @@ from .common import (
     CursorReference,
     PaginatedResult,
 )
+from .loading import loader_options
 from .result_presenters import CursorPaginatedResultPresenter, PaginatedResultPresenter
 
 
@@ -229,27 +230,50 @@ class SQLAlchemyRepository(
                 return
             yield list(batch)
 
-    def get(self, identifier: PRIMARY_KEY) -> MODEL:
+    def get(
+        self, identifier: PRIMARY_KEY, *, load: Iterable[str] | None = None
+    ) -> MODEL:
         """Get a model by primary key.
 
         :param identifier: The primary key
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
+        options = loader_options(self._model, load)
         with self._use_session() as session:
-            model = session.get(self._model, identifier)
+            if options:
+                # `session.get()` ignores the options for a model that is
+                # already in the session
+                stmt = self._get_query(identifier).options(*options)
+                model = session.execute(stmt).scalars().unique().one_or_none()
+            else:
+                model = session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
         return model
 
-    def get_many(self, identifiers: Iterable[PRIMARY_KEY]) -> list[MODEL]:
+    def get_many(
+        self, identifiers: Iterable[PRIMARY_KEY], *, load: Iterable[str] | None = None
+    ) -> list[MODEL]:
         """Get a list of models by primary keys.
 
         :param identifiers: A list of primary keys
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A list of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
-        stmt = select(self._model).where(
-            getattr(self._model, self._model_pk()).in_(identifiers)
+        stmt = (
+            select(self._model)
+            .where(getattr(self._model, self._model_pk()).in_(identifiers))
+            .options(*loader_options(self._model, load))
         )
 
         with self._use_session() as session:
@@ -306,6 +330,8 @@ class SQLAlchemyRepository(
         self,
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> list[MODEL]:
         """Find models using filters.
 
@@ -322,9 +348,16 @@ class SQLAlchemyRepository(
 
         :param search_params: A mapping containing equality filters
         :param order_by:
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
-        stmt = self._find_query(search_params, order_by)
+        stmt = self._find_query(search_params, order_by).options(
+            *loader_options(self._model, load)
+        )
 
         with self._use_session() as session:
             result = session.execute(stmt)
@@ -335,6 +368,8 @@ class SQLAlchemyRepository(
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
         batch_size: int = 100,
+        *,
+        load: Iterable[str] | None = None,
     ) -> Generator[list[MODEL], None, None]:
         """Find models using filters, like `find()`, and yield them in lists, without
         loading them all at once. The lists come from a single query.
@@ -353,17 +388,26 @@ class SQLAlchemyRepository(
 
         Models with a collection mapped as `lazy="joined"` can't be streamed,
         because a batch could end in the middle of one: map it as
-        `lazy="selectin"`, or write a custom method that uses `selectinload()`.
+        `lazy="selectin"`, or leave the default and name it in `load`.
 
         :param search_params: A mapping containing equality filters
         :param order_by:
         :param batch_size: Number of models in each list. The last one can be
             shorter
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A generator of lists of models, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
+        :raises UnmappedPropertyError: when the iteration starts, if a name in
+            `load` is not a relationship
+        :raises InvalidConfigError: when the iteration starts, if a
+            relationship in `load` is mapped as `lazy="dynamic"` or
+            `lazy="write_only"`
         """
-        stmt = self._find_query(search_params, order_by)
+        stmt = self._find_query(search_params, order_by).options(
+            *loader_options(self._model, load)
+        )
         yield from self._stream(stmt, batch_size)
 
     def paginated_find(
@@ -372,6 +416,8 @@ class SQLAlchemyRepository(
         page: int = 1,
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> PaginatedResult[MODEL]:
         """Find models using filters and limit/offset pagination. Returned results
         do include pagination metadata.
@@ -394,15 +440,23 @@ class SQLAlchemyRepository(
         :param page: Page to retrieve
         :param search_params: A mapping containing equality filters
         :param order_by:
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
+        options = loader_options(self._model, load)
         find_stmt = self._find_query(search_params, order_by)
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
         with self._use_session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
-            result_items = list(session.execute(paginated_stmt).scalars().unique())
+            result_items = list(
+                session.execute(paginated_stmt.options(*options)).scalars().unique()
+            )
 
         return PaginatedResultPresenter.build_result(
             result_items=result_items,
@@ -417,6 +471,8 @@ class SQLAlchemyRepository(
         cursor_reference: CursorReference | None = None,
         is_before_cursor: bool = False,
         search_params: Mapping[str, Any] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> CursorPaginatedResult[MODEL]:
         """Find models using filters and cursor based pagination. Returned results
         do include pagination metadata.
@@ -438,8 +494,14 @@ class SQLAlchemyRepository(
         :param is_before_cursor: If True it will return items before the cursor,
             otherwise items after
         :param search_params: A mapping containing equality filters
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
+        options = loader_options(self._model, load)
         find_stmt = self._find_query(search_params)
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._cursor_paginated_query(
@@ -451,7 +513,9 @@ class SQLAlchemyRepository(
 
         with self._use_session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
-            result_items = list(session.execute(paginated_stmt).scalars().unique())
+            result_items = list(
+                session.execute(paginated_stmt.options(*options)).scalars().unique()
+            )
 
         return CursorPaginatedResultPresenter.build_result(
             result_items=result_items,
