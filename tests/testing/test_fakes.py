@@ -245,6 +245,21 @@ async def test_return_values_are_left_to_the_test(make_fake, sync_async_wrapper)
 # Stand-ins
 
 
+async def test_streams_yield_the_given_lists(make_fake, transaction, is_async):
+    fake = make_fake()
+    books = [BookModel(book_id=1)]
+    stream_find = fake.repos.books.stream_find
+    async with transaction(fake.uow) as active_uow:
+        if is_async:
+            stream_find.return_value.__aiter__.return_value = [books]
+            stream = active_uow.books.stream_find(batch_size=10)
+            assert [batch async for batch in stream] == [books]
+        else:
+            stream_find.return_value = [books]
+            assert list(active_uow.books.stream_find(batch_size=10)) == [books]
+    stream_find.assert_called_once_with(batch_size=10)
+
+
 async def test_stand_in_replaces_the_mock(make_fake, transaction):
     books = object()
     fake = make_fake(books=books)

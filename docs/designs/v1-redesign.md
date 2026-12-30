@@ -384,7 +384,8 @@ own, see [Repositories built with a bind](#repositories-built-with-a-bind).
 `save_many()` and `delete_many()` turn their input into a list before validating it. Today,
 validation consumes a generator, so nothing is saved or deleted and no error is raised.
 
-`SQLAlchemyRepositoryInterface` and `SQLAlchemyAsyncRepositoryInterface` are unchanged.
+`SQLAlchemyRepositoryInterface` and `SQLAlchemyAsyncRepositoryInterface` gain `stream_find()`, see
+[Methods that yield results](#methods-that-yield-results), and are otherwise unchanged.
 
 #### Repositories built with a bind
 
@@ -1063,61 +1064,98 @@ method joins the outer one: it runs on the bound copy, which doesn't open transa
 
 ### Methods that yield results
 
+`stream_find()` reads a large table without loading it all in memory. It takes the filters and the
+order of `find()`, runs one query, and yields its results as lists of `batch_size` models:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    async for books in active_uow.books.stream_find({"genre": "sci-fi"}, order_by=["title"]):
+        await search_index.add_many(books)      # or `for book in books:`
+```
+
+Custom methods stream a query of their own through the protected `_stream()`, which `stream_find()`
+uses too:
+
+```python
+class LoanRepository(SQLAlchemyAsyncRepository[LoanModel]):
+    _model = LoanModel
+
+    async def stream_overdue(self) -> AsyncGenerator[list[LoanModel], None]:
+        async for loans in self._stream(select(LoanModel).where(LoanModel.due < func.now())):
+            yield loans
+```
+
+The signatures, where the sync ones are plain generators returning `Generator`:
+
+```python
+async def stream_find(
+    self,
+    search_params: Mapping[str, Any] | None = None,
+    order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+    batch_size: int = 100,
+) -> AsyncGenerator[list[MODEL], None]: ...
+
+async def _stream(self, stmt: Select, batch_size: int = 100) -> AsyncGenerator[list[Any], None]: ...
+```
+
+- `_stream()` doesn't infer the type of the results, so custom methods annotate what they yield. The
+  type of `select(BookModel)` is `Select[tuple[BookModel]]` in SQLAlchemy 2.0 and `Select[BookModel]`
+  in 2.1, and no single annotation accepts both.
+
+- Every list has `batch_size` items, except the last one, which can be shorter. No list is empty: a
+  query with no results yields nothing.
+- `_stream()` marks the transaction as in use only while it runs the query or fetches a batch, never
+  while it yields. Between two lists, other operations and other tasks can use the transaction.
+- They are annotated as generators, not iterators, because type checkers reject `closing()` and
+  `aclosing()` on an iterator, which has no `close()`.
+- `stream_find()` is added to both repository interfaces. In the async one it is declared with `def`,
+  not `async def`, because calling an async generator returns the iterator without awaiting.
+- With a unit of work, the stream runs in the caller's transaction. Fetching a batch after the block
+  raises `NoActiveTransactionError`.
+- With a bind, the stream holds one transaction, and one connection, until the loop ends. A caller
+  that leaves the loop early uses `contextlib.aclosing()`, or `closing()` for the sync version, so that
+  the connection is returned at once rather than when the generator is garbage-collected.
+- A `batch_size` lower than 1 raises `ValueError`, when the iteration starts. Without the check, 0
+  yields nothing, with no error.
+- Eager loading that needs the whole result, `joinedload()` of a collection or `subqueryload()`, raises
+  SQLAlchemy's `InvalidRequestError`. `selectinload()` works, one query per batch.
+- With a bind, the streamed models belong to the stream's transaction until it ends. It stores their
+  changes, and `save()` and `delete()`, which run in transactions of their own, refuse them. To change
+  streamed models, use a unit of work.
+- On MySQL and MariaDB, the client reads all the rows at once, and only the models are created in
+  batches. Their drivers drop the unread rows of a server-side cursor when the connection runs another
+  statement, so the stream would end early with no error, even when only `selectinload()` runs one.
+
 Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, so the transaction would stay
 marked as in use while nothing is running. The next operation, or the end of the block, could then raise
-a false `ConcurrentSessionError`. This applies to any `yield`, whether the query is streamed or not.
+a false `ConcurrentSessionError`. Nothing enforces this rule: `_stream()` is there so that custom
+methods don't need to yield inside the block.
 
-Hold the session only while the method uses it, and yield outside it. With a bind, a public
-generator method runs in a transaction that lasts until the generator ends or is closed, so the
-result stays readable between the blocks:
+/// details | Why one streaming method, and not a streaming mode for every read?
+    type: tip
 
-```python
-class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
-    _model = BookModel
+Only `find()` has a result of unlimited size. A page has at most `_max_query_limit` models, 50 by
+default, and the cursors in its metadata need the first and the last one. `get_many()` returns at most
+one model per identifier, which the caller already holds.
 
-    async def stream_all(self, batch_size: int = 100) -> AsyncIterator[BookModel]:
-        async with self._get_session() as session:
-            result = await session.stream_scalars(self._find_query())
-        while True:
-            async with self._get_session():
-                books = await result.fetchmany(batch_size)
-            if not books:
-                return
-            for book in books:
-                yield book  # not in use: the caller can pause or stop here
-```
+| Alternative | Why not |
+|---|---|
+| A flag, `find(stream=True)` | With a bind, the transaction ends when `find()` returns, before the rows are read. It needs a special case in the wrapper and overloads in every class and interface, and async callers write `async for book in await repo.find(stream=True)` |
+| A view with the same methods, `repo.streaming.find()` | To be typed, it declares every method again, and custom methods are written twice |
+| A guard that ignores an owner that is a finished task or a dead thread | It doesn't help while the task that paused the generator is alive, and a generator that resumes could run unguarded |
+| Yielding single models | Code that needs a whole batch, such as a bulk API call, has to group them again. Code that handles one model at a time only adds a `for` loop over the list |
+///
 
-With `books = async_repository(BookRepository)` on the unit of work, the caller iterates inside
-the transaction:
+/// details | When is pagination better than streaming?
+    type: tip
 
-```python
-async with uow.transaction() as active_uow:
-    async for book in active_uow.books.stream_all():
-        if book.title == "Dune":
-            break
-```
+Both keep one batch in memory. A stream runs one query, and all its results come from it. Pagination
+runs two queries per page, and `paginated_find()` can skip or repeat models that others add or delete
+in the meantime, depending on the isolation level.
 
-With a repository built with a bind, the method holds one transaction, and one connection, until
-the loop ends. A caller that leaves the loop early closes the generator, so that the connection
-is returned at once rather than when the generator is garbage-collected:
-
-```python
-books = BookRepository(bind=sa_manager.get_async_bind())
-
-async with aclosing(books.stream_all()) as stream:
-    async for book in stream:
-        if book.title == "Dune":
-            break
-```
-
-The sync version uses `session.scalars()`, with `.execution_options(yield_per=batch_size)` on the
-query so that the rows are not all loaded at once, and `contextlib.closing()`. Fetching a batch
-after the block raises `NoActiveTransactionError`. When the result is small, return a list instead.
-
-/// note | Future improvement
-
-The library does not provide a streaming method yet, and nothing enforces this rule. Both are tracked in
-[#146](https://github.com/febus982/sqlalchemy-bind-manager/issues/146).
+A stream keeps its transaction and its connection until it ends. When each batch is slow to process,
+or must be committed on its own, or the work must resume after a failure, use
+`cursor_paginated_find()` on a unique column, with a transaction for each page.
 ///
 
 ## Breaking changes

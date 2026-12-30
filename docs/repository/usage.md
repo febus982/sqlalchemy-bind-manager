@@ -33,6 +33,7 @@ async with uow.transaction() as active_uow:
 | `delete(instance)` | delete a model |
 | `delete_many(instances)` | delete several models |
 | `find(search_params, order_by)` | return the models matching the filters, in the given order |
+| `stream_find(search_params, order_by, batch_size)` | yield the same models as `find()` in lists, without loading them all at once |
 | `paginated_find(items_per_page, page, search_params, order_by)` | return one page of results, with the page information |
 | `cursor_paginated_find(items_per_page, cursor_reference, is_before_cursor, search_params)` | return the results before or after a `CursorReference`, with the cursor information |
 
@@ -51,6 +52,9 @@ async with uow.transaction(read_only=True) as active_uow:
     )
 ```
 
+`find()` loads all its results in memory. To read more than fits, use `stream_find()`, see
+[Read large results](streaming.md).
+
 ### Maximum query limit
 
 Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. Override
@@ -62,7 +66,7 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _max_query_limit = 2000
 ```
 
-The limit does not apply to `find()`, which is not paginated.
+The limit does not apply to `find()` and `stream_find()`, which are not paginated.
 
 ## Repositories built with a bind
 
@@ -87,14 +91,17 @@ This is a shortcut, for scripts or code where each call stands alone. Compared w
 | After-commit hooks, savepoints, `use_session()` | yes | no |
 | Tests without a database | [`FakeUnitOfWork`](../testing.md) | a mock of the repository |
 
+`stream_find()` is the exception: its transaction lasts until the loop ends, and its models belong to it. Read
+[Streams with a bind](streaming.md#repositories-built-with-a-bind) before using it.
+
 Prefer a unit of work, even for code that uses only one repository: adding a second repository, a read-only block or
 a transaction that spans two calls doesn't change how the code receives it.
 
 Calling a repository built with a bind inside a unit of work block opens a second, independent transaction. Inside a
 block, use the repositories of `active_uow`.
 
-Models returned by a repository built with a bind are detached: their loaded attributes stay readable, but
-relationships that were not loaded raise when read.
+Models returned by the other methods of a repository built with a bind are detached: their loaded attributes stay
+readable, but relationships that were not loaded raise when read.
 
 ## Typing and interfaces
 

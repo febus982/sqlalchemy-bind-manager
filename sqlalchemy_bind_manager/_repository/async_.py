@@ -21,7 +21,7 @@
 import copy
 import functools
 import inspect
-from collections.abc import AsyncIterator, Callable, Iterable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable, Mapping
 from contextlib import aclosing, asynccontextmanager
 from typing import (
     Any,
@@ -30,8 +30,8 @@ from typing import (
     Self,
 )
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import Select, select
+from sqlalchemy.ext.asyncio import AsyncResult, AsyncScalarResult, AsyncSession
 
 from .._bind_manager import SQLAlchemyAsyncBind
 from .._unit_of_work.async_ import AsyncUnitOfWork
@@ -189,6 +189,53 @@ class SQLAlchemyAsyncRepository(
             bound._uow, bound._bind = active_uow, None
             yield bound
 
+    async def _start_stream(
+        self, session: AsyncSession, stmt: Select, batch_size: int
+    ) -> AsyncScalarResult[Any]:
+        """
+        Runs a query whose results are loaded in batches, with a server-side
+        cursor where the driver supports it.
+
+        :param session: the session to run the query in
+        :param stmt: a select of a single model or column
+        :param batch_size: Number of results in each batch
+        :return: The result, to read with `fetchmany(batch_size)`
+        """
+        if self._drops_unread_rows(session.sync_session):
+            # `stream_scalars()` always asks for a server-side cursor
+            result = await session.execute(stmt)
+            return AsyncResult(result).scalars().yield_per(batch_size)
+        return await session.stream_scalars(
+            stmt, execution_options={"yield_per": batch_size}
+        )
+
+    async def _stream(
+        self, stmt: Select, batch_size: int = 100
+    ) -> AsyncGenerator[list[Any], None]:
+        """
+        Runs a query and yields its results in lists, holding the session only
+        while it fetches each one, so that other operations can run in between.
+
+        Call it from a public generator method: on a repository built with a
+        bind, that method's transaction is what keeps the result open.
+
+        :param stmt: a select of a single model or column
+        :param batch_size: Number of results in each list. The last one can be
+            shorter
+        :return: A generator of lists of results, never empty ones
+        :raises ValueError: when the iteration starts, if `batch_size` is lower
+            than 1
+        """
+        self._check_batch_size(batch_size)
+        async with self._get_session() as session:
+            result = await self._start_stream(session, stmt, batch_size)
+        while True:
+            async with self._get_session():
+                batch = await result.fetchmany(batch_size)
+            if not batch:
+                return
+            yield list(batch)
+
     async def get(self, identifier: PRIMARY_KEY) -> MODEL:
         """Get a model by primary key.
 
@@ -292,6 +339,43 @@ class SQLAlchemyAsyncRepository(
         async with self._get_session() as session:
             result = await session.execute(stmt)
             return [x for x in result.scalars()]
+
+    async def stream_find(
+        self,
+        search_params: Mapping[str, Any] | None = None,
+        order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        batch_size: int = 100,
+    ) -> AsyncGenerator[list[MODEL], None]:
+        """Find models using filters, like `find()`, and yield them in lists, without
+        loading them all at once. The lists come from a single query.
+
+        E.g.
+
+            async for models in stream_find({"name": "John"}, batch_size=500):
+                ...
+
+        With a unit of work, iterate inside the transaction. With a bind, the
+        stream holds a transaction and a connection until it ends: to leave the
+        loop early, use `contextlib.aclosing()`, which releases them at once.
+        Until then its models belong to that transaction, which stores their
+        changes, and `save()` and `delete()` refuse them: to change streamed
+        models, use a unit of work.
+
+        Models with a collection mapped as `lazy="joined"` can't be streamed,
+        because a batch could end in the middle of one: map it as
+        `lazy="selectin"`, or write a custom method that uses `selectinload()`.
+
+        :param search_params: A mapping containing equality filters
+        :param order_by:
+        :param batch_size: Number of models in each list. The last one can be
+            shorter
+        :return: A generator of lists of models, never empty ones
+        :raises ValueError: when the iteration starts, if `batch_size` is lower
+            than 1
+        """
+        stmt = self._find_query(search_params, order_by)
+        async for models in self._stream(stmt, batch_size):
+            yield models
 
     async def paginated_find(
         self,

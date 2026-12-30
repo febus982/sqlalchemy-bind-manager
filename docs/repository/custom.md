@@ -127,41 +127,40 @@ class AppUnitOfWork(AsyncUnitOfWork):
 
 ## Methods that yield results
 
-Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, and the transaction stays marked
-as in use while nothing runs: other tasks are refused with `ConcurrentSessionError`, and a generator left unfinished
-at the end of the block keeps the session busy after the transaction ends.
-
-Hold the session only while the method uses it, and yield outside it:
+To read a large result in batches, pass a query to `self._stream()` and yield the lists it returns:
 
 ```python
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 
 class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _model = BookModel
 
-    async def stream_all(self, batch_size: int = 100) -> AsyncIterator[BookModel]:
-        async with self._get_session() as session:
-            result = await session.stream_scalars(self._find_query())
-        while True:
-            async with self._get_session():
-                books = await result.fetchmany(batch_size)
-            if not books:
-                return
-            for book in books:
-                yield book  # the session is not in use here
+    async def stream_available(self) -> AsyncGenerator[list[BookModel], None]:
+        stmt = self._find_query({"available": True})
+        async for books in self._stream(stmt, batch_size=500):
+            yield books
 ```
 
 Iterate inside the transaction:
 
 ```python
 async with uow.transaction(read_only=True) as active_uow:
-    async for book in active_uow.books.stream_all():
+    async for books in active_uow.books.stream_available():
         ...
 ```
 
-The synchronous version uses `session.scalars()`, with `.execution_options(yield_per=batch_size)` on the query so
-that the rows are not all loaded at once. When the result is small, return a list instead.
+The query selects a single model or column. To load collections, use `selectinload()`: `joinedload()` can't be
+streamed. In a synchronous repository, the method is a plain generator: `yield from self._stream(stmt)`.
+
+Call `self._stream()` from a public method: with a bind, the transaction of that method keeps the result open. For
+filters on columns, `stream_find()` is enough. [Read large results](streaming.md) explains when to stream, and what to
+know while a stream is open: it applies to custom methods too.
+
+Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, and the transaction stays marked
+as in use while nothing runs: other tasks are refused with `ConcurrentSessionError`, and a generator left unfinished
+at the end of the block keeps the session busy after the transaction ends. `self._stream()` holds the session only while
+it fetches a batch.
 
 ## Depend on an interface
 
