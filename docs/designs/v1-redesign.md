@@ -385,7 +385,91 @@ own, see [Repositories built with a bind](#repositories-built-with-a-bind).
 validation consumes a generator, so nothing is saved or deleted and no error is raised.
 
 `SQLAlchemyRepositoryInterface` and `SQLAlchemyAsyncRepositoryInterface` gain `stream_find()`, see
-[Methods that yield results](#methods-that-yield-results), and are otherwise unchanged.
+[Methods that yield results](#methods-that-yield-results). Every method that returns models gains the
+`load` parameter, see [Loading relationships](#loading-relationships). They are otherwise unchanged.
+
+#### Loading relationships
+
+The data a caller needs must be loaded before the transaction ends, and async sessions can't load it
+lazily even before that. Every method that returns models from a query takes the names of the
+relationships to load:
+
+```python
+book = await active_uow.books.get(1, load=["author.publisher", "tags"])
+```
+
+`load: Iterable[str] | None = None` is a keyword-only parameter of `get()`, `get_many()`, `find()`,
+`stream_find()`, `paginated_find()` and `cursor_paginated_find()`, sync and async, in the repositories
+and in their interfaces. A dot loads a relationship of a related model.
+
+The caller says which data it needs, and the repository decides how to fetch it. Callers and
+interfaces contain no SQLAlchemy types, as with `search_params` and `order_by`, so a repository that
+doesn't use SQLAlchemy can implement the same interface.
+
+The mapping decides the strategy, separately for each name in a path:
+
+| The relationship is mapped as | Strategy |
+|---|---|
+| `lazy="joined"`, `"selectin"`, `"subquery"` or `"immediate"` | the one of the mapping: naming it changes nothing |
+| anything else, such as `"select"`, the default, or `"raise"`, to a single object | `joinedload()` |
+| the same, to a collection | `selectinload()` |
+| `lazy="dynamic"` or `"write_only"` | none: it raises `InvalidConfigError`, because SQLAlchemy can't load them eagerly |
+
+So `"author.awards"` joins the author, then selects the awards of all the authors with one more query.
+
+- A name that is not a relationship of the model, including a column, raises `UnmappedPropertyError`,
+  before any query runs. In `stream_find()`, it raises when the iteration starts.
+- `get()` with `load` always runs a `SELECT` by primary key. `session.get()` returns a model that is
+  already in the session without a query, and ignores the options. The `SELECT` loads what is missing on
+  that model, and keeps its unsaved changes. Without `load`, `get()` still uses `session.get()`. Both
+  accept the same identifiers, composite keys included.
+- A relationship that is already loaded is not refreshed.
+- `cursor_paginated_find()` finds the page in a subquery, then selects the models by joining it on every
+  primary key column, ordered by the cursor column. Selecting an alias of the model, as before, drops
+  the loader options with no error. The change is in `_cursor_paginated_query()`, so custom methods can
+  add options to its result too.
+- Counts ignore `load`. Pages keep their size, because collections are never joined unless the mapping
+  asks for it.
+- Every read that runs a query, except the streaming ones, calls `unique()` on the result. Without it, a
+  model with a collection mapped as `lazy="joined"` can't be read at all by `get_many()`, `find()` and
+  the paginated methods, with or without `load`.
+- `stream_find()` still refuses collections mapped as `lazy="joined"`. Everything `load` chooses by
+  itself can be streamed.
+
+Out of scope, for a [custom method](#extending-the-repository) with the loader options it needs: another
+strategy for one query, filtered collections, a subset of the columns, and relationships that only a
+subclass of the model has.
+
+/// details | Why names, and not SQLAlchemy options?
+    type: tip
+
+| Alternative | Why not |
+|---|---|
+| `options=[selectinload(BookModel.author)]` | The most flexible, but every caller has to know SQLAlchemy and the kind of each relationship, and its types enter the interfaces. Replacing the repository means changing its callers |
+| Named sets declared on the repository, `load="detail"` | Every model that needs loading needs a subclass, and a custom method does the same |
+| Custom methods only | Each one builds again the query of `get()`, `find()` or a paginated method |
+
+The cost is that type checkers can't find a wrong name, only the error at runtime can.
+///
+
+/// details | Why not one strategy for every relationship?
+    type: tip
+
+Measured on SQLAlchemy 2.0.49 with 50 books, 10 tags and 10 reviews each. The rows are those of the
+main query:
+
+| Load | `joinedload()` | `selectinload()` |
+|---|---|---|
+| `author` | 1 query, 50 rows | 2 queries, 50 rows |
+| `author.publisher` | 1 query, 50 rows | 3 queries, 50 rows |
+| `tags` | 1 query, 500 rows | 2 queries, 50 rows |
+| `tags` and `reviews` | 1 query, 5000 rows | 3 queries, 50 rows |
+
+Joining a single object saves a query and adds no rows. Joining collections multiplies the rows, and
+can't be streamed. A join is worse for a large object shared by many rows, because its columns are sent
+again with each one: use a custom method there. `lazy=` can't express "join it, but only when asked",
+because it applies to every query.
+///
 
 #### Repositories built with a bind
 
