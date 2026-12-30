@@ -35,20 +35,34 @@ from .common import (
 
 
 class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
-    async def get(self, identifier: PRIMARY_KEY) -> MODEL:
+    async def get(
+        self, identifier: PRIMARY_KEY, *, load: Iterable[str] | None = None
+    ) -> MODEL:
         """Get a model by primary key.
 
         :param identifier: The primary key
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
-    async def get_many(self, identifiers: Iterable[PRIMARY_KEY]) -> list[MODEL]:
+    async def get_many(
+        self, identifiers: Iterable[PRIMARY_KEY], *, load: Iterable[str] | None = None
+    ) -> list[MODEL]:
         """Get a list of models by primary keys.
 
         :param identifiers: A list of primary keys
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A list of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
@@ -86,6 +100,8 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         self,
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> list[MODEL]:
         """Find models using filters.
 
@@ -102,7 +118,12 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
 
         :param search_params: A mapping containing equality filters
         :param order_by:
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
@@ -112,6 +133,8 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
         batch_size: int = 100,
+        *,
+        load: Iterable[str] | None = None,
     ) -> AsyncGenerator[list[MODEL], None]:
         """Find models using filters, like `find()`, and yield them in lists, without
         loading them all at once. The lists come from a single query.
@@ -130,15 +153,22 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
 
         Models with a collection mapped as `lazy="joined"` can't be streamed,
         because a batch could end in the middle of one: map it as
-        `lazy="selectin"`, or write a custom method that uses `selectinload()`.
+        `lazy="selectin"`, or leave the default and name it in `load`.
 
         :param search_params: A mapping containing equality filters
         :param order_by:
         :param batch_size: Number of models in each list. The last one can be
             shorter
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A generator of lists of models, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
+        :raises UnmappedPropertyError: when the iteration starts, if a name in
+            `load` is not a relationship
+        :raises InvalidConfigError: when the iteration starts, if a
+            relationship in `load` is mapped as `lazy="dynamic"` or
+            `lazy="write_only"`
         """
         ...
 
@@ -148,6 +178,8 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         page: int = 1,
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> PaginatedResult[MODEL]:
         """Find models using filters and limit/offset pagination. Returned results
         do include pagination metadata.
@@ -170,7 +202,12 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :param page: Page to retrieve
         :param search_params: A mapping containing equality filters
         :param order_by:
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
@@ -180,6 +217,8 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         cursor_reference: CursorReference | None = None,
         is_before_cursor: bool = False,
         search_params: Mapping[str, Any] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> CursorPaginatedResult[MODEL]:
         """Find models using filters and cursor based pagination. Returned results
         do include pagination metadata.
@@ -201,26 +240,45 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :param is_before_cursor: If True it will return items before the cursor,
             otherwise items after
         :param search_params: A mapping containing equality filters
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
 
 class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
-    def get(self, identifier: PRIMARY_KEY) -> MODEL:
+    def get(
+        self, identifier: PRIMARY_KEY, *, load: Iterable[str] | None = None
+    ) -> MODEL:
         """Get a model by primary key.
 
         :param identifier: The primary key
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
-    def get_many(self, identifiers: Iterable[PRIMARY_KEY]) -> list[MODEL]:
+    def get_many(
+        self, identifiers: Iterable[PRIMARY_KEY], *, load: Iterable[str] | None = None
+    ) -> list[MODEL]:
         """Get a list of models by primary keys.
 
         :param identifiers: A list of primary keys
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A list of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
@@ -258,6 +316,8 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         self,
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> list[MODEL]:
         """Find models using filters.
 
@@ -274,7 +334,12 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
 
         :param search_params: A mapping containing equality filters
         :param order_by:
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
@@ -283,6 +348,8 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
         batch_size: int = 100,
+        *,
+        load: Iterable[str] | None = None,
     ) -> Generator[list[MODEL], None, None]:
         """Find models using filters, like `find()`, and yield them in lists, without
         loading them all at once. The lists come from a single query.
@@ -301,15 +368,22 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
 
         Models with a collection mapped as `lazy="joined"` can't be streamed,
         because a batch could end in the middle of one: map it as
-        `lazy="selectin"`, or write a custom method that uses `selectinload()`.
+        `lazy="selectin"`, or leave the default and name it in `load`.
 
         :param search_params: A mapping containing equality filters
         :param order_by:
         :param batch_size: Number of models in each list. The last one can be
             shorter
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A generator of lists of models, never empty ones
         :raises ValueError: when the iteration starts, if `batch_size` is lower
             than 1
+        :raises UnmappedPropertyError: when the iteration starts, if a name in
+            `load` is not a relationship
+        :raises InvalidConfigError: when the iteration starts, if a
+            relationship in `load` is mapped as `lazy="dynamic"` or
+            `lazy="write_only"`
         """
         ...
 
@@ -319,6 +393,8 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         page: int = 1,
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> PaginatedResult[MODEL]:
         """Find models using filters and limit/offset pagination. Returned results
         do include pagination metadata.
@@ -341,7 +417,12 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :param page: Page to retrieve
         :param search_params: A mapping containing equality filters
         :param order_by:
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...
 
@@ -351,6 +432,8 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         cursor_reference: CursorReference | None = None,
         is_before_cursor: bool = False,
         search_params: Mapping[str, Any] | None = None,
+        *,
+        load: Iterable[str] | None = None,
     ) -> CursorPaginatedResult[MODEL]:
         """Find models using filters and cursor based pagination. Returned results
         do include pagination metadata.
@@ -372,6 +455,11 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :param is_before_cursor: If True it will return items before the cursor,
             otherwise items after
         :param search_params: A mapping containing equality filters
+        :param load: Names of the relationships to load with each model, or
+            paths such as `author.publisher`
         :return: A collection of models
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidConfigError: if a relationship in `load` is mapped as
+            `lazy="dynamic"` or `lazy="write_only"`
         """
         ...

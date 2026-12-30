@@ -38,8 +38,8 @@ async with uow.transaction() as active_uow:
 | `cursor_paginated_find(items_per_page, cursor_reference, is_before_cursor, search_params)` | return the results before or after a `CursorReference`, with the cursor information |
 
 In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
-column defaults are populated, and constraint errors are raised by the call. The reads don't write anything, beyond
-SQLAlchemy's autoflush.
+column defaults are populated, and constraint errors are raised by the call. The reads write the
+pending changes of the transaction before they query, which is SQLAlchemy's autoflush, and `get()` is no exception.
 
 Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
 tuple with `"asc"` or `"desc"`:
@@ -51,6 +51,17 @@ async with uow.transaction(read_only=True) as active_uow:
         order_by=[("published", "desc"), "title"],
     )
 ```
+
+Define in the model how to load the relationships you always need, with `lazy="joined"` or `lazy="selectin"`. For the
+others, the methods that return models from a query accept `load=`, the names of the relationships to load with them:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    book = await active_uow.books.get(1, load=["author"])
+```
+
+Relationships that are not loaded can't be read after the transaction. In asynchronous code, reading them inside it
+needs an `await`. See [Relationships](relationships.md).
 
 `find()` loads all its results in memory. To read more than fits, use `stream_find()`, see
 [Read large results](streaming.md).
@@ -101,7 +112,7 @@ Calling a repository built with a bind inside a unit of work block opens a secon
 block, use the repositories of `active_uow`.
 
 Models returned by the other methods of a repository built with a bind are detached: their loaded attributes stay
-readable, but relationships that were not loaded raise when read.
+readable, but relationships that were not loaded raise when read. [Name them in `load=`](relationships.md).
 
 ## Typing and interfaces
 

@@ -23,10 +23,13 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
         return await self.find(search_params={"available": True})
 
     async def get_with_author(self, book_id: int) -> BookModel:
-        stmt = self._find_query({"id": book_id}).options(selectinload(BookModel.author))
+        return await self.get(book_id, load=["author"])
+
+    async def find_with_available_copies(self) -> list[BookModel]:
+        copies = selectinload(BookModel.copies.and_(CopyModel.available))
+        stmt = self._find_query({"available": True}).options(copies)
         async with self._use_session() as session:
-            book: BookModel = (await session.execute(stmt)).scalar_one()
-        return book
+            return list((await session.execute(stmt)).scalars().unique())
 
 
 class AppUnitOfWork(AsyncUnitOfWork):
@@ -39,6 +42,11 @@ class AppUnitOfWork(AsyncUnitOfWork):
 async with uow.transaction(read_only=True) as active_uow:
     available = await active_uow.books.find_available()
 ```
+
+`load=` loads whole [relationships](relationships.md). For anything else, such as a part of a collection, add
+SQLAlchemy's loader options to the query, as `find_with_available_copies()` does. They also work on the queries
+returned by `self._paginate_query_by_page()` and `self._cursor_paginated_query()`. Call `unique()` on the result:
+SQLAlchemy requires it when a query joins a collection.
 
 ## What a method can use
 
@@ -53,7 +61,7 @@ These members are the supported API for subclasses. Everything else is internal,
 | `self._paginate_query_by_page(stmt, page, items_per_page)` | add offset pagination to a query |
 | `self._cursor_paginated_query(...)` | add cursor pagination to a query |
 | `self._count_query(stmt)` | wrap a query in a count |
-| `self._model_pk()` | the name of the primary key column |
+| `self._model_pk()` | the name of the primary key attribute of the model |
 | `self._fail_if_invalid_models(objects)` | refuse models of another class |
 
 A method that writes calls `session.flush()` inside its block, as `save()` does, so that errors are raised by the

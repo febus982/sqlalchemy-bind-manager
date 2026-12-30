@@ -460,9 +460,61 @@ same transaction. A custom method must not `yield` inside it. To read a large re
 `stream_find()`, or pass your own query to `self._stream()`, see [Read large results](repository/streaming.md) and
 [methods that yield results](repository/custom.md#methods-that-yield-results).
 
+Methods that only loaded relationships are no longer needed: name the relationships in `load=` instead, see
+[Relationships](repository/relationships.md):
+
+```python
+# v0
+class BookRepository(SQLAlchemyRepository[BookModel]):
+    _model = BookModel
+
+    def get_with_author(self, book_id: int) -> BookModel:
+        stmt = self._find_query({"id": book_id}).options(joinedload(BookModel.author))
+        with self._get_session(commit=False) as session:
+            return session.execute(stmt).scalar_one()
+
+# v1
+books.get(1, load=["author"])
+```
+
+If most callers need the relationship, define eager loading in the model instead, such as
+`relationship(lazy="joined")`. This is the recommended way, because `load=` makes a best effort decision on how to load
+a relationship that has no eager mapping.
+
+`self._model_pk()` now returns the name of the attribute in the model, not of the column in the table. They differ only
+in models that rename their key, such as `number: Mapped[int] = mapped_column("id", primary_key=True)`. There, use the
+result with `getattr(self._model, ...)`, and not in SQL text. `get_many()`, and `cursor_paginated_find()` without a
+cursor, now work with these models: in v0 they raised an `AttributeError`.
+
+If your subclass overrides `get()`, `get_many()`, `find()`, `paginated_find()` or `cursor_paginated_find()`, or a class
+of yours implements `SQLAlchemyRepositoryInterface` or `SQLAlchemyAsyncRepositoryInterface`, add the new keyword-only
+argument to these methods: `*, load: Iterable[str] | None = None`.
+
 If your subclass has its own `__init__`, it must accept the active unit of work as the `uow` keyword and pass it on with
 `super().__init__(uow=uow)`, because slots build repositories with `uow=`. To also allow repositories built with a
 bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfigError`.
+
+### Check the type of identifiers
+
+Pass `get()` an identifier of the same Python type as the primary key: an `int` for an integer key, a `str` for a text
+key, a `UUID` for a UUID key. The same applies to each value of a composite key.
+
+v0 sent the identifier with the type of the column, so some drivers accepted `get("1")` for an integer key. v1 sends
+it with its own type, as `get_many()` already did. On PostgreSQL, a number sent as text, or text sent as a
+number, raises SQLAlchemy's `ProgrammingError`. SQLite and MySQL still convert it, so tests that run on them don't find the problem.
+
+Look for calls whose identifier comes from outside the application as text, such as URL parameters, message payloads,
+command line arguments and environment variables, and convert it first:
+
+```python
+# v0
+book = repo.get(request.path_params["book_id"])
+
+# v1
+book = active_uow.books.get(int(request.path_params["book_id"]))
+```
+
+Type checkers can't find these calls, because identifiers can be of any of these types.
 
 ### What behaves differently
 
@@ -495,8 +547,9 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
     ```
 
     Between the two blocks the model is detached. Its columns are loaded by default, but lazy loaded data, such as
-    relationships and deferred columns, is not: load what step 2 needs in step 1, because reading it later raises
-    `DetachedInstanceError`. Don't load the same row again in step 3 before saving it: a block can't hold two
+    relationships and deferred columns, is not: load what step 2 needs in step 1, for example with
+    `active_uow.books.get(1, load=["author"])`, because reading it later raises `DetachedInstanceError`. See
+    [Relationships](repository/relationships.md). Don't load the same row again in step 3 before saving it: a block can't hold two
     copies of a row.
 
     Nothing locks the row between the two blocks, so a change made by someone else in the meantime is
@@ -505,6 +558,11 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
 
 * **Reading a row twice in one block returns the same object.** In v0, a repository created with a bind returned
   a new object each time.
+* **`get()` always runs a query.** In a v0 unit of work, a model that was already loaded came back without one. Now it
+  flushes the pending changes and runs a `SELECT`, as the other methods do. The result is the same object, but a
+  constraint error of a pending change can be raised there, and in a read-only transaction a changed model raises
+  `ReadOnlyTransactionError`. If you already have the model, pass it on instead of calling `get()` again. See also
+  [Check the type of identifiers](#check-the-type-of-identifiers).
 * **A block can't hold two copies of a row.** If the block already loaded a row, saving a model of the same row
   loaded in an earlier block raises `InvalidRequestError`. Change the model loaded in the current block instead.
 * **Calls in the same block are atomic.** Two `save()` calls on a repository created with a bind were two
@@ -552,4 +610,4 @@ Other errors can leave part of the work done, and the commit stores it without a
 `delete_many([book, never_saved])` raises `InvalidRequestError` because `never_saved` is not in the database, but
 `book` is already marked as deleted. If you catch the error without a savepoint, the commit deletes `book`.
 
-`ModelNotFoundError` doesn't need a savepoint, because `get()` only reads.
+`ModelNotFoundError` doesn't need a savepoint, because its query succeeded and found nothing.

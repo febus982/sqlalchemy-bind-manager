@@ -42,6 +42,13 @@ class AuthorModel(Base):
     active: Mapped[bool] = mapped_column(default=False)
 
 
+class CopyModel(Base):
+    __tablename__ = "copies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
+    available: Mapped[bool]
+
+
 class BookModel(Base):
     __tablename__ = "books"
     __mapper_args__ = {"eager_defaults": True}  # noqa: RUF012
@@ -51,6 +58,7 @@ class BookModel(Base):
     available: Mapped[bool] = mapped_column(default=True)
     author_id: Mapped[int | None] = mapped_column(ForeignKey("authors.id"))
     author: Mapped[AuthorModel | None] = relationship()
+    copies: Mapped[list[CopyModel]] = relationship()
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
     )
@@ -84,10 +92,13 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
         return await self.find(search_params={"available": True})
 
     async def get_with_author(self, book_id: int) -> BookModel:
-        stmt = self._find_query({"id": book_id}).options(selectinload(BookModel.author))
+        return await self.get(book_id, load=["author"])
+
+    async def find_with_available_copies(self) -> list[BookModel]:
+        copies = selectinload(BookModel.copies.and_(CopyModel.available))
+        stmt = self._find_query({"available": True}).options(copies)
         async with self._use_session() as session:
-            book: BookModel = (await session.execute(stmt)).scalar_one()
-        return book
+            return list((await session.execute(stmt)).scalars().unique())
 
     async def rename(self, book_id: int, title: str) -> BookModel:
         book = await self.get(book_id)
@@ -148,7 +159,10 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> list[str]:
 
     async with uow.transaction() as active_uow:
         await active_uow.authors.save(AuthorModel(id=1))
-        await active_uow.books.save(BookModel(id=1, title="Dune", author_id=1))
+        copies = [CopyModel(available=True), CopyModel(available=False)]
+        await active_uow.books.save(
+            BookModel(id=1, title="Dune", author_id=1, copies=copies)
+        )
         needs_interface(active_uow.books)
 
     sent: list[OrderModel] = []
@@ -208,6 +222,9 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> list[str]:
         assert with_author.author is not None
         await active_uow.orders.archive(order)
         renamed.available = True
+    async with uow.transaction(read_only=True) as active_uow:
+        [with_copies] = await active_uow.books.find_with_available_copies()
+    assert [copy.available for copy in with_copies.copies] == [True]
     assert renamed.updated_at is not None  # eager_defaults loaded it
 
     # Streams

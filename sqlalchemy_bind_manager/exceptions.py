@@ -41,6 +41,8 @@ class UnsupportedBindError(Exception):
 class InvalidConfigError(Exception):
     """
     Raised when a class is initialized with an invalid configuration and/or parameters.
+    Also raised when loading a relationship mapped as `lazy="dynamic"` or
+    `lazy="write_only"`, which can't be loaded with its model.
     """
 
     pass
@@ -72,6 +74,7 @@ class UnmappedPropertyError(Exception):
     Raised when trying to execute queries using not mapped column names.
     (i.e. passing a non-existing column to `search_params`
     or `order_by` parameters when invoking `find()`)
+    Also raised when a name passed to `load` is not a relationship.
     """
 
     pass

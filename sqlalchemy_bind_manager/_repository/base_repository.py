@@ -29,7 +29,8 @@ from typing import (
     TypeGuard,
 )
 
-from sqlalchemy import asc, desc, func, select
+from sqlalchemy import and_, asc, desc, func, select
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
@@ -42,8 +43,10 @@ from sqlalchemy_bind_manager.exceptions import (
 
 from .common import (
     MODEL,
+    PRIMARY_KEY,
     CursorReference,
     get_model_pk_name,
+    get_model_pk_names,
 )
 
 UOW_REQUIRED_MESSAGE = (
@@ -161,7 +164,6 @@ class BaseRepository(Generic[MODEL], ABC):
         :type search_params: Mapping[str, Any]
         :return: The filtered query
         """
-        # TODO: Add support for relationship eager load
         for k, v in search_params.items():
             """
             This acts as a TypeGuard but using TypeGuard typing would break
@@ -316,7 +318,7 @@ class BaseRepository(Generic[MODEL], ABC):
 
         if not cursor_reference:
             return stmt.limit(forward_limit).order_by(  # type: ignore
-                asc(self._model_pk())
+                asc(getattr(self._model, self._model_pk()))
             )
 
         previous_query = self._cursor_pagination_previous_item_query(
@@ -327,16 +329,23 @@ class BaseRepository(Generic[MODEL], ABC):
             stmt, cursor_reference, forward_limit, is_before_cursor
         ).subquery("slice")
 
-        query = select(
-            aliased(
-                self._model,
-                select(previous_query)
-                .union_all(select(page_query))
-                .order_by(cursor_reference.column)
-                .subquery("cursor_pagination"),  # type: ignore
-            )
+        page = aliased(
+            self._model,
+            select(previous_query)
+            .union_all(select(page_query))
+            .subquery("cursor_pagination"),
         )
-        return query
+        # Selects the model, not the alias, so that loader options apply to it
+        page_stmt = select(self._model).join(
+            page,
+            and_(
+                *(
+                    getattr(self._model, name) == getattr(page, name)
+                    for name in get_model_pk_names(self._model)
+                )
+            ),
+        )
+        return self._filter_order_by(page_stmt, [(cursor_reference.column, "asc")])
 
     def _cursor_pagination_slice_query(
         self,
@@ -414,11 +423,35 @@ class BaseRepository(Generic[MODEL], ABC):
 
     def _model_pk(self) -> str:
         """
-        Retrieves the primary key name from the repository model class.
+        Retrieves the primary key attribute from the repository model class.
 
-        :return:
+        :return: the name of the attribute, which can differ from the name of
+            its column
+        :raises NotImplementedError: if the model has a composite primary key
         """
         return get_model_pk_name(self._model)
+
+    def _get_query(self, identifier: PRIMARY_KEY) -> Select:
+        """
+        :param identifier: a primary key, in any form `Session.get()` accepts
+        :return: the query of the model with this primary key
+        :raises InvalidRequestError: if the identifier doesn't match the primary
+            key, as `Session.get()` does
+        """
+        names = get_model_pk_names(self._model)
+        if isinstance(identifier, dict):
+            values = identifier
+        else:
+            keys = identifier if isinstance(identifier, (tuple, list)) else [identifier]
+            values = dict(zip(names, keys)) if len(keys) == len(names) else {}
+        if values.keys() != set(names):
+            raise InvalidRequestError(
+                f"Identifier {identifier!r} doesn't match the primary key of"
+                f" model `{self._model}`: {', '.join(names)}"
+            )
+        return select(self._model).where(
+            *(getattr(self._model, name) == values[name] for name in names)
+        )
 
     def _fail_if_invalid_models(self, objects: Iterable[MODEL]) -> None:
         if any(not isinstance(x, self._model) for x in objects):

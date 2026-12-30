@@ -76,6 +76,8 @@ transaction.
 
 A model belongs to the session that loaded it. After the block, it is detached: the attributes that were loaded stay
 readable, because the bind manager sets `expire_on_commit=False`, but relationships that were not loaded raise.
+Define eager loading in the relationship, or name the ones you need in `load=`: see
+[Relationships](repository/relationships.md).
 
 Don't share models loaded in one transaction with other threads or tasks while the transaction is open. To change a
 model loaded in an earlier block, save it in a new block, without loading the same row again there.
