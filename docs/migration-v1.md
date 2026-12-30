@@ -531,6 +531,10 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
 
 * **Reading a row twice in one block returns the same object.** In v0, a repository created with a bind returned
   a new object each time.
+* **`get()` always runs a query.** In a v0 unit of work, a model that was already loaded came back without one. Now it
+  flushes the pending changes and runs a `SELECT`, as the other methods do. The result is the same object, but a
+  constraint error of a pending change can be raised there, and in a read-only transaction a changed model raises
+  `ReadOnlyTransactionError`. If you already have the model, pass it on instead of calling `get()` again.
 * **A block can't hold two copies of a row.** If the block already loaded a row, saving a model of the same row
   loaded in an earlier block raises `InvalidRequestError`. Change the model loaded in the current block instead.
 * **Calls in the same block are atomic.** Two `save()` calls on a repository created with a bind were two

@@ -236,17 +236,35 @@ async def test_path_through_loaded_objects(
         assert is_loaded(book.author, "publisher")
 
 
-@pytest.mark.parametrize("kwargs", [{}, {"load": []}])
-async def test_get_runs_no_query_for_a_loaded_model(
+@pytest.mark.parametrize("kwargs", [{}, {"load": []}, {"load": ["author"]}])
+async def test_get_always_runs_a_query(
     transaction, repository_class, sync_async_wrapper, statements, kwargs
 ):
-    """Without relationships to load. Its unsaved changes are not flushed either."""
+    """As the other methods, also if the model is loaded: changes are flushed first."""
     async with transaction() as active_uow:
         repo = repository_class(uow=active_uow, model_class=Book)
-        # The session forgets models that nothing refers to
         book = await sync_async_wrapper(repo.get(1))
         book.title = "Changed"
         statements.clear()
         assert await sync_async_wrapper(repo.get(1, **kwargs)) is book
         assert book.title == "Changed"
-        assert statements == []
+        assert [s.split()[0] for s in statements] == ["UPDATE", "SELECT"]
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"load": ["boxes"]}])
+async def test_get_does_not_find_a_model_deleted_in_the_session(
+    store,
+    transaction,
+    repository_class,
+    sync_async_wrapper,
+    sync_async_cm_wrapper,
+    kwargs,
+):
+    async with transaction() as active_uow:
+        repo = repository_class(uow=active_uow, model_class=Shelf)
+        shelf = await sync_async_wrapper(repo.get(1))
+        async with sync_async_cm_wrapper(active_uow.use_session()) as session:
+            for model in (*shelf.boxes, shelf):
+                await sync_async_wrapper(session.delete(model))
+        with pytest.raises(ModelNotFoundError):
+            await sync_async_wrapper(repo.get(1, **kwargs))

@@ -244,15 +244,11 @@ class SQLAlchemyRepository(
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`
         """
-        options = loader_options(self._model, load)
+        stmt = self._get_query(identifier).options(*loader_options(self._model, load))
         with self._use_session() as session:
-            if options:
-                # `session.get()` ignores the options if the model is already loaded
-                stmt = self._get_query(identifier).options(*options)
-                model = session.execute(stmt).scalars().unique().one_or_none()
-            else:
-                # Runs no query if the model is already loaded in this transaction
-                model = session.get(self._model, identifier)
+            # Not `session.get()`: like the other methods, this flushes the changes
+            # first and applies the options, also if the model is already loaded
+            model = session.execute(stmt).scalars().unique().one_or_none()
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
         return model

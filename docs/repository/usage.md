@@ -38,8 +38,8 @@ async with uow.transaction() as active_uow:
 | `cursor_paginated_find(items_per_page, cursor_reference, is_before_cursor, search_params)` | return the results before or after a `CursorReference`, with the cursor information |
 
 In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
-column defaults are populated, and constraint errors are raised by the call. The reads don't write anything, beyond
-SQLAlchemy's autoflush.
+column defaults are populated, and constraint errors are raised by the call. The reads write the
+pending changes of the transaction before they query, which is SQLAlchemy's autoflush, and `get()` is no exception.
 
 Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
 tuple with `"asc"` or `"desc"`:

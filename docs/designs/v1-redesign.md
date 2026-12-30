@@ -433,10 +433,11 @@ So `"author.awards"` joins the author, then selects the awards of all the author
 
 - A name that is not a relationship of the model, including a column, raises `UnmappedPropertyError`,
   before any query runs. In `stream_find()`, it raises when the iteration starts.
-- `get()` with `load` always runs a `SELECT` by primary key. `session.get()` returns a model that is
-  already in the session without a query, and ignores the options. The `SELECT` loads what is missing on
-  that model, and keeps its unsaved changes. Without `load`, `get()` still uses `session.get()`. Both
-  accept the same identifiers, composite keys included.
+- `get()` always runs a `SELECT` by primary key, with or without `load`. `session.get()` would return a
+  model that is already loaded without a query, but it ignores the options, doesn't flush pending changes,
+  and returns models deleted in the session. With the `SELECT`, `get()` behaves as the other methods, and
+  costs one more query when the model is already loaded. The `SELECT` loads what is missing on that model,
+  and keeps its unsaved changes. The identifiers are those `session.get()` accepts, composite keys included.
 - A relationship that is already loaded is not refreshed.
 - `cursor_paginated_find()` finds the page in a subquery, then selects the models by joining it on every
   primary key column, ordered by the cursor column. Selecting an alias of the model, as before, drops
