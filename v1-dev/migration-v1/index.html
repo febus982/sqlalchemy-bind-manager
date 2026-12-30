@@ -1864,7 +1864,7 @@ manager if you have asynchronous engines. See <a href="../manager/config/#bind-e
 </tr>
 <tr>
 <td><code>with self._get_session(commit=False) as session:</code> in subclasses</td>
-<td><code>with self._get_session() as session:</code>; without <code>commit=</code>, unchanged</td>
+<td><code>with self._use_session() as session:</code>: renamed, no <code>commit</code> parameter</td>
 </tr>
 </tbody>
 </table>
@@ -1964,7 +1964,7 @@ more control, at the cost of a class declaration:</p>
 <li>Write methods flush before committing. The result is the same, but an integrity error is raised by the flush.</li>
 <li>Each call gets a new session, rather than one from a registry per thread or asyncio task, which kept every
   task's session in v0.</li>
-<li>A custom method is one transaction: the calls it makes on <code>self</code>, and its <code>_get_session()</code> blocks, share it.
+<li>A custom method is one transaction: the calls it makes on <code>self</code>, and its <code>_use_session()</code> blocks, share it.
   In v0, each was a transaction of its own. See
   <a href="../repository/custom/#methods-share-the-transaction">Custom repositories</a>.</li>
 </ul>
@@ -2061,7 +2061,7 @@ factory:</p>
 <p>On an <code>AsyncUnitOfWork</code>, a lambda needs an annotated attribute with mypy older than 2.0, see
 <a href="../repository/uow/#swap-a-repository">Swap a repository</a>.</p>
 <h3 id="custom-repository-methods">Custom repository methods</h3>
-<p><code>self._get_session()</code> keeps its name. Drop the <code>commit</code> argument:</p>
+<p><code>self._get_session()</code> is now <code>self._use_session()</code>. Rename the calls, and drop the <code>commit</code> argument:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
@@ -2075,13 +2075,13 @@ factory:</p>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">count</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_count_query</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">()))</span><span class="o">.</span><span class="n">scalar_one</span><span class="p">()</span>
 </code></pre></div>
-<p>Passing <code>commit</code> raises a <code>TypeError</code>, and it has no replacement: the transaction commits when the method
-returns with a bind, and belongs to the caller with <code>uow=</code>. A method that writes should
+<p>The old name raises an <code>AttributeError</code>. The <code>commit</code> argument has no replacement: the transaction commits when
+the method returns with a bind, and belongs to the caller with <code>uow=</code>. A method that writes should
 call <code>session.flush()</code> inside the block, as <code>save()</code> does.</p>
-<p><code>self._get_session()</code> raises <code>ConcurrentSessionError</code> if another task or thread is running an operation of the
+<p><code>self._use_session()</code> raises <code>ConcurrentSessionError</code> if another task or thread is running an operation of the
 same transaction. A custom method must not <code>yield</code> inside it. To read a large result in batches, use the new
 <code>stream_find()</code>, or pass your own query to <code>self._stream()</code>, see <a href="../repository/streaming/">Read large results</a> and
 <a href="../repository/custom/#methods-that-yield-results">methods that yield results</a>.</p>

@@ -2349,7 +2349,7 @@ so a missing <code>_model</code> is caught when the slot is declared, at import 
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
             <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">instance</span>
@@ -2720,7 +2720,7 @@ one task's autoflush could write the half-finished changes of another.</p>
 <td><code>ConcurrentSessionError</code>. <code>gather()</code> doesn't cancel the first call: it runs to its end, then closes the session and returns the connection. A <code>TaskGroup</code> cancels it instead</td>
 </tr>
 <tr>
-<td><code>gather()</code> of repository calls inside a custom method's <code>_get_session()</code> block</td>
+<td><code>gather()</code> of repository calls inside a custom method's <code>_use_session()</code> block</td>
 <td><code>ConcurrentSessionError</code>: <code>gather()</code> runs each call in a child task, another owner</td>
 </tr>
 <tr>
@@ -2761,7 +2761,7 @@ transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, below 
 version of v1. If closing the session fails while an exception is already propagating, the error
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.</p>
 <p>The guard covers starting each <code>use_session()</code> block, not the statements inside it. Code that holds
-the session yielded by <code>use_session()</code>, or by a repository's <code>self._get_session()</code>, must not share it
+the session yielded by <code>use_session()</code>, or by a repository's <code>self._use_session()</code>, must not share it
 between tasks: the statements are queued silently, as described above.</p>
 <p>Starting and ending a <code>savepoint()</code> are guarded like two short operations. The code inside the block is
 not, so child tasks can use the transaction there, one at a time. If another task or thread is running
@@ -3027,13 +3027,13 @@ API those methods need was never documented. V1 defines that contract:</p>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">find_active</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderModel</span><span class="p">]:</span>
         <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"active"</span><span class="p">})</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">return</span> <span class="nb">list</span><span class="p">((</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalars</span><span class="p">())</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">archive</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">OrderModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
         <span class="n">instance</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"archived"</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
 </code></pre></div>
 <table>
@@ -3045,8 +3045,8 @@ API those methods need was never documented. V1 defines that contract:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>self._get_session()</code></td>
-<td>context manager that yields the session of the transaction, from the unit of work's <code>use_session()</code>, under the concurrency guard</td>
+<td><code>self._use_session()</code></td>
+<td>context manager that lends the session of the transaction for one operation, from the unit of work's <code>use_session()</code>, under the concurrency guard</td>
 </tr>
 <tr>
 <td><code>self._model</code></td>
@@ -3114,16 +3114,16 @@ method joins the outer one: it runs on the bound copy, which doesn't open transa
 <li>Methods inherited from mixins are wrapped too, on the class that inherits them.</li>
 <li>Generator methods use a new unit of work for each call instead of the repository's own, so that
   a stream paused between results doesn't block the repository's other calls.</li>
-<li>A public method called from outside inside one of <code>self._get_session()</code>'s blocks raises
+<li>A public method called from outside inside one of <code>self._use_session()</code>'s blocks raises
   <code>TransactionAlreadyActiveError</code>, as in a unit of work. To group calls outside a public method, use
   a unit of work, or write another public method.</li>
 </ul>
 <details class="tip">
-<summary>Why wrap the public methods, and not a reentrant <code>_get_session()</code> or explicit blocks</summary>
+<summary>Why wrap the public methods, and not a reentrant <code>_use_session()</code> or explicit blocks</summary>
 <ul>
-<li>A <code>_get_session()</code> that joins the block it is nested in, like v0's scoped session, needs to know
+<li>A <code>_use_session()</code> that joins the block it is nested in, like v0's scoped session, needs to know
   that a block is open. Kept in a <code>ContextVar</code>, it leaks from generators: a generator runs in its
-  caller's context, so while one is paused inside <code>_get_session()</code>, the caller's other calls join its
+  caller's context, so while one is paused inside <code>_use_session()</code>, the caller's other calls join its
   transaction. Measured with a prototype, a save between the results of a read-only stream raised
   <code>ReadOnlyTransactionError</code>, and a save after a stream abandoned without <code>close()</code> was never
   committed, with no error. The wrapper writes nothing in the context: only the copy joins.</li>
@@ -3192,7 +3192,7 @@ uses too:</p>
   batches. Their drivers drop the unread rows of a server-side cursor when the connection runs another
   statement, so the stream would end early with no error, even when only <code>selectinload()</code> runs one.</li>
 </ul>
-<p>Never <code>yield</code> inside <code>self._get_session()</code>. A generator pauses at each <code>yield</code>, so the transaction would stay
+<p>Never <code>yield</code> inside <code>self._use_session()</code>. A generator pauses at each <code>yield</code>, so the transaction would stay
 marked as in use while nothing is running. The next operation, or the end of the block, could then raise
 a false <code>ConcurrentSessionError</code>. Nothing enforces this rule: <code>_stream()</code> is there so that custom
 methods don't need to yield inside the block.</p>
@@ -3295,7 +3295,7 @@ removes.</p>
 </tr>
 <tr>
 <td><code>with self._get_session(commit=False) as session:</code> in subclasses</td>
-<td><code>with self._get_session() as session:</code>: same name, no <code>commit</code> parameter</td>
+<td><code>with self._use_session() as session:</code>: renamed, no <code>commit</code> parameter</td>
 </tr>
 <tr>
 <td><code>RepositoryNotFoundError</code></td>
@@ -3540,7 +3540,7 @@ one bind is refused, because the block would look atomic without being so.</p>
    concurrency guard, exceptions, and the typed bind accessors. It is built in a private module and
    not exported, because the V0 repositories and unit of work depend on each other and must keep
    working until phase 2.</li>
-<li><strong>Repositories</strong> on top of it: new constructor, <code>_get_session()</code>, flush on write.
+<li><strong>Repositories</strong> on top of it: new constructor, <code>_use_session()</code>, flush on write.
    The public names switch to the new unit of work, and the session handlers and the old
    construction paths are deleted here.</li>
 <li><strong>Slots</strong>, with typing tests.</li>

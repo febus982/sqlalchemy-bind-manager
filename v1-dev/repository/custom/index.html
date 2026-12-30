@@ -1285,7 +1285,7 @@ work:</p>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_with_author</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
         <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">book_id</span><span class="p">})</span><span class="o">.</span><span class="n">options</span><span class="p">(</span><span class="n">selectinload</span><span class="p">(</span><span class="n">BookModel</span><span class="o">.</span><span class="n">author</span><span class="p">))</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">book</span><span class="p">:</span> <span class="n">BookModel</span> <span class="o">=</span> <span class="p">(</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalar_one</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">book</span>
 
@@ -1308,8 +1308,8 @@ work:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>self._get_session()</code></td>
-<td>a context manager that yields the session of the transaction</td>
+<td><code>self._use_session()</code></td>
+<td>a context manager that lends the session of the transaction for one operation</td>
 </tr>
 <tr>
 <td><code>self._model</code></td>
@@ -1353,7 +1353,7 @@ call:</p>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">archive</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="n">OrderModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">order</span><span class="p">])</span>
         <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"archived"</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
 </code></pre></div>
 <p>Never begin, commit, roll back or close the session: the unit of work does it. In a read-only transaction, the flush
@@ -1420,7 +1420,7 @@ streamed. In a synchronous repository, the method is a plain generator: <code>yi
 <p>Call <code>self._stream()</code> from a public method: with a bind, the transaction of that method keeps the result open. For
 filters on columns, <code>stream_find()</code> is enough. <a href="../streaming/">Read large results</a> explains when to stream, and what to
 know while a stream is open: it applies to custom methods too.</p>
-<p>Never <code>yield</code> inside <code>self._get_session()</code>. A generator pauses at each <code>yield</code>, and the transaction stays marked
+<p>Never <code>yield</code> inside <code>self._use_session()</code>. A generator pauses at each <code>yield</code>, and the transaction stays marked
 as in use while nothing runs: other tasks are refused with <code>ConcurrentSessionError</code>, and a generator left unfinished
 at the end of the block keeps the session busy after the transaction ends. <code>self._stream()</code> holds the session only while
 it fetches a batch.</p>
