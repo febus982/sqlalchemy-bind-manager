@@ -52,7 +52,8 @@ async with uow.transaction(read_only=True) as active_uow:
     )
 ```
 
-The methods that return models from a query also accept `load=`, the names of the relationships to load with them:
+Define in the model how to load the relationships you always need, with `lazy="joined"` or `lazy="selectin"`. For the
+others, the methods that return models from a query accept `load=`, the names of the relationships to load with them:
 
 ```python
 async with uow.transaction(read_only=True) as active_uow:

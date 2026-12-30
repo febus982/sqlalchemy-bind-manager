@@ -422,6 +422,10 @@ A single object that has the foreign key, `uselist=False`, is not joined, becaus
 it, such as the latest order of a customer. The join would repeat the customer, and push others out of
 the page. A real one-to-one relationship read from that side costs one more query.
 
+Without an eager mapping, the choice is a best effort: the repository sees which side has the foreign
+key, not how many rows match or how large they are. The documentation recommends defining eager loading
+in the relationship, and `load` for what only some callers need.
+
 `"immediate"` is not kept, because it takes an object already in the session as it is: for
 `"author.publisher"`, it would skip the publisher with no error.
 

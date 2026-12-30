@@ -296,5 +296,5 @@ and reading a relationship that was never loaded raises `DetachedInstanceError`.
 In asynchronous code, reading an unloaded relationship raises `MissingGreenlet` even inside the block, unless you
 [await it with `AsyncAttrs`](relationships.md#asynchronous-repositories).
 
-Name the relationships you need when you read the models, with `load=["author"]`. See [Relationships](relationships.md)
-for when lazy loading can be used, and how to map each relationship.
+Define eager loading in the relationships you always need, and name the others when you read the models, with
+`load=["author"]`. See [Relationships](relationships.md) for when lazy loading can be used, and how to map each relationship.

@@ -7,86 +7,16 @@ This page describes version 1, still in development. See the [migration guide](.
 ///
 
 Repositories return models with their columns loaded. Relationships are different: SQLAlchemy loads most of them only
-when they are read, and by then the transaction may have ended. Name the ones you need when you ask for the models.
+when they are read, and by then the transaction may have ended.
 
-## Load what you need
+- **Define eager loading in the relationship.** This is the recommended way: you know your data, so you choose how to
+  load it, once, in the model.
+- **Use `load=` for the relationships that only some callers need.** The repository then makes a best effort decision on
+  how to load them.
 
-Every method that returns models from a query accepts `load`, a list of relationship names:
+## Define eager loading in the relationship
 
-```python
-async with uow.transaction(read_only=True) as active_uow:
-    book = await active_uow.books.get(1, load=["author.publisher", "tags"])
-
-print(book.author.publisher.name)
-print(len(book.tags))
-```
-
-- A dot goes through a relationship of a related model: `"author.publisher"` loads the author too.
-- `get()`, `get_many()`, `find()`, `stream_find()`, `paginated_find()` and `cursor_paginated_find()` accept it, as a
-  keyword argument.
-- The repository chooses the query. The calling code doesn't need to know what kind of relationship it is, or
-  that SQLAlchemy loads it.
-- It works the same with synchronous and asynchronous repositories, with a unit of work or a bind.
-
-`load=` is the recommended way to read relationships: it works everywhere, and doesn't run a query for each model.
-
-## Lazy loading
-
-A relationship that was not loaded is lazy: reading it runs a query, if the model still belongs to an open session.
-This is where it works:
-
-| Where you read the relationship | Synchronous | Asynchronous |
-|---|---|---|
-| inside a unit of work block, read-only ones included | works | only with `await`, see below |
-| after the block | `DetachedInstanceError` | `DetachedInstanceError` |
-| after a call of a repository [built with a bind](usage.md#repositories-built-with-a-bind) | `DetachedInstanceError` | `DetachedInstanceError` |
-| in the loop of `stream_find()`, with a bind | works | only with `await`, see below |
-| anywhere, if it is already loaded, or was assigned before `save()` | works, without a query | works, without a query |
-
-### Asynchronous repositories
-
-Reading an attribute can't wait for a query in asynchronous code, so `book.tags` raises `MissingGreenlet`. SQLAlchemy
-2.1 raises it inside a `StatementError`.
-
-If your models inherit from SQLAlchemy's `AsyncAttrs`, you can await the attribute, still inside the block:
-
-```python
-from sqlalchemy.ext.asyncio import AsyncAttrs
-
-
-class Base(AsyncAttrs, DeclarativeBase):
-    pass
-
-
-async with uow.transaction() as active_uow:
-    book = await active_uow.books.get(1)
-    tags = await book.awaitable_attrs.tags
-```
-
-### When to use it
-
-Lazy loading is useful when only some code paths need a relationship, for one model. In other cases, prefer `load=`:
-
-- **In a loop, it runs one query for each model.** Reading the tags of 50 books runs 50 queries. `load=["tags"]` runs
-  one more query in total.
-- **It hides queries.** The same line works inside the block, and fails when the code moves after it.
-- **Nothing checks for concurrent use.** Lazy loading doesn't go through the repository, so the unit of work can't
-  refuse two tasks or threads that use the session at the same time.
-
-To find the relationships you forgot to name, map them with `lazy="raise"`: reading them then fails everywhere, also
-where lazy loading works. `load=` still loads them.
-
-## Choose a strategy
-
-`load=` follows the mapping of each relationship, so you decide once, in the model:
-
-| Relationship | Recommended mapping | What `load=` does |
-|---|---|---|
-| to a single object, needed sometimes | the default, or `lazy="raise"` | joins it to the query |
-| to a collection, needed sometimes | the default, or `lazy="raise"` | runs one more query, as `selectinload()` |
-| to a single object, needed every time | `lazy="joined"` | nothing more, except [below](#relationships-that-lead-back) |
-| to a collection, needed every time | `lazy="selectin"` | nothing more, except [below](#relationships-that-lead-back) |
-| to a collection too large to load | `lazy="write_only"` | refuses it: [query it](#collections-too-large-to-load) |
+Set `lazy` to the strategy that fits the relationship:
 
 ```python
 class BookModel(Base):
@@ -96,28 +26,65 @@ class BookModel(Base):
     author_id: Mapped[int] = mapped_column(ForeignKey("authors.id"))
 
     author: Mapped[AuthorModel] = relationship(lazy="joined")
-    tags: Mapped[list[TagModel]] = relationship(lazy="raise")
+    tags: Mapped[list[TagModel]] = relationship(lazy="selectin")
+    reviews: Mapped[list[ReviewModel]] = relationship()
 ```
 
-Here every book comes with its author, and with its tags only when `load=["tags"]` asks for them.
+Every book now comes with its author and its tags, without `load=`. The reviews keep the default, because few callers
+need them.
 
-An eager mapping, `"joined"` or `"selectin"`, applies to every query of the model, also where nobody reads the
-relationship. Start with the default, and use `load=` where the data is needed.
+| Relationship | Recommended mapping | Why |
+|---|---|---|
+| to a single object, and the model has the foreign key | `lazy="joined"` | one row matches at most, so a join saves a query |
+| to a large object shared by many rows | `lazy="selectin"` | a join sends it again with each row |
+| one-to-one, and the other model has the foreign key | `lazy="joined"`, if the key is unique | one row matches at most |
+| to one of many, such as the latest order | `lazy="joined"`, with the [limit in the relationship](#the-latest-one-of-many) | without the limit, pages miss models |
+| to a collection | `lazy="selectin"` | a join repeats the model for each item |
+| to a collection too large to load | `lazy="write_only"` | [query it](#collections-too-large-to-load) instead |
+| any of them, needed only sometimes | the default, or `lazy="raise"` | name it in [`load=`](#load-more-with-load) |
 
-"Single object" means that the model has the foreign key, as a book has an `author_id`. When the other model has it, and
-the relationship is mapped with `uselist=False`, such as the latest order of a customer, treat it as a collection:
-`load=` runs one more query, and `lazy="selectin"` is the recommended eager mapping. Several rows could match, and a
-join would repeat the customer for each one, so pages would miss other customers.
+An eager mapping applies to every query of the model, also where nobody reads the relationship. That is its cost, so
+leave the relationships that few callers need to `load=`.
 
-### Relationships that lead back
+### The latest one of many
 
-SQLAlchemy ignores an eager mapping when it leads back to a class it is already loading, or it could load for ever:
+A customer has many orders, and you want the latest. `order_by` isn't enough: it sorts the orders, but all of them still
+match. With a join, the customer is repeated for each order, and pages miss other customers. With `selectin`, all the
+orders are read to keep one.
 
-- a relationship to the same class, such as the `parent` of a category
-- the way back of a relationship, such as the `books` of a book's author
+Put the limit in the condition of the relationship, so that only one order matches:
 
-Name these in `load`, one name for each level, also when their mapping is eager: `load=["parent.parent"]`,
-`load=["author.books"]`.
+```python
+def latest_order_id() -> ScalarSelect[int]:
+    newest = aliased(OrderModel)
+    return (
+        select(newest.id)
+        .where(newest.customer_id == CustomerModel.id)
+        .order_by(newest.created_at.desc(), newest.id.desc())
+        .limit(1)
+        .correlate(CustomerModel)
+        .scalar_subquery()
+    )
+
+
+class CustomerModel(Base):
+    __tablename__ = "customers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    latest_order: Mapped[OrderModel | None] = relationship(
+        primaryjoin=lambda: and_(
+            OrderModel.customer_id == CustomerModel.id,
+            OrderModel.id == latest_order_id(),
+        ),
+        lazy="joined",
+        viewonly=True,
+    )
+```
+
+- Ordering by the key too chooses one order when two have the same time.
+- `viewonly=True` is needed because the relationship only reads: save new orders on their own, or through a collection.
+- An index on `customer_id` and `created_at` keeps the subquery fast.
 
 /// details | Why join single objects, and not collections?
     type: tip
@@ -135,9 +102,98 @@ Joining a single object adds columns to each row, and saves a query. Joining a c
 item, and joining two of them repeats it for each combination.
 
 One case is better selected: a large object shared by many rows, such as an author with a long biography, because a join
-sends it again with each book. Map it with `lazy="selectin"` if you need it every time, or write a
-[custom method](#what-needs-a-custom-method) with `selectinload()`.
+sends it again with each book. Map it with `lazy="selectin"`.
 ///
+
+## Load more with `load=`
+
+Every method that returns models from a query accepts `load`, a list of relationship names:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    book = await active_uow.books.get(1, load=["author.publisher", "reviews"])
+
+print(book.author.publisher.name)
+print(len(book.reviews))
+```
+
+- A dot goes through a relationship of a related model: `"author.publisher"` loads the author too.
+- `get()`, `get_many()`, `find()`, `stream_find()`, `paginated_find()` and `cursor_paginated_find()` accept it, as a
+  keyword argument.
+- The calling code doesn't need to know what kind of relationship it is, or that SQLAlchemy loads it.
+- It works the same with synchronous and asynchronous repositories, with a unit of work or a bind.
+
+### How `load=` chooses
+
+If the mapping is eager, `load=` follows it. Otherwise it makes a best effort decision:
+
+| Relationship without an eager mapping | What `load=` does |
+|---|---|
+| to a single object, and the model has the foreign key | joins it to the query |
+| to a single object, and the other model has the foreign key | runs one more query, because several rows could match |
+| to a collection | runs one more query |
+
+The data is right, but the queries may not be the best ones. `load=` only sees which side has the foreign key: it can't
+know that a one-to-one is safe to join, or that an author has a long biography that a join sends with each book. If you
+know better, define it in the relationship. To choose for a single query, write a
+[custom method](#what-needs-a-custom-method).
+
+### Relationships that lead back
+
+SQLAlchemy ignores an eager mapping when it leads back to a class it is already loading, or it could load for ever:
+
+- a relationship to the same class, such as the `parent` of a category
+- the way back of a relationship, such as the `books` of a book's author
+
+Name these in `load`, one name for each level, also when their mapping is eager: `load=["parent.parent"]`,
+`load=["author.books"]`.
+
+## Lazy loading
+
+A relationship that was not loaded is lazy: reading it runs a query, if the model still belongs to an open session.
+This is where it works:
+
+| Where you read the relationship | Synchronous | Asynchronous |
+|---|---|---|
+| inside a unit of work block, read-only ones included | works | only with `await`, see below |
+| after the block | `DetachedInstanceError` | `DetachedInstanceError` |
+| after a call of a repository [built with a bind](usage.md#repositories-built-with-a-bind) | `DetachedInstanceError` | `DetachedInstanceError` |
+| in the loop of `stream_find()`, with a bind | works | only with `await`, see below |
+| anywhere, if it is already loaded, or was assigned before `save()` | works, without a query | works, without a query |
+
+### Asynchronous repositories
+
+Reading an attribute can't wait for a query in asynchronous code, so `book.reviews` raises `MissingGreenlet`. SQLAlchemy
+2.1 raises it inside a `StatementError`.
+
+If your models inherit from SQLAlchemy's `AsyncAttrs`, you can await the attribute, still inside the block:
+
+```python
+from sqlalchemy.ext.asyncio import AsyncAttrs
+
+
+class Base(AsyncAttrs, DeclarativeBase):
+    pass
+
+
+async with uow.transaction() as active_uow:
+    book = await active_uow.books.get(1)
+    reviews = await book.awaitable_attrs.reviews
+```
+
+### When to use it
+
+Lazy loading is useful when only some code paths need a relationship, for one model. In other cases, prefer an eager
+mapping or `load=`:
+
+- **In a loop, it runs one query for each model.** Reading the reviews of 50 books runs 50 queries. Loading them
+  eagerly runs one more query in total.
+- **It hides queries.** The same line works inside the block, and fails when the code moves after it.
+- **Nothing checks for concurrent use.** Lazy loading doesn't go through the repository, so the unit of work can't
+  refuse two tasks or threads that use the session at the same time.
+
+To find the relationships you forgot to load, map them with `lazy="raise"`: reading them then fails everywhere, also
+where lazy loading works. `load=` still loads them.
 
 ## What does not work
 

@@ -477,6 +477,10 @@ class BookRepository(SQLAlchemyRepository[BookModel]):
 books.get(1, load=["author"])
 ```
 
+If most callers need the relationship, define eager loading in the model instead, such as
+`relationship(lazy="joined")`. This is the recommended way, because `load=` makes a best effort decision on how to load
+a relationship that has no eager mapping.
+
 If your subclass overrides `get()`, `get_many()`, `find()`, `paginated_find()` or `cursor_paginated_find()`, or a class
 of yours implements `SQLAlchemyRepositoryInterface` or `SQLAlchemyAsyncRepositoryInterface`, add the new keyword-only
 argument to these methods: `*, load: Iterable[str] | None = None`.

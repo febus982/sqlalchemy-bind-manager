@@ -2,9 +2,15 @@
 
 from collections.abc import AsyncIterator
 
-from sqlalchemy import ForeignKey, String, inspect
+from sqlalchemy import ForeignKey, ScalarSelect, String, and_, inspect, select
 from sqlalchemy.ext.asyncio import AsyncAttrs
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    aliased,
+    mapped_column,
+    relationship,
+)
 
 
 class Base(AsyncAttrs, DeclarativeBase):
@@ -93,6 +99,43 @@ class Reader(Base):
     subquery_cards = relationship(Card, lazy="subquery", viewonly=True)
 
 
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    day: Mapped[int]
+
+
+def latest_order_id() -> ScalarSelect[int]:
+    newest = aliased(Order)
+    return (
+        select(newest.id)
+        .where(newest.customer_id == Customer.id)
+        .order_by(newest.day.desc(), newest.id.desc())
+        .limit(1)
+        .correlate(Customer)
+        .scalar_subquery()
+    )
+
+
+def is_latest_order():
+    return and_(Order.customer_id == Customer.id, Order.id == latest_order_id())
+
+
+class Customer(Base):
+    """One of many orders, limited in the relationship as the documentation says."""
+
+    __tablename__ = "customers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    orders: Mapped[list[Order]] = relationship()
+    joined_order: Mapped[Order | None] = relationship(
+        primaryjoin=is_latest_order, lazy="joined", viewonly=True
+    )
+    default_order: Mapped[Order | None] = relationship(
+        primaryjoin=is_latest_order, viewonly=True
+    )
+
+
 def make_books() -> list[Book]:
     """5 books, each with its own author and publisher, 2 awards and 2 tags."""
     return [
@@ -108,6 +151,15 @@ def make_books() -> list[Book]:
 def make_shelves() -> list[Shelf]:
     """5 shelves, each with 2 boxes."""
     return [Shelf(id=n, boxes=[Box(), Box()]) for n in range(1, 6)]
+
+
+def make_customers() -> list[Customer]:
+    """4 customers. The latest order is the first one, is chosen by key, or misses."""
+    days = {1: [9, 2, 3], 2: [5, 5], 3: [], 4: [1]}
+    return [
+        Customer(id=n, orders=[Order(id=n * 10 + i, day=d) for i, d in enumerate(ds)])
+        for n, ds in days.items()
+    ]
 
 
 def is_loaded(model: object, name: str) -> bool:

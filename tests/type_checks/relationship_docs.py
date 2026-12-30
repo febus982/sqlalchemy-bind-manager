@@ -3,14 +3,16 @@ The examples of docs/repository/relationships.md, checked by `mypy --strict`
 (see tox.ini) and run by tests/testing/test_docs.py. Keep them in sync.
 """
 
+from datetime import datetime
+
 import pytest
-from sqlalchemy import ForeignKey
-from sqlalchemy.exc import InvalidRequestError
+from sqlalchemy import ForeignKey, ScalarSelect, and_, select
 from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
     WriteOnlyMapped,
+    aliased,
     mapped_column,
     relationship,
     selectinload,
@@ -46,6 +48,12 @@ class TagModel(Base):
     active: Mapped[bool]
 
 
+class ReviewModel(Base):
+    __tablename__ = "reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
+
+
 class BookModel(Base):
     __tablename__ = "books"
 
@@ -53,7 +61,42 @@ class BookModel(Base):
     author_id: Mapped[int] = mapped_column(ForeignKey("authors.id"))
 
     author: Mapped[AuthorModel] = relationship(lazy="joined")
-    tags: Mapped[list[TagModel]] = relationship(lazy="raise")
+    tags: Mapped[list[TagModel]] = relationship(lazy="selectin")
+    reviews: Mapped[list[ReviewModel]] = relationship()
+
+
+class OrderModel(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    created_at: Mapped[datetime]
+
+
+def latest_order_id() -> ScalarSelect[int]:
+    newest = aliased(OrderModel)
+    return (
+        select(newest.id)
+        .where(newest.customer_id == CustomerModel.id)
+        .order_by(newest.created_at.desc(), newest.id.desc())
+        .limit(1)
+        .correlate(CustomerModel)
+        .scalar_subquery()
+    )
+
+
+class CustomerModel(Base):
+    __tablename__ = "customers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    latest_order: Mapped[OrderModel | None] = relationship(
+        primaryjoin=lambda: and_(
+            OrderModel.customer_id == CustomerModel.id,
+            OrderModel.id == latest_order_id(),
+        ),
+        lazy="joined",
+        viewonly=True,
+    )
 
 
 class LoanModel(Base):
@@ -89,9 +132,19 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
         return book
 
 
+class CustomerRepository(SQLAlchemyAsyncRepository[CustomerModel]):
+    _model = CustomerModel
+
+
+class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
+    _model = OrderModel
+
+
 class AppUnitOfWork(AsyncUnitOfWork):
     books = async_repository(BookRepository)
     readers = async_repository(ReaderRepository)
+    customers = async_repository(CustomerRepository)
+    orders = async_repository(OrderRepository)
 
 
 async def run_examples(sa_manager: SQLAlchemyBindManager) -> None:
@@ -99,24 +152,41 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> None:
     async with uow.transaction() as active_uow:
         author = AuthorModel(publisher=PublisherModel(name="Ace"))
         tags = [TagModel(active=True), TagModel(active=False)]
-        await active_uow.books.save(BookModel(id=1, author=author, tags=tags))
+        book = BookModel(id=1, author=author, tags=tags, reviews=[ReviewModel()])
+        await active_uow.books.save(book)
         reader = ReaderModel(id=1)
         reader.loans.add_all([LoanModel() for _ in range(12)])
         await active_uow.readers.save(reader)
 
-    # Load what you need
+    # Define eager loading in the relationship
     async with uow.transaction(read_only=True) as active_uow:
-        book = await active_uow.books.get(1, load=["author.publisher", "tags"])
-    assert book.author.publisher.name == "Ace"
+        book = await active_uow.books.get(1)
+    assert book.author.id == 1
     assert len(book.tags) == 2
 
-    # Asynchronous repositories. The author is there without `load`
+    # The latest one of many. Customer 1 has the newest order first
+    async with uow.transaction() as active_uow:
+        await active_uow.customers.save_many([CustomerModel(id=n) for n in (1, 2)])
+        await active_uow.orders.save_many(
+            OrderModel(id=n, customer_id=customer, created_at=datetime(2026, 1, day))
+            for n, customer, day in [(1, 1, 9), (2, 1, 2), (3, 1, 3), (4, 2, 4)]
+        )
+    async with uow.transaction(read_only=True) as active_uow:
+        page = await active_uow.customers.paginated_find(2, 1, order_by=["id"])
+    latest = [customer.latest_order for customer in page.items]
+    assert [order and order.id for order in latest] == [1, 4]
+
+    # Load more with `load=`
+    async with uow.transaction(read_only=True) as active_uow:
+        book = await active_uow.books.get(1, load=["author.publisher", "reviews"])
+    assert book.author.publisher.name == "Ace"
+    assert len(book.reviews) == 1
+
+    # Asynchronous repositories
     async with uow.transaction() as active_uow:
         book = await active_uow.books.get(1)
-        publisher = await book.author.awaitable_attrs.publisher
-        assert publisher.name == "Ace"
-        with pytest.raises(InvalidRequestError, match="lazy='raise'"):
-            len(book.tags)
+        reviews = await book.awaitable_attrs.reviews
+        assert len(reviews) == 1
 
     # Collections too large to load
     async with uow.transaction(read_only=True) as active_uow:

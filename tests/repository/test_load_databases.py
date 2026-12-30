@@ -9,7 +9,16 @@ from sqlalchemy_bind_manager.repository import (
     SQLAlchemyRepository,
 )
 
-from .relationship_models import Base, Book, Shelf, collect, make_books, make_shelves
+from .relationship_models import (
+    Base,
+    Book,
+    Customer,
+    Shelf,
+    collect,
+    make_books,
+    make_customers,
+    make_shelves,
+)
 
 LOAD = ["author.publisher", "tags"]
 CURSOR = CursorReference(column="id", value=3)
@@ -69,3 +78,28 @@ async def test_load_on_every_database(server_bind, sync_async_wrapper):
     assert [(shelf.id, len(shelf.boxes)) for shelf in page.items] == [(1, 2), (2, 2)]
     page = await call(shelves.paginated_find(2, 2, order_by=["id"]))
     assert [(shelf.id, len(shelf.boxes)) for shelf in page.items] == [(3, 2), (4, 2)]
+
+
+async def test_latest_one_of_many(server_bind, sync_async_wrapper):
+    is_async = hasattr(server_bind.engine, "sync_engine")
+    repository = SQLAlchemyAsyncRepository if is_async else SQLAlchemyRepository
+    customers = repository(bind=server_bind, model_class=Customer)
+    call = sync_async_wrapper
+    await call(customers.save_many(make_customers()))
+    latest = {1: 10, 2: 21, 3: None, 4: 40}
+
+    def check(models, ids) -> None:
+        assert [customer.id for customer in models] == ids
+        for customer in models:
+            for order in (customer.joined_order, customer.default_order):
+                assert (order and order.id) == latest[customer.id]
+
+    load = ["default_order"]
+    check([await call(customers.get(1, load=load))], [1])
+    check(await call(customers.find(order_by=["id"], load=load)), [1, 2, 3, 4])
+    stream = customers.stream_find(order_by=["id"], batch_size=2, load=load)
+    check(await collect(stream), [1, 2, 3, 4])
+    page = await call(customers.paginated_find(2, 1, order_by=["id"], load=load))
+    check(page.items, [1, 2])
+    page = await call(customers.cursor_paginated_find(2, CURSOR, True, load=load))
+    check(page.items, [1, 2])
