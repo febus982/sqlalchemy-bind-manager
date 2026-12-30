@@ -588,6 +588,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../relationships/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../streaming/" class="md-nav__link">
         
   
@@ -1284,10 +1312,13 @@ work:</p>
         <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">search_params</span><span class="o">=</span><span class="p">{</span><span class="s2">"available"</span><span class="p">:</span> <span class="kc">True</span><span class="p">})</span>
 
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_with_author</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
-        <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">book_id</span><span class="p">})</span><span class="o">.</span><span class="n">options</span><span class="p">(</span><span class="n">selectinload</span><span class="p">(</span><span class="n">BookModel</span><span class="o">.</span><span class="n">author</span><span class="p">))</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">,</span> <span class="n">load</span><span class="o">=</span><span class="p">[</span><span class="s2">"author"</span><span class="p">])</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">find_with_available_copies</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span>
+        <span class="n">copies</span> <span class="o">=</span> <span class="n">selectinload</span><span class="p">(</span><span class="n">BookModel</span><span class="o">.</span><span class="n">copies</span><span class="o">.</span><span class="n">and_</span><span class="p">(</span><span class="n">CopyModel</span><span class="o">.</span><span class="n">available</span><span class="p">))</span>
+        <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"available"</span><span class="p">:</span> <span class="kc">True</span><span class="p">})</span><span class="o">.</span><span class="n">options</span><span class="p">(</span><span class="n">copies</span><span class="p">)</span>
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
-            <span class="n">book</span><span class="p">:</span> <span class="n">BookModel</span> <span class="o">=</span> <span class="p">(</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalar_one</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">book</span>
+            <span class="k">return</span> <span class="nb">list</span><span class="p">((</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalars</span><span class="p">()</span><span class="o">.</span><span class="n">unique</span><span class="p">())</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
@@ -1297,6 +1328,10 @@ work:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
     <span class="n">available</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">find_available</span><span class="p">()</span>
 </code></pre></div>
+<p><code>load=</code> loads whole <a href="../relationships/">relationships</a>. For anything else, such as a part of a collection, add
+SQLAlchemy's loader options to the query, as <code>find_with_available_copies()</code> does. They also work on the queries
+returned by <code>self._paginate_query_by_page()</code> and <code>self._cursor_paginated_query()</code>. Call <code>unique()</code> on the result:
+SQLAlchemy requires it when a query joins a collection.</p>
 <h2 id="what-a-method-can-use">What a method can use</h2>
 <p>These members are the supported API for subclasses. Everything else is internal, and may change without notice.</p>
 <table>
@@ -1337,7 +1372,7 @@ work:</p>
 </tr>
 <tr>
 <td><code>self._model_pk()</code></td>
-<td>the name of the primary key column</td>
+<td>the name of the primary key attribute of the model</td>
 </tr>
 <tr>
 <td><code>self._fail_if_invalid_models(objects)</code></td>

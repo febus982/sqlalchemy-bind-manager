@@ -13,7 +13,7 @@
       
       
       
-        <link rel="prev" href="../usage/">
+        <link rel="prev" href="../relationships/">
       
       
         <link rel="next" href="../custom/">
@@ -568,6 +568,34 @@
     
   
     Repository usage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../relationships/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Relationships
   
 
     
@@ -1453,14 +1481,14 @@ the database. Give work that must be isolated its own transaction.</p>
 <code>asyncio.wait_for(anext(stream), 5)</code> expires, the transaction can't be used any more.</p>
 <p><strong>The stream belongs to its transaction.</strong> Asking for another batch after the block raises <code>NoActiveTransactionError</code>.</p>
 <h2 id="relationships">Relationships</h2>
+<p>Name the relationships you need, as in the other methods: <code>stream_find(load=["author", "tags"])</code>. Single models are
+joined to the query, and collections take one more query for each batch. See <a href="../relationships/">Relationships</a>.</p>
 <ul>
-<li><code>lazy="selectin"</code> works, with one more query for each batch.</li>
 <li>A collection mapped as <code>lazy="joined"</code> can't be streamed, and raises <code>InvalidRequestError</code>. The database returns one
-  row for each item of the collection, so a batch could end in the middle of one. Map it as <code>lazy="selectin"</code>, or use
-  <code>selectinload()</code> in a <a href="../custom/#methods-that-yield-results">custom method</a>. A joined relationship to a single
-  model, such as the author of a book, works.</li>
-<li>Relationships that are not loaded behave as <a href="../uow/#lazy-loading">everywhere else</a>. In a synchronous block, reading
-  one in the loop runs a query for each model: with many models, load it with the batch instead.</li>
+  row for each item of the collection, so a batch could end in the middle of one. Map it as <code>lazy="selectin"</code>, or
+  leave the default and name it in <code>load</code>. A joined relationship to a single model, such as the author of a book, works.</li>
+<li>Relationships that are not loaded behave as <a href="../relationships/#lazy-loading">everywhere else</a>. In a synchronous block,
+  reading one in the loop runs a query for each model: with many models, name it in <code>load</code> instead.</li>
 </ul>
 <h2 id="mysql-and-mariadb">MySQL and MariaDB</h2>
 <p>All the rows are read into memory when the stream starts, and only the models are created one batch at a time. You save

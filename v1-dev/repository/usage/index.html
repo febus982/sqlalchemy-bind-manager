@@ -16,7 +16,7 @@
         <link rel="prev" href="../uow/">
       
       
-        <link rel="next" href="../streaming/">
+        <link rel="next" href="../relationships/">
       
       
         
@@ -685,6 +685,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../relationships/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../streaming/" class="md-nav__link">
         
   
@@ -1323,8 +1351,8 @@ the same way, with and without <code>await</code>.</p>
 </tbody>
 </table>
 <p>In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
-column defaults are populated, and constraint errors are raised by the call. The reads don't write anything, beyond
-SQLAlchemy's autoflush.</p>
+column defaults are populated, and constraint errors are raised by the call. The reads write the
+pending changes of the transaction before they query, which is SQLAlchemy's autoflush, and <code>get()</code> is no exception.</p>
 <p>Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
 tuple with <code>"asc"</code> or <code>"desc"</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
@@ -1333,6 +1361,13 @@ tuple with <code>"asc"</code> or <code>"desc"</code>:</p>
         <span class="n">order_by</span><span class="o">=</span><span class="p">[(</span><span class="s2">"published"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">),</span> <span class="s2">"title"</span><span class="p">],</span>
     <span class="p">)</span>
 </code></pre></div>
+<p>Define in the model how to load the relationships you always need, with <code>lazy="joined"</code> or <code>lazy="selectin"</code>. For the
+others, the methods that return models from a query accept <code>load=</code>, the names of the relationships to load with them:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">load</span><span class="o">=</span><span class="p">[</span><span class="s2">"author"</span><span class="p">])</span>
+</code></pre></div>
+<p>Relationships that are not loaded can't be read after the transaction. In asynchronous code, reading them inside it
+needs an <code>await</code>. See <a href="../relationships/">Relationships</a>.</p>
 <p><code>find()</code> loads all its results in memory. To read more than fits, use <code>stream_find()</code>, see
 <a href="../streaming/">Read large results</a>.</p>
 <h3 id="maximum-query-limit">Maximum query limit</h3>
@@ -1396,7 +1431,7 @@ a transaction that spans two calls doesn't change how the code receives it.</p>
 <p>Calling a repository built with a bind inside a unit of work block opens a second, independent transaction. Inside a
 block, use the repositories of <code>active_uow</code>.</p>
 <p>Models returned by the other methods of a repository built with a bind are detached: their loaded attributes stay
-readable, but relationships that were not loaded raise when read.</p>
+readable, but relationships that were not loaded raise when read. <a href="../relationships/">Name them in <code>load=</code></a>.</p>
 <h2 id="typing-and-interfaces">Typing and interfaces</h2>
 <p>The repositories are fully typed. <code>SQLAlchemyRepositoryInterface</code> and <code>SQLAlchemyAsyncRepositoryInterface</code> are
 protocols with their methods, for code that should not depend on the implementation:</p>

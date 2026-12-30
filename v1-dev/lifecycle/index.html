@@ -588,6 +588,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../repository/relationships/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../repository/streaming/" class="md-nav__link">
         
   
@@ -1370,7 +1398,9 @@ except <a href="../repository/streaming/#repositories-built-with-a-bind">those o
 transaction.</p>
 <h2 id="models-and-sessions">Models and sessions</h2>
 <p>A model belongs to the session that loaded it. After the block, it is detached: the attributes that were loaded stay
-readable, because the bind manager sets <code>expire_on_commit=False</code>, but relationships that were not loaded raise.</p>
+readable, because the bind manager sets <code>expire_on_commit=False</code>, but relationships that were not loaded raise.
+Define eager loading in the relationship, or name the ones you need in <code>load=</code>: see
+<a href="../repository/relationships/">Relationships</a>.</p>
 <p>Don't share models loaded in one transaction with other threads or tasks while the transaction is open. To change a
 model loaded in an earlier block, save it in a new block, without loading the same row again there.</p>
 

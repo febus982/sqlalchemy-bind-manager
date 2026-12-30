@@ -588,6 +588,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../repository/relationships/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../repository/streaming/" class="md-nav__link">
         
   
@@ -997,6 +1025,17 @@
     <span class="md-ellipsis">
       
         Custom repository methods
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-the-type-of-identifiers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the type of identifiers
       
     </span>
   </a>
@@ -1573,6 +1612,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#check-the-type-of-identifiers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the type of identifiers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-behaves-differently" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2085,9 +2135,48 @@ call <code>session.flush()</code> inside the block, as <code>save()</code> does.
 same transaction. A custom method must not <code>yield</code> inside it. To read a large result in batches, use the new
 <code>stream_find()</code>, or pass your own query to <code>self._stream()</code>, see <a href="../repository/streaming/">Read large results</a> and
 <a href="../repository/custom/#methods-that-yield-results">methods that yield results</a>.</p>
+<p>Methods that only loaded relationships are no longer needed: name the relationships in <code>load=</code> instead, see
+<a href="../repository/relationships/">Relationships</a>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_with_author</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
+        <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">book_id</span><span class="p">})</span><span class="o">.</span><span class="n">options</span><span class="p">(</span><span class="n">joinedload</span><span class="p">(</span><span class="n">BookModel</span><span class="o">.</span><span class="n">author</span><span class="p">))</span>
+        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">(</span><span class="n">commit</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">)</span><span class="o">.</span><span class="n">scalar_one</span><span class="p">()</span>
+
+<span class="c1"># v1</span>
+<span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">load</span><span class="o">=</span><span class="p">[</span><span class="s2">"author"</span><span class="p">])</span>
+</code></pre></div>
+<p>If most callers need the relationship, define eager loading in the model instead, such as
+<code>relationship(lazy="joined")</code>. This is the recommended way, because <code>load=</code> makes a best effort decision on how to load
+a relationship that has no eager mapping.</p>
+<p><code>self._model_pk()</code> now returns the name of the attribute in the model, not of the column in the table. They differ only
+in models that rename their key, such as <code>number: Mapped[int] = mapped_column("id", primary_key=True)</code>. There, use the
+result with <code>getattr(self._model, ...)</code>, and not in SQL text. <code>get_many()</code>, and <code>cursor_paginated_find()</code> without a
+cursor, now work with these models: in v0 they raised an <code>AttributeError</code>.</p>
+<p>If your subclass overrides <code>get()</code>, <code>get_many()</code>, <code>find()</code>, <code>paginated_find()</code> or <code>cursor_paginated_find()</code>, or a class
+of yours implements <code>SQLAlchemyRepositoryInterface</code> or <code>SQLAlchemyAsyncRepositoryInterface</code>, add the new keyword-only
+argument to these methods: <code>*, load: Iterable[str] | None = None</code>.</p>
 <p>If your subclass has its own <code>__init__</code>, it must accept the active unit of work as the <code>uow</code> keyword and pass it on with
 <code>super().__init__(uow=uow)</code>, because slots build repositories with <code>uow=</code>. To also allow repositories built with a
 bind, accept <code>bind=</code> and pass it on too. Passing <code>session=</code> raises <code>InvalidConfigError</code>.</p>
+<h3 id="check-the-type-of-identifiers">Check the type of identifiers</h3>
+<p>Pass <code>get()</code> an identifier of the same Python type as the primary key: an <code>int</code> for an integer key, a <code>str</code> for a text
+key, a <code>UUID</code> for a UUID key. The same applies to each value of a composite key.</p>
+<p>v0 sent the identifier with the type of the column, so some drivers accepted <code>get("1")</code> for an integer key. v1 sends
+it with its own type, as <code>get_many()</code> already did. On PostgreSQL, a number sent as text, or text sent as a
+number, raises SQLAlchemy's <code>ProgrammingError</code>. SQLite and MySQL still convert it, so tests that run on them don't find the problem.</p>
+<p>Look for calls whose identifier comes from outside the application as text, such as URL parameters, message payloads,
+command line arguments and environment variables, and convert it first:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
+<span class="n">book</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">path_params</span><span class="p">[</span><span class="s2">"book_id"</span><span class="p">])</span>
+
+<span class="c1"># v1</span>
+<span class="n">book</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">path_params</span><span class="p">[</span><span class="s2">"book_id"</span><span class="p">]))</span>
+</code></pre></div>
+<p>Type checkers can't find these calls, because identifiers can be of any of these types.</p>
 <h3 id="what-behaves-differently">What behaves differently</h3>
 <ul>
 <li>
@@ -2113,8 +2202,9 @@ outside any transaction, and write in a second one:</p>
     <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
 </code></pre></div>
 <p>Between the two blocks the model is detached. Its columns are loaded by default, but lazy loaded data, such as
-relationships and deferred columns, is not: load what step 2 needs in step 1, because reading it later raises
-<code>DetachedInstanceError</code>. Don't load the same row again in step 3 before saving it: a block can't hold two
+relationships and deferred columns, is not: load what step 2 needs in step 1, for example with
+<code>active_uow.books.get(1, load=["author"])</code>, because reading it later raises <code>DetachedInstanceError</code>. See
+<a href="../repository/relationships/">Relationships</a>. Don't load the same row again in step 3 before saving it: a block can't hold two
 copies of a row.</p>
 <p>Nothing locks the row between the two blocks, so a change made by someone else in the meantime is
 overwritten. Use a single read-write transaction when that matters, for example to lock rows with
@@ -2124,6 +2214,11 @@ overwritten. Use a single read-write transaction when that matters, for example 
 <p><strong>Reading a row twice in one block returns the same object.</strong> In v0, a repository created with a bind returned
   a new object each time.</p>
 </li>
+<li><strong><code>get()</code> always runs a query.</strong> In a v0 unit of work, a model that was already loaded came back without one. Now it
+  flushes the pending changes and runs a <code>SELECT</code>, as the other methods do. The result is the same object, but a
+  constraint error of a pending change can be raised there, and in a read-only transaction a changed model raises
+  <code>ReadOnlyTransactionError</code>. If you already have the model, pass it on instead of calling <code>get()</code> again. See also
+  <a href="#check-the-type-of-identifiers">Check the type of identifiers</a>.</li>
 <li><strong>A block can't hold two copies of a row.</strong> If the block already loaded a row, saving a model of the same row
   loaded in an earlier block raises <code>InvalidRequestError</code>. Change the model loaded in the current block instead.</li>
 <li><strong>Calls in the same block are atomic.</strong> Two <code>save()</code> calls on a repository created with a bind were two
@@ -2166,7 +2261,7 @@ call. Catch the error outside the <code>savepoint()</code> block:</p>
 <p>Other errors can leave part of the work done, and the commit stores it without an error. For example,
 <code>delete_many([book, never_saved])</code> raises <code>InvalidRequestError</code> because <code>never_saved</code> is not in the database, but
 <code>book</code> is already marked as deleted. If you catch the error without a savepoint, the commit deletes <code>book</code>.</p>
-<p><code>ModelNotFoundError</code> doesn't need a savepoint, because <code>get()</code> only reads.</p>
+<p><code>ModelNotFoundError</code> doesn't need a savepoint, because its query succeeded and found nothing.</p>
 
 
 

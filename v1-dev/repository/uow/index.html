@@ -779,6 +779,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../relationships/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../streaming/" class="md-nav__link">
         
   
@@ -1677,9 +1705,10 @@ any block. Set <code>eager_defaults</code> on the model to load the value during
 <h2 id="lazy-loading">Lazy loading</h2>
 <p>Inside a synchronous block, relationships load lazily as in plain SQLAlchemy. After the block the session is closed,
 and reading a relationship that was never loaded raises <code>DetachedInstanceError</code>.</p>
-<p><code>AsyncSession</code> can't load lazily, even inside the block: reading an unloaded relationship raises <code>MissingGreenlet</code>.
-Load relationships eagerly, either in the model mapping, for example with <code>lazy="selectin"</code>, or in a
-<a href="../custom/">custom repository method</a> with <code>selectinload()</code>.</p>
+<p>In asynchronous code, reading an unloaded relationship raises <code>MissingGreenlet</code> even inside the block, unless you
+<a href="../relationships/#asynchronous-repositories">await it with <code>AsyncAttrs</code></a>.</p>
+<p>Define eager loading in the relationships you always need, and name the others when you read the models, with
+<code>load=["author"]</code>. See <a href="../relationships/">Relationships</a> for when lazy loading can be used, and how to map each relationship.</p>
 
 
 
