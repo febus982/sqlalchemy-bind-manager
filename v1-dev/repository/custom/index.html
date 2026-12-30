@@ -1372,7 +1372,7 @@ SQLAlchemy requires it when a query joins a collection.</p>
 </tr>
 <tr>
 <td><code>self._model_pk()</code></td>
-<td>the name of the primary key attribute of the model</td>
+<td>the name of the primary key attribute of the model, or <code>NotImplementedError</code> if the key is composite</td>
 </tr>
 <tr>
 <td><code>self._fail_if_invalid_models(objects)</code></td>

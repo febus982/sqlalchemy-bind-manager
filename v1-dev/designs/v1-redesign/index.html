@@ -1315,6 +1315,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#composite-primary-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Composite primary keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#repositories-built-with-a-bind" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1794,6 +1805,17 @@
     <span class="md-ellipsis">
       
         Loading relationships
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#composite-primary-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Composite primary keys
       
     </span>
   </a>
@@ -2563,6 +2585,120 @@ main query:</p>
 can't be streamed. A join is worse for a large object shared by many rows, because its columns are sent
 again with each one: use a custom method there. <code>lazy=</code> can't express "join it, but only when asked",
 because it applies to every query.</p>
+</details>
+<h4 id="composite-primary-keys">Composite primary keys</h4>
+<p><code>get()</code> accepts composite keys, so <code>get_many()</code> accepts the same identifiers: a value, a tuple in the order
+of the key, or a dictionary by attribute name. Both read them with the same function, so a malformed
+one raises the same <code>InvalidRequestError</code>, before any query runs.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Condition of <code>get_many()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One column</td>
+<td><code>id IN (1, 2)</code></td>
+</tr>
+<tr>
+<td>Composite</td>
+<td><code>(a, b) IN ((1, 2), (3, 4))</code>, built with <code>tuple_()</code></td>
+</tr>
+<tr>
+<td>Composite, with a <code>None</code> in the identifier, or with a type that has a <code>bind_expression()</code></td>
+<td><code>a = 1 AND b IS NULL</code>, joined to the others with <code>OR</code></td>
+</tr>
+</tbody>
+</table>
+<p>A <code>NULL</code> never matches inside an <code>IN</code>, so identifiers that contain a <code>None</code> need a condition of their own.
+The primary key of a normal table never has one. They are for models mapped to a view, a query or an outer
+join, where no constraint backs the key, and for SQLite, which allows a <code>NULL</code> in a primary key. SQLAlchemy doesn't apply the SQL function of a type to the values of a
+tuple, so these types need it too. SQLite refuses about 1,000 of these conditions in a query. No identifiers
+return no models.</p>
+<p>Cursor pages have a problem with the same rows. They select the models by joining the page on the primary key,
+and <code>NULL = NULL</code> is not true, so a row with a <code>NULL</code> in its key is missing from the page, with no error.
+The nullable columns of the key are compared with <code>is_not_distinct_from()</code>, and the others still with
+<code>=</code>, so the query of most models doesn't change. In a model mapped to a query or to an outer join, every column
+counts as nullable, because these return a <code>NULL</code> also for columns that can't be <code>NULL</code> in their table. A row
+whose key is all <code>NULL</code> is left out of the page, because SQLAlchemy has no model for it.</p>
+<p><code>cursor_paginated_find()</code> without a cursor still refuses composite keys with a <code>NotImplementedError</code>,
+because a <code>CursorReference</code> has a single column: continuing after <code>order_id = 7</code> would skip the other lines of
+order 7. The error says to pass a <code>CursorReference</code> on a unique column. For the first page, its value is
+one lower than all the values in the column. This is temporary:
+<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues/186">#186</a> replaces cursor references with
+opaque cursors that hold every ordering column.</p>
+<p><code>get_model_pk_names()</code> is the only function that reads the key of a model. <code>_model_pk()</code> keeps returning
+one name, because custom repositories use it as a string, and refuses composite keys.</p>
+<p>Out of scope: opaque cursors, <code>order_by</code> in cursor pages, and splitting a long list of identifiers into
+several queries.</p>
+<p>The queries are tested on SQLite, PostgreSQL and MySQL, on sync and async repositories, with and without
+<code>load</code>. The rows with a <code>NULL</code> in the key are tested on SQLite, because PostgreSQL and MySQL refuse them in
+the primary key of a table.</p>
+<details class="tip">
+<summary>Why <code>tuple_()</code>, and not <code>OR</code>?</summary>
+<p>An <code>OR</code> of <code>AND</code> conditions also works on databases without row values, such as SQL Server, but it fails on
+SQLite with a long list. Measured on SQLAlchemy 2.1.10, with an <code>(int, UUID)</code> key and 20,000 rows, the best of 3 runs:</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Keys</th>
+<th><code>tuple_().in_()</code></th>
+<th><code>OR</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQLite 3.50</td>
+<td>900</td>
+<td>2.2 ms</td>
+<td>13.2 ms</td>
+</tr>
+<tr>
+<td>SQLite 3.50</td>
+<td>1100</td>
+<td>2.7 ms</td>
+<td>error: expression tree is too large</td>
+</tr>
+<tr>
+<td>PostgreSQL 17</td>
+<td>5000</td>
+<td>122.8 ms</td>
+<td>203.4 ms</td>
+</tr>
+<tr>
+<td>MySQL 8.4</td>
+<td>5000</td>
+<td>37.2 ms</td>
+<td>1690.5 ms</td>
+</tr>
+</tbody>
+</table>
+<p>With two keys, all three databases use the index of the primary key for <code>tuple_().in_()</code>. The cost is that <code>get_many()</code>
+with a composite key doesn't work on databases without row values.</p>
+</details>
+<details class="tip">
+<summary>Why not support composite keys in cursors now?</summary>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Several columns in <code>CursorReference</code></td>
+<td>It changes the type of a public class, and #186 would change it again</td>
+</tr>
+<tr>
+<td>Opaque cursors in the same change</td>
+<td>They change the pagination of every model, not only of those with a composite key</td>
+</tr>
+</tbody>
+</table>
 </details>
 <h4 id="repositories-built-with-a-bind">Repositories built with a bind</h4>
 <p>A repository can be built with <code>bind=</code> instead of a unit of work, when each call is a complete

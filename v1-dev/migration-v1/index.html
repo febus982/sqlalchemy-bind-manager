@@ -2156,6 +2156,10 @@ a relationship that has no eager mapping.</p>
 in models that rename their key, such as <code>number: Mapped[int] = mapped_column("id", primary_key=True)</code>. There, use the
 result with <code>getattr(self._model, ...)</code>, and not in SQL text. <code>get_many()</code>, and <code>cursor_paginated_find()</code> without a
 cursor, now work with these models: in v0 they raised an <code>AttributeError</code>.</p>
+<p><code>get_many()</code> accepts the same identifiers as <code>get()</code>, composite keys included: in v0 it raised a <code>NotImplementedError</code> for
+these models. An identifier that doesn't match the primary key raises SQLAlchemy's <code>InvalidRequestError</code>, before any query
+runs, instead of an error of the database. A dictionary instead of a list raises it too: in v0, <code>get_many({1: "a"})</code> read
+the keys of the dictionary. Pass <code>list(...)</code> of it.</p>
 <p>If your subclass overrides <code>get()</code>, <code>get_many()</code>, <code>find()</code>, <code>paginated_find()</code> or <code>cursor_paginated_find()</code>, or a class
 of yours implements <code>SQLAlchemyRepositoryInterface</code> or <code>SQLAlchemyAsyncRepositoryInterface</code>, add the new keyword-only
 argument to these methods: <code>*, load: Iterable[str] | None = None</code>.</p>

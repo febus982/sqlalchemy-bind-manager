@@ -1353,6 +1353,20 @@ the same way, with and without <code>await</code>.</p>
 <p>In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
 column defaults are populated, and constraint errors are raised by the call. The reads write the
 pending changes of the transaction before they query, which is SQLAlchemy's autoflush, and <code>get()</code> is no exception.</p>
+<p><code>get()</code> takes the value of the primary key. If the key is composite, it takes a tuple of values in the order of the key, or
+a dictionary by attribute name. <code>get_many()</code> takes a list of them:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">line</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">order_lines</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
+    <span class="n">lines</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">order_lines</span><span class="o">.</span><span class="n">get_many</span><span class="p">([(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">"line"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}])</span>
+</code></pre></div>
+<p>A model mapped to a view, a query or an outer join can have rows with a <code>NULL</code> in a composite key: use <code>None</code> for that
+value, as in <code>(2, None)</code>. Cursor pages include these rows too.</p>
+<p>An identifier that doesn't match the key raises SQLAlchemy's <code>InvalidRequestError</code>. With a composite key, <code>get_many()</code>
+needs a database that compares several columns at once, as SQLite, PostgreSQL, MySQL and MariaDB do, and SQL Server
+doesn't.</p>
+<p>The other methods support composite keys too, except <code>cursor_paginated_find()</code> without a cursor, which raises
+<code>NotImplementedError</code>. Pass a <code>CursorReference</code> on a unique column instead. For the first page, use a value lower than all
+the values in the column, such as <code>CursorReference(column="position", value=0)</code>.</p>
 <p>Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
 tuple with <code>"asc"</code> or <code>"desc"</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
