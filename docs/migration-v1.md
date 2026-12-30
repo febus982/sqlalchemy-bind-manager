@@ -8,7 +8,8 @@ This page lists every change needed to upgrade from v0. It is reviewed again bef
 
 ## Update SQLAlchemy
 
-v1 requires SQLAlchemy 2.0.22 or later, while v0 accepted any 2.0 version.
+v1 requires SQLAlchemy 2.0.22 or later, and also accepts 2.1. v0 accepted any 2.0 version, and no later
+one.
 
 ## Replace `get_bind()` with the typed accessors
 
