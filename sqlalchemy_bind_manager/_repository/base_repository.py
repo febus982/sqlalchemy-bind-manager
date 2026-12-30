@@ -232,6 +232,19 @@ class BaseRepository(Generic[MODEL], ABC):
 
         return stmt
 
+    def _stream_query(self, stmt: Select, batch_size: int) -> Select:
+        """Makes a query load its results in batches, instead of all at once.
+
+        :param stmt: a Select statement
+        :param batch_size: Number of results in each batch
+        :return: The query, with the batch size set
+        :raises ValueError: if `batch_size` is lower than 1
+        """
+        if batch_size < 1:
+            # Fetching 0 results would look like the end of the stream
+            raise ValueError("batch_size must be at least 1.")
+        return stmt.execution_options(yield_per=batch_size)
+
     def _count_query(
         self,
         query: Select,

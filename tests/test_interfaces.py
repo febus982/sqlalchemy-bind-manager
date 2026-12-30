@@ -1,6 +1,8 @@
+from collections.abc import AsyncIterator, Iterator
 from inspect import signature
 from typing import Protocol, runtime_checkable
 
+from sqlalchemy_bind_manager._repository.common import MODEL
 from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyAsyncRepositoryInterface,
@@ -18,6 +20,7 @@ class RuntimeAsyncRepoProtocol(SQLAlchemyAsyncRepositoryInterface, Protocol): ..
 
 
 def test_interfaces():
+    assert "stream_find" in dir(SQLAlchemyRepositoryInterface)
     assert issubclass(SQLAlchemyRepository, RuntimeRepoProtocol)
     assert issubclass(SQLAlchemyAsyncRepository, RuntimeAsyncRepoProtocol)
 
@@ -44,6 +47,12 @@ def test_interfaces():
             getattr(SQLAlchemyAsyncRepositoryInterface, method)
         )
         # Sync protocol signature is the same as async protocol signature
-        assert signature(
-            getattr(SQLAlchemyAsyncRepositoryInterface, method)
-        ) == signature(getattr(SQLAlchemyRepositoryInterface, method))
+        sync_signature = signature(getattr(SQLAlchemyRepositoryInterface, method))
+        async_signature = signature(getattr(SQLAlchemyAsyncRepositoryInterface, method))
+        if method == "stream_find":
+            # Called without `await`, so the iterators have different types
+            assert sync_signature.return_annotation == Iterator[list[MODEL]]
+            assert async_signature.return_annotation == AsyncIterator[list[MODEL]]
+            assert async_signature.parameters == sync_signature.parameters
+        else:
+            assert async_signature == sync_signature

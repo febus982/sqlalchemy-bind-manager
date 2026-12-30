@@ -18,7 +18,7 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import Iterable, Mapping
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping
 from typing import (
     Any,
     Literal,
@@ -103,6 +103,39 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :param search_params: A mapping containing equality filters
         :param order_by:
         :return: A collection of models
+        """
+        ...
+
+    # Not `async def`: calling an async generator returns the iterator
+    def stream_find(
+        self,
+        search_params: Mapping[str, Any] | None = None,
+        order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        batch_size: int = 100,
+    ) -> AsyncIterator[list[MODEL]]:
+        """Find models using filters, like `find()`, and yield them in lists, without
+        loading them all at once. The lists come from a single query.
+
+        E.g.
+
+            async for models in stream_find({"name": "John"}, batch_size=500):
+                ...
+
+        With a unit of work, iterate inside the transaction. With a bind, the
+        stream holds a transaction and a connection until it ends: to leave the
+        loop early, use `contextlib.aclosing()`, which releases them at once.
+
+        Models with a collection mapped as `lazy="joined"` can't be streamed,
+        because a batch could end in the middle of one: map it as
+        `lazy="selectin"`, or write a custom method that uses `selectinload()`.
+
+        :param search_params: A mapping containing equality filters
+        :param order_by:
+        :param batch_size: Number of models in each list. The last one can be
+            shorter
+        :return: An iterator of lists of models, never empty ones
+        :raises ValueError: when the iteration starts, if `batch_size` is lower
+            than 1
         """
         ...
 
@@ -239,6 +272,38 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :param search_params: A mapping containing equality filters
         :param order_by:
         :return: A collection of models
+        """
+        ...
+
+    def stream_find(
+        self,
+        search_params: Mapping[str, Any] | None = None,
+        order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        batch_size: int = 100,
+    ) -> Iterator[list[MODEL]]:
+        """Find models using filters, like `find()`, and yield them in lists, without
+        loading them all at once. The lists come from a single query.
+
+        E.g.
+
+            for models in stream_find({"name": "John"}, batch_size=500):
+                ...
+
+        With a unit of work, iterate inside the transaction. With a bind, the
+        stream holds a transaction and a connection until it ends: to leave the
+        loop early, use `contextlib.closing()`, which releases them at once.
+
+        Models with a collection mapped as `lazy="joined"` can't be streamed,
+        because a batch could end in the middle of one: map it as
+        `lazy="selectin"`, or write a custom method that uses `selectinload()`.
+
+        :param search_params: A mapping containing equality filters
+        :param order_by:
+        :param batch_size: Number of models in each list. The last one can be
+            shorter
+        :return: An iterator of lists of models, never empty ones
+        :raises ValueError: when the iteration starts, if `batch_size` is lower
+            than 1
         """
         ...
 
