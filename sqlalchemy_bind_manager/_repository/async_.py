@@ -258,11 +258,11 @@ class SQLAlchemyAsyncRepository(
         options = loader_options(self._model, load)
         async with self._use_session() as session:
             if options:
-                # `session.get()` ignores the options for a model that is
-                # already in the session
+                # `session.get()` ignores the options if the model is already loaded
                 stmt = self._get_query(identifier).options(*options)
                 model = (await session.execute(stmt)).scalars().unique().one_or_none()
             else:
+                # Runs no query if the model is already loaded in this transaction
                 model = await session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")

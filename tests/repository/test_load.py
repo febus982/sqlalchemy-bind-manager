@@ -236,14 +236,17 @@ async def test_path_through_loaded_objects(
         assert is_loaded(book.author, "publisher")
 
 
-async def test_empty_load(
-    transaction, repository_class, sync_async_wrapper, statements
+@pytest.mark.parametrize("kwargs", [{}, {"load": []}])
+async def test_get_runs_no_query_for_a_loaded_model(
+    transaction, repository_class, sync_async_wrapper, statements, kwargs
 ):
-    """As without `load`, a model in the session is returned without a query."""
+    """Without relationships to load. Its unsaved changes are not flushed either."""
     async with transaction() as active_uow:
         repo = repository_class(uow=active_uow, model_class=Book)
         # The session forgets models that nothing refers to
         book = await sync_async_wrapper(repo.get(1))
+        book.title = "Changed"
         statements.clear()
-        assert await sync_async_wrapper(repo.get(1, load=[])) is book
+        assert await sync_async_wrapper(repo.get(1, **kwargs)) is book
+        assert book.title == "Changed"
         assert statements == []
