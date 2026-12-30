@@ -11,7 +11,7 @@ Please note that this project is released with a Contributor Code of Conduct. By
 Before running any commands, [install `uv`](https://docs.astral.sh/uv/getting-started/installation/):
 
 0. Fork and clone the repository
-0. Configure and install the dependencies: `make dev-dependencies`
+0. Configure and install the dependencies: `make dev-dependencies`. The same as in CI, it installs the latest runtime dependencies `pyproject.toml` allows, and the development tools at the versions in `uv.lock`
 0. Make sure the tests pass on your machine: `make check`
 0. Create a new branch: `git checkout -b my-branch-name`
 0. Make your change, add tests, and make sure the tests still pass
@@ -22,6 +22,7 @@ Here are a few things you can do that will increase the likelihood of your pull 
 
 - Follow standards for style and code quality.
 - Write tests.
+- Commit `uv.lock` when you change the dependencies in `pyproject.toml` (run `uv lock`). `make dev-dependencies` can also upgrade runtime dependencies in it: committing that is optional. `make update-dependencies` upgrades the development tools too: leave that to its own pull request.
 - Keep your change as focused as possible. If there are multiple changes you would like to make that are not dependent upon each other, consider submitting them as separate pull requests.
 - Write a [good commit message](http://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html).
 
