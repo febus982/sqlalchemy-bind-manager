@@ -134,7 +134,7 @@ class SQLAlchemyRepository(
             if self._bind is None:
                 return method(self, *args, **kwargs)
             # The repository's own unit of work, unlike generators: a call
-            # inside one of its `_get_session()` blocks is refused, not run in a
+            # inside one of its `_use_session()` blocks is refused, not run in a
             # transaction of its own
             with self._bound_to(self._uow) as repo:
                 return method(repo, *args, **kwargs)
@@ -142,10 +142,14 @@ class SQLAlchemyRepository(
         return function
 
     @contextmanager
-    def _get_session(self) -> Iterator[Session]:
+    def _use_session(self) -> Iterator[Session]:
         """
-        Guards the use of the session: every method uses the session inside
-        this context manager. Never `yield` inside it.
+        Lends the session of the transaction for one operation: the
+        transaction is marked as in use, and released when the block ends.
+        Every block in a method shares the same session and transaction.
+
+        Every method uses the session inside this context manager. Never
+        `yield` inside it.
 
         Public methods always run it on a repository bound to a transaction.
         Run directly on a repository built with a bind, each block is a
@@ -216,10 +220,10 @@ class SQLAlchemyRepository(
             than 1
         """
         self._check_batch_size(batch_size)
-        with self._get_session() as session:
+        with self._use_session() as session:
             result = self._start_stream(session, stmt, batch_size)
         while True:
-            with self._get_session():
+            with self._use_session():
                 batch = result.fetchmany(batch_size)
             if not batch:
                 return
@@ -232,7 +236,7 @@ class SQLAlchemyRepository(
         :return: A model instance
         :raises ModelNotFoundError: No model has been found using the primary key
         """
-        with self._get_session() as session:
+        with self._use_session() as session:
             model = session.get(self._model, identifier)
         if model is None:
             raise ModelNotFoundError("No rows found for provided primary key.")
@@ -248,7 +252,7 @@ class SQLAlchemyRepository(
             getattr(self._model, self._model_pk()).in_(identifiers)
         )
 
-        with self._get_session() as session:
+        with self._use_session() as session:
             return [x for x in session.execute(stmt).scalars()]
 
     def save(self, instance: MODEL) -> MODEL:
@@ -258,7 +262,7 @@ class SQLAlchemyRepository(
         :return: The model instance after being persisted
         """
         self._fail_if_invalid_models([instance])
-        with self._get_session() as session:
+        with self._use_session() as session:
             session.add(instance)
             session.flush()
         return instance
@@ -271,7 +275,7 @@ class SQLAlchemyRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        with self._get_session() as session:
+        with self._use_session() as session:
             session.add_all(instances)
             session.flush()
         return instances
@@ -282,7 +286,7 @@ class SQLAlchemyRepository(
         :param instance: The model instance
         """
         self._fail_if_invalid_models([instance])
-        with self._get_session() as session:
+        with self._use_session() as session:
             session.delete(instance)
             session.flush()
 
@@ -293,7 +297,7 @@ class SQLAlchemyRepository(
         """
         instances = list(instances)  # Validation would consume a generator
         self._fail_if_invalid_models(instances)
-        with self._get_session() as session:
+        with self._use_session() as session:
             for instance in instances:
                 session.delete(instance)
             session.flush()
@@ -322,7 +326,7 @@ class SQLAlchemyRepository(
         """
         stmt = self._find_query(search_params, order_by)
 
-        with self._get_session() as session:
+        with self._use_session() as session:
             result = session.execute(stmt)
             return [x for x in result.scalars()]
 
@@ -396,7 +400,7 @@ class SQLAlchemyRepository(
         count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
 
-        with self._get_session() as session:
+        with self._use_session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
             result_items = [x for x in session.execute(paginated_stmt).scalars()]
 
@@ -445,7 +449,7 @@ class SQLAlchemyRepository(
             items_per_page=items_per_page,
         )
 
-        with self._get_session() as session:
+        with self._use_session() as session:
             total_items_count = session.execute(count_stmt).scalar() or 0
             result_items = [x for x in session.execute(paginated_stmt).scalars()]
 

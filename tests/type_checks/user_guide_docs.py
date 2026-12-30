@@ -85,7 +85,7 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
 
     async def get_with_author(self, book_id: int) -> BookModel:
         stmt = self._find_query({"id": book_id}).options(selectinload(BookModel.author))
-        async with self._get_session() as session:
+        async with self._use_session() as session:
             book: BookModel = (await session.execute(stmt)).scalar_one()
         return book
 
@@ -110,7 +110,7 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
     async def archive(self, order: OrderModel) -> None:
         self._fail_if_invalid_models([order])
         order.status = "archived"
-        async with self._get_session() as session:
+        async with self._use_session() as session:
             await session.flush()
 
 

@@ -231,7 +231,7 @@ manager if you have asynchronous engines. See [how to use it, with a FastAPI exa
 | `with uow.transaction() as session:` | `as active_uow`, with the session from `with active_uow.use_session() as session:` |
 | `register_repository()`, `uow.repository(name)` | `books = repository(BookModel)` on the class, used as `active_uow.books` |
 | `RepositoryNotFoundError` | removed |
-| `with self._get_session(commit=False) as session:` in subclasses | `with self._get_session() as session:`; without `commit=`, unchanged |
+| `with self._get_session(commit=False) as session:` in subclasses | `with self._use_session() as session:`: renamed, no `commit` parameter |
 
 Repositories run in a transaction of a unit of work, which commits when its block ends without errors, and
 rolls back otherwise. A repository built with a bind still runs each call in its own transaction, as in v0.
@@ -313,7 +313,7 @@ What you change, or may notice:
 * Write methods flush before committing. The result is the same, but an integrity error is raised by the flush.
 * Each call gets a new session, rather than one from a registry per thread or asyncio task, which kept every
   task's session in v0.
-* A custom method is one transaction: the calls it makes on `self`, and its `_get_session()` blocks, share it.
+* A custom method is one transaction: the calls it makes on `self`, and its `_use_session()` blocks, share it.
   In v0, each was a transaction of its own. See
   [Custom repositories](repository/custom.md#methods-share-the-transaction).
 
@@ -431,7 +431,7 @@ On an `AsyncUnitOfWork`, a lambda needs an annotated attribute with mypy older t
 
 ### Custom repository methods
 
-`self._get_session()` keeps its name. Drop the `commit` argument:
+`self._get_session()` is now `self._use_session()`. Rename the calls, and drop the `commit` argument:
 
 ```python
 # v0
@@ -447,15 +447,15 @@ class BookRepository(SQLAlchemyRepository[BookModel]):
     _model = BookModel
 
     def count(self) -> int:
-        with self._get_session() as session:
+        with self._use_session() as session:
             return session.execute(self._count_query(self._find_query())).scalar_one()
 ```
 
-Passing `commit` raises a `TypeError`, and it has no replacement: the transaction commits when the method
-returns with a bind, and belongs to the caller with `uow=`. A method that writes should
+The old name raises an `AttributeError`. The `commit` argument has no replacement: the transaction commits when
+the method returns with a bind, and belongs to the caller with `uow=`. A method that writes should
 call `session.flush()` inside the block, as `save()` does.
 
-`self._get_session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
+`self._use_session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
 same transaction. A custom method must not `yield` inside it. To read a large result in batches, use the new
 `stream_find()`, or pass your own query to `self._stream()`, see [Read large results](repository/streaming.md) and
 [methods that yield results](repository/custom.md#methods-that-yield-results).
