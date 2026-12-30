@@ -40,14 +40,14 @@ from tests.unit_of_work.core.helpers import TIMEOUT, session_of
 
 class CustomRepository(SQLAlchemyRepository):
     def replace(self, old, new):
-        with self._get_session() as session:
+        with self._use_session() as session:
             session.delete(old)
             return self.save(new)
 
 
 class CustomAsyncRepository(SQLAlchemyAsyncRepository):
     async def replace(self, old, new):
-        async with self._get_session() as session:
+        async with self._use_session() as session:
             await session.delete(old)
             return await self.save(new)
 

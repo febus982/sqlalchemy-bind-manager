@@ -24,7 +24,7 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
 
     async def get_with_author(self, book_id: int) -> BookModel:
         stmt = self._find_query({"id": book_id}).options(selectinload(BookModel.author))
-        async with self._get_session() as session:
+        async with self._use_session() as session:
             book: BookModel = (await session.execute(stmt)).scalar_one()
         return book
 
@@ -46,7 +46,7 @@ These members are the supported API for subclasses. Everything else is internal,
 
 | Member | Purpose |
 |---|---|
-| `self._get_session()` | a context manager that yields the session of the transaction |
+| `self._use_session()` | a context manager that lends the session of the transaction for one operation |
 | `self._model` | the mapped class, which the subclass must set |
 | `self._max_query_limit` | the maximum page size of paginated queries, 50 by default, which you can override |
 | `self._find_query(search_params, order_by)` | build a filtered and ordered `Select` |
@@ -66,7 +66,7 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
     async def archive(self, order: OrderModel) -> None:
         self._fail_if_invalid_models([order])
         order.status = "archived"
-        async with self._get_session() as session:
+        async with self._use_session() as session:
             await session.flush()
 ```
 
@@ -157,7 +157,7 @@ Call `self._stream()` from a public method: with a bind, the transaction of that
 filters on columns, `stream_find()` is enough. [Read large results](streaming.md) explains when to stream, and what to
 know while a stream is open: it applies to custom methods too.
 
-Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, and the transaction stays marked
+Never `yield` inside `self._use_session()`. A generator pauses at each `yield`, and the transaction stays marked
 as in use while nothing runs: other tasks are refused with `ConcurrentSessionError`, and a generator left unfinished
 at the end of the block keeps the session busy after the transaction ends. `self._stream()` holds the session only while
 it fetches a batch.
