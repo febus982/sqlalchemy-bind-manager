@@ -1267,9 +1267,9 @@ asynchronous or both, so your <code>env.py</code> only has to provide the manage
 <p>The bind names come from the manager only: you don't list them again in the Alembic configuration.</p>
 <div class="admonition info">
 <p class="admonition-title">Requirements</p>
-<p>Alembic is not a dependency of this package: install it in your application. <code>run_migrations()</code>
-works with Alembic 1.10 or later, and the <code>pyproject.toml</code> configuration below needs Alembic 1.16
-or later.</p>
+<p>Install this package with its <code>alembic</code> extra: <code>pip install "sqlalchemy-bind-manager[alembic]"</code>.
+<code>run_migrations()</code> works with Alembic 1.10 or later, and the <code>pyproject.toml</code> configuration below
+needs Alembic 1.16 or later.</p>
 </div>
 <h2 id="setup">Setup</h2>
 <p>Create the Alembic project with the <code>pyproject</code> template:</p>

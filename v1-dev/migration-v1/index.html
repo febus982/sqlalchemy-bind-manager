@@ -776,6 +776,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#install-mypy-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install mypy yourself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#replace-get_bind-with-the-typed-accessors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1334,6 +1345,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#install-mypy-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install mypy yourself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#replace-get_bind-with-the-typed-accessors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1564,7 +1586,11 @@
 <p>This page lists every change needed to upgrade from v0. It is reviewed again before v1 is released.</p>
 </div>
 <h2 id="update-sqlalchemy">Update SQLAlchemy</h2>
-<p>v1 requires SQLAlchemy 2.0.22 or later, while v0 accepted any 2.0 version.</p>
+<p>v1 requires SQLAlchemy 2.0.38 or later, and also accepts 2.1. v0 accepted any 2.0 version, and no later
+one.</p>
+<h2 id="install-mypy-yourself">Install mypy yourself</h2>
+<p>v0 installed mypy with SQLAlchemy, and v1 doesn't. If your project uses mypy, add it to your own
+development dependencies.</p>
 <h2 id="replace-get_bind-with-the-typed-accessors">Replace <code>get_bind()</code> with the typed accessors</h2>
 <table>
 <thead>
@@ -1694,6 +1720,7 @@ bind has none. If a bind has no models, provide an empty <code>MetaData()</code>
 of the example: it failed on Python 3.14 and with synchronous engines, and logged a <code>MissingGreenlet</code>
 error at exit with asynchronous engines.</p>
 <ol>
+<li>Install the package with its <code>alembic</code> extra: <code>sqlalchemy-bind-manager[alembic]</code>.</li>
 <li>Keep in <code>env.py</code> what is specific to your application: logging, the import of your manager and of
    your models. Replace the rest with <code>run_migrations(sa_manager)</code>. If you set <code>USE_TWOPHASE = True</code>,
    use <code>run_migrations(sa_manager, use_twophase=True)</code>.</li>
