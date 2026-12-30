@@ -29,7 +29,7 @@ from typing import (
     TypeGuard,
 )
 
-from sqlalchemy import asc, desc, func, select
+from sqlalchemy import and_, asc, desc, func, select
 from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
@@ -327,16 +327,23 @@ class BaseRepository(Generic[MODEL], ABC):
             stmt, cursor_reference, forward_limit, is_before_cursor
         ).subquery("slice")
 
-        query = select(
-            aliased(
-                self._model,
-                select(previous_query)
-                .union_all(select(page_query))
-                .order_by(cursor_reference.column)
-                .subquery("cursor_pagination"),  # type: ignore
-            )
+        page = aliased(
+            self._model,
+            select(previous_query)
+            .union_all(select(page_query))
+            .subquery("cursor_pagination"),
         )
-        return query
+        # Selects the model, not the alias, so that loader options apply to it
+        page_stmt = select(self._model).join(
+            page,
+            and_(
+                *(
+                    getattr(self._model, name) == getattr(page, name)
+                    for name in self._primary_key_attributes()
+                )
+            ),
+        )
+        return self._filter_order_by(page_stmt, [(cursor_reference.column, "asc")])
 
     def _cursor_pagination_slice_query(
         self,
@@ -419,6 +426,14 @@ class BaseRepository(Generic[MODEL], ABC):
         :return:
         """
         return get_model_pk_name(self._model)
+
+    def _primary_key_attributes(self) -> list[str]:
+        """
+        :return: the names of the primary key attributes of the model, which
+            can differ from the names of their columns
+        """
+        mapper: Mapper = class_mapper(self._model)
+        return [mapper.get_property_by_column(c).key for c in mapper.primary_key]
 
     def _fail_if_invalid_models(self, objects: Iterable[MODEL]) -> None:
         if any(not isinstance(x, self._model) for x in objects):

@@ -35,8 +35,7 @@ class Tag(Base):
 
 class Book(Base):
     __tablename__ = "books"
-    # The attribute and the column have different names
-    book_id: Mapped[int] = mapped_column("id", primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(default="")
     author_id: Mapped[int] = mapped_column(ForeignKey("authors.id"))
     author: Mapped[Author] = relationship()
@@ -55,11 +54,30 @@ class Box(Base):
     shelf_id: Mapped[int] = mapped_column(ForeignKey("shelves.id"))
 
 
+class Edition(Base):
+    """Its key has different names in the model and in the table."""
+
+    __tablename__ = "editions"
+    number: Mapped[int] = mapped_column("id", primary_key=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
+    book: Mapped[Book] = relationship()
+
+
+class Seat(Base):
+    """A model with a composite key."""
+
+    __tablename__ = "seats"
+    row: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(primary_key=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
+    book: Mapped[Book] = relationship()
+
+
 def make_books() -> list[Book]:
     """5 books, each with its own author and publisher, 2 awards and 2 tags."""
     return [
         Book(
-            book_id=n,
+            id=n,
             author=Author(publisher=Publisher(), awards=[Award(), Award()]),
             tags=[Tag(), Tag()],
         )
