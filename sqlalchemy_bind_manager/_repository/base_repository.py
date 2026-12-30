@@ -45,7 +45,6 @@ from .common import (
     MODEL,
     PRIMARY_KEY,
     CursorReference,
-    get_model_pk_name,
     get_model_pk_names,
 )
 
@@ -313,10 +312,20 @@ class BaseRepository(Generic[MODEL], ABC):
         :param items_per_page: Number of models to retrieve
         :type items_per_page: int
         :return: The filtered query
+        :raises NotImplementedError: without a cursor, if the model has a
+            composite primary key
         """
         forward_limit = self._sanitised_query_limit(items_per_page) + 1
 
         if not cursor_reference:
+            names = get_model_pk_names(self._model)
+            if len(names) > 1:
+                raise NotImplementedError(
+                    f"Model `{self._model}` has a composite primary key:"
+                    f" {', '.join(names)}. Pass a `CursorReference` on a unique"
+                    " column. For the first page, use a value lower than all the"
+                    " values in the column."
+                )
             return stmt.limit(forward_limit).order_by(  # type: ignore
                 asc(getattr(self._model, self._model_pk()))
             )
@@ -439,7 +448,12 @@ class BaseRepository(Generic[MODEL], ABC):
             its column
         :raises NotImplementedError: if the model has a composite primary key
         """
-        return get_model_pk_name(self._model)
+        names = get_model_pk_names(self._model)
+        if len(names) > 1:
+            raise NotImplementedError(
+                f"Model `{self._model}` has a composite primary key: {', '.join(names)}"
+            )
+        return names[0]
 
     def _identifier_values(self, identifier: PRIMARY_KEY) -> dict[str, Any]:
         """

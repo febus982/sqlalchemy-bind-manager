@@ -1,60 +1,35 @@
-from typing import ClassVar
+"""Models with a composite key, where `get()` and `get_many()` are in test_load.py."""
 
 import pytest
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import DeclarativeBase
 
-from sqlalchemy_bind_manager import (
-    SQLAlchemyBindManager,
-    SQLAlchemyConfig,
-)
-from sqlalchemy_bind_manager.repository import SQLAlchemyRepository
-from sqlalchemy_bind_manager.uow import UnitOfWork
+from sqlalchemy_bind_manager.repository import CursorReference
+
+from .relationship_models import Seat
 
 
 @pytest.fixture
-def sa_manager() -> SQLAlchemyBindManager:
-    config = SQLAlchemyConfig(
-        engine_url="sqlite://",
-        engine_options=dict(connect_args={"check_same_thread": False}),
-        session_options=dict(expire_on_commit=False),
-    )
-    return SQLAlchemyBindManager(config)
+def seats(store, repository_class):
+    """A repository of 10 seats, 2 in each of the 5 rows."""
+    return repository_class(bind=store, model_class=Seat)
 
 
-@pytest.fixture
-def model_class_composite_pk(sa_manager) -> type:
-    default_bind = sa_manager.get_sync_bind()
-
-    class Base(DeclarativeBase):
-        pass
-
-    class MyModel(Base):
-        __tablename__ = "mymodel"
-        # required in order to access columns with server defaults
-        # or SQL expression defaults, subsequent to a flush, without
-        # triggering an expired load
-        __mapper_args__: ClassVar = {"eager_defaults": True}
-
-        model_id = Column(Integer, primary_key=True)
-        model_other_id = Column(Integer, primary_key=True)
-        name = Column(String)
-
-    Base.metadata.create_all(default_bind.engine)
-
-    return MyModel
+def test_model_pk_refuses_composite_keys(seats):
+    with pytest.raises(NotImplementedError, match="row, number"):
+        seats._model_pk()
 
 
-@pytest.fixture
-def repository_class(model_class_composite_pk) -> type[SQLAlchemyRepository]:
-    class MyRepository(SQLAlchemyRepository[model_class_composite_pk]):
-        _model = model_class_composite_pk
-
-    return MyRepository
+async def test_pages_without_a_cursor(seats, statements, sync_async_wrapper):
+    with pytest.raises(NotImplementedError, match="on a unique column"):
+        await sync_async_wrapper(seats.cursor_paginated_find(3))
+    assert statements == []
 
 
-def test_cannot_use_models_with_composite_pk(repository_class, sa_manager):
-    with UnitOfWork([sa_manager.get_sync_bind()]).transaction() as active_uow:
-        repo = repository_class(uow=active_uow)
-        with pytest.raises(NotImplementedError):
-            repo._model_pk()
+async def test_pages_from_the_lowest_value(seats, sync_async_wrapper):
+    """What the error suggests: every seat is read once, in order."""
+    cursor, positions = CursorReference(column="position", value=0), []
+    while cursor:
+        page = await sync_async_wrapper(seats.cursor_paginated_find(3, cursor))
+        assert page.page_info.has_previous_page == bool(positions)
+        positions += [seat.position for seat in page.items]
+        cursor = page.page_info.end_cursor if page.page_info.has_next_page else None
+    assert positions == [11, 12, 21, 22, 31, 32, 41, 42, 51, 52]

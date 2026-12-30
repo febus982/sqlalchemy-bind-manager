@@ -492,6 +492,8 @@ class SQLAlchemyRepository(
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A collection of models
+        :raises NotImplementedError: without a cursor, if the model has a
+            composite primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`

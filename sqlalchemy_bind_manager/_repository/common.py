@@ -47,20 +47,6 @@ def get_model_pk_names(model_class: type) -> list[str]:
     return [mapper.get_property_by_column(c).key for c in mapper.primary_key]
 
 
-def get_model_pk_name(model_class: type) -> str:
-    """Retrieves the primary key attribute from a SQLAlchemy model class.
-
-    :param model_class: A SQLAlchemy model class
-    :return: The name of the attribute, which can differ from the name of its
-        column
-    :raises NotImplementedError: If the model has composite primary keys
-    """
-    names = get_model_pk_names(model_class)
-    if len(names) > 1:
-        raise NotImplementedError("Composite primary keys are not supported.")
-    return names[0]
-
-
 class PageInfo(BaseModel):
     """Paginated query metadata."""
 

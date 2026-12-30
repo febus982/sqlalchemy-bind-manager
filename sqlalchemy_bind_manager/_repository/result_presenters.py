@@ -28,7 +28,7 @@ from .common import (
     CursorReference,
     PageInfo,
     PaginatedResult,
-    get_model_pk_name,
+    get_model_pk_names,
 )
 
 
@@ -92,7 +92,8 @@ class CursorPaginatedResultPresenter:
         has_next_page = len(result_items) > items_per_page
         if has_next_page:
             result_items = result_items[0:items_per_page]
-        reference_column = get_model_pk_name(type(result_items[0]))
+        # Without a cursor, the query refuses composite keys
+        [reference_column] = get_model_pk_names(type(result_items[0]))
 
         return CursorPaginatedResult(
             items=result_items,
