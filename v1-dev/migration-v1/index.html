@@ -2030,6 +2030,8 @@ factory:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">UnitOfWork</span><span class="p">):</span>
     <span class="n">books</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="k">lambda</span> <span class="n">uow</span><span class="p">:</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">uow</span><span class="o">=</span><span class="n">uow</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">),</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </code></pre></div>
+<p>On an <code>AsyncUnitOfWork</code>, a lambda needs an annotated attribute with mypy older than 2.0, see
+<a href="../repository/uow/#swap-a-repository">Swap a repository</a>.</p>
 <h3 id="custom-repository-methods">Custom repository methods</h3>
 <p><code>self._get_session()</code> keeps its name. Drop the <code>commit</code> argument:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>

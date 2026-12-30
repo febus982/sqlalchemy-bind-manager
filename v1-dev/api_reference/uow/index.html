@@ -4128,9 +4128,19 @@ another task is running an operation of this transaction</p>
 the first time it is read in a transaction, and the same object is
 returned for the rest of that transaction.</p>
 <p>Use it directly when the repository needs more constructor arguments:</p>
-<pre><code>orders = RepositorySlot(
-    lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True
-)
+<pre><code>def build_orders(uow: AsyncUnitOfWork) -&gt; OrderRepository:
+    return OrderRepository(uow=uow, clock=clock)
+
+class AppUnitOfWork(AsyncUnitOfWork):
+    orders = RepositorySlot(build_orders, is_async=True)
+</code></pre>
+<p>A lambda works too. With mypy older than 2.0, an async lambda also needs
+the attribute to be annotated, otherwise mypy reports a false <code>arg-type</code>
+error:</p>
+<pre><code>class AppUnitOfWork(AsyncUnitOfWork):
+    orders: RepositorySlot[OrderRepository] = RepositorySlot(
+        lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True
+    )
 </code></pre>
 
 
@@ -4252,7 +4262,18 @@ returned for the rest of that transaction.</p>
 <span class="normal">106</span>
 <span class="normal">107</span>
 <span class="normal">108</span>
-<span class="normal">109</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">RepositorySlot</span><span class="p">(</span><span class="n">SlotBase</span><span class="p">,</span> <span class="n">Generic</span><span class="p">[</span><span class="n">R</span><span class="p">]):</span>
+<span class="normal">109</span>
+<span class="normal">110</span>
+<span class="normal">111</span>
+<span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span>
+<span class="normal">115</span>
+<span class="normal">116</span>
+<span class="normal">117</span>
+<span class="normal">118</span>
+<span class="normal">119</span>
+<span class="normal">120</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">RepositorySlot</span><span class="p">(</span><span class="n">SlotBase</span><span class="p">,</span> <span class="n">Generic</span><span class="p">[</span><span class="n">R</span><span class="p">]):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Declares a repository on a unit of work class. The repository is built</span>
 <span class="sd">    the first time it is read in a transaction, and the same object is</span>
@@ -4260,9 +4281,20 @@ returned for the rest of that transaction.</p>
 
 <span class="sd">    Use it directly when the repository needs more constructor arguments:</span>
 
-<span class="sd">        orders = RepositorySlot(</span>
-<span class="sd">            lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True</span>
-<span class="sd">        )</span>
+<span class="sd">        def build_orders(uow: AsyncUnitOfWork) -&gt; OrderRepository:</span>
+<span class="sd">            return OrderRepository(uow=uow, clock=clock)</span>
+
+<span class="sd">        class AppUnitOfWork(AsyncUnitOfWork):</span>
+<span class="sd">            orders = RepositorySlot(build_orders, is_async=True)</span>
+
+<span class="sd">    A lambda works too. With mypy older than 2.0, an async lambda also needs</span>
+<span class="sd">    the attribute to be annotated, otherwise mypy reports a false `arg-type`</span>
+<span class="sd">    error:</span>
+
+<span class="sd">        class AppUnitOfWork(AsyncUnitOfWork):</span>
+<span class="sd">            orders: RepositorySlot[OrderRepository] = RepositorySlot(</span>
+<span class="sd">                lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True</span>
+<span class="sd">            )</span>
 
 <span class="sd">    :param factory: builds the repository from the active unit of work</span>
 <span class="sd">    :param is_async: True for `AsyncUnitOfWork`, False for `UnitOfWork`</span>
@@ -4407,23 +4439,23 @@ after the block that built the repository</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>sqlalchemy_bind_manager/_wiring/slots.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 93</span>
-<span class="normal"> 94</span>
-<span class="normal"> 95</span>
-<span class="normal"> 96</span>
-<span class="normal"> 97</span>
-<span class="normal"> 98</span>
-<span class="normal"> 99</span>
-<span class="normal">100</span>
-<span class="normal">101</span>
-<span class="normal">102</span>
-<span class="normal">103</span>
-<span class="normal">104</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">104</span>
 <span class="normal">105</span>
 <span class="normal">106</span>
 <span class="normal">107</span>
 <span class="normal">108</span>
-<span class="normal">109</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__get__</span><span class="p">(</span>
+<span class="normal">109</span>
+<span class="normal">110</span>
+<span class="normal">111</span>
+<span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span>
+<span class="normal">115</span>
+<span class="normal">116</span>
+<span class="normal">117</span>
+<span class="normal">118</span>
+<span class="normal">119</span>
+<span class="normal">120</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__get__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">BaseUnitOfWork</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">owner</span><span class="p">:</span> <span class="nb">type</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span> <span class="o">|</span> <span class="n">R</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
@@ -4544,19 +4576,19 @@ repository class that sets <code>_model</code></p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>sqlalchemy_bind_manager/_wiring/slots.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">163</span>
-<span class="normal">164</span>
-<span class="normal">165</span>
-<span class="normal">166</span>
-<span class="normal">167</span>
-<span class="normal">168</span>
-<span class="normal">169</span>
-<span class="normal">170</span>
-<span class="normal">171</span>
-<span class="normal">172</span>
-<span class="normal">173</span>
-<span class="normal">174</span>
-<span class="normal">175</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">174</span>
+<span class="normal">175</span>
+<span class="normal">176</span>
+<span class="normal">177</span>
+<span class="normal">178</span>
+<span class="normal">179</span>
+<span class="normal">180</span>
+<span class="normal">181</span>
+<span class="normal">182</span>
+<span class="normal">183</span>
+<span class="normal">184</span>
+<span class="normal">185</span>
+<span class="normal">186</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Declares a repository on a `UnitOfWork` class.</span>
 
@@ -4664,19 +4696,19 @@ repository class that sets <code>_model</code></p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>sqlalchemy_bind_manager/_wiring/slots.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">188</span>
-<span class="normal">189</span>
-<span class="normal">190</span>
-<span class="normal">191</span>
-<span class="normal">192</span>
-<span class="normal">193</span>
-<span class="normal">194</span>
-<span class="normal">195</span>
-<span class="normal">196</span>
-<span class="normal">197</span>
-<span class="normal">198</span>
-<span class="normal">199</span>
-<span class="normal">200</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">199</span>
+<span class="normal">200</span>
+<span class="normal">201</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Declares a repository on an `AsyncUnitOfWork` class.</span>
 

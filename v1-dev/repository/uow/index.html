@@ -1626,6 +1626,13 @@ active unit of work:</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
     <span class="n">orders</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="n">build_orders</span><span class="p">,</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
+<p>A lambda works too. With mypy older than 2.0, an async lambda also needs the attribute to be annotated, otherwise
+mypy reports a false <code>arg-type</code> error:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
+    <span class="n">orders</span><span class="p">:</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">OrderRepository</span><span class="p">]</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span>
+        <span class="k">lambda</span> <span class="n">uow</span><span class="p">:</span> <span class="n">OrderRepository</span><span class="p">(</span><span class="n">uow</span><span class="o">=</span><span class="n">uow</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">),</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">True</span>
+    <span class="p">)</span>
+</code></pre></div>
 <p>Mistakes in the declaration are raised when the class is defined: an asynchronous repository on a <code>UnitOfWork</code>, or the
 reverse, raises <code>TypeError</code>, and a model that is not mapped raises <code>InvalidModelError</code>.</p>
 <h2 id="columns-computed-by-the-database-on-update">Columns computed by the database on update</h2>
