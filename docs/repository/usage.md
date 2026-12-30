@@ -41,6 +41,23 @@ In a unit of work, repositories never begin, commit, roll back or close a transa
 column defaults are populated, and constraint errors are raised by the call. The reads write the
 pending changes of the transaction before they query, which is SQLAlchemy's autoflush, and `get()` is no exception.
 
+`get()` takes the value of the primary key. If the key is composite, it takes a tuple of values in the order of the key, or
+a dictionary by attribute name. `get_many()` takes a list of them:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    line = await active_uow.order_lines.get((1, 2))
+    lines = await active_uow.order_lines.get_many([(1, 2), {"order_id": 3, "line": 1}])
+```
+
+An identifier that doesn't match the key raises SQLAlchemy's `InvalidRequestError`. With a composite key, `get_many()`
+needs a database that compares several columns at once, as SQLite, PostgreSQL, MySQL and MariaDB do, and SQL Server
+doesn't.
+
+The other methods support composite keys too, except `cursor_paginated_find()` without a cursor, which raises
+`NotImplementedError`. Pass a `CursorReference` on a unique column instead. For the first page, use a value lower than all
+the values in the column, such as `CursorReference(column="position", value=0)`.
+
 Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
 tuple with `"asc"` or `"desc"`:
 

@@ -1,6 +1,7 @@
 import pytest
 from sqlalchemy import event
 
+from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind, SQLAlchemyBind
 
 from .relationship_models import Base, Edition, make_books, make_seats, make_shelves
@@ -53,3 +54,21 @@ def statements(store):
         lambda connection, cursor, statement, *args: statements.append(statement),
     )
     return statements
+
+
+@pytest.fixture(params=[False, True], ids=["sync", "async"])
+async def server_bind(request, databases):
+    """A bind for each database engine, sync and async, with empty tables."""
+    config = SQLAlchemyConfig(
+        engine_url=databases.url("main", is_async=request.param),
+        async_engine=request.param,
+    )
+    async with SQLAlchemyBindManager(config, metadata=Base.metadata) as manager:
+        if request.param:
+            bind = manager.get_async_bind()
+            async with bind.engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+        else:
+            bind = manager.get_sync_bind()
+            Base.metadata.create_all(bind.engine)
+        yield bind

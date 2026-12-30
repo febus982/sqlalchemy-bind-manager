@@ -61,7 +61,7 @@ These members are the supported API for subclasses. Everything else is internal,
 | `self._paginate_query_by_page(stmt, page, items_per_page)` | add offset pagination to a query |
 | `self._cursor_paginated_query(...)` | add cursor pagination to a query |
 | `self._count_query(stmt)` | wrap a query in a count |
-| `self._model_pk()` | the name of the primary key attribute of the model |
+| `self._model_pk()` | the name of the primary key attribute of the model, or `NotImplementedError` if the key is composite |
 | `self._fail_if_invalid_models(objects)` | refuse models of another class |
 
 A method that writes calls `session.flush()` inside its block, as `save()` does, so that errors are raised by the
