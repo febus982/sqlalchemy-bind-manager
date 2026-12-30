@@ -10,6 +10,7 @@ from contextlib import aclosing, closing
 
 import pytest
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 from sqlalchemy_bind_manager.repository import (
@@ -76,7 +77,10 @@ async def sync_bind(tmp_path):
 @pytest.fixture
 async def async_bind(tmp_path):
     config = SQLAlchemyConfig(
-        engine_url=f"sqlite+aiosqlite:///{tmp_path}/async.db", async_engine=True
+        engine_url=f"sqlite+aiosqlite:///{tmp_path}/async.db",
+        # The default pool for files only since SQLAlchemy 2.0.38
+        engine_options={"poolclass": AsyncAdaptedQueuePool},
+        async_engine=True,
     )
     async with SQLAlchemyBindManager(config, metadata=Base.metadata) as manager:
         bind = manager.get_async_bind()

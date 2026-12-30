@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import event
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 from sqlalchemy.util import await_only
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
@@ -40,7 +41,10 @@ async def file_bind(request, tmp_path):
     """A bind on a SQLite file, for tests needing several connections."""
     if request.param == "async":
         config = SQLAlchemyConfig(
-            engine_url=f"sqlite+aiosqlite:///{tmp_path}/test.db", async_engine=True
+            engine_url=f"sqlite+aiosqlite:///{tmp_path}/test.db",
+            # The default pool for files only since SQLAlchemy 2.0.38
+            engine_options={"poolclass": AsyncAdaptedQueuePool},
+            async_engine=True,
         )
     else:
         config = SQLAlchemyConfig(engine_url=f"sqlite:///{tmp_path}/test.db")

@@ -117,6 +117,23 @@ async with sa_manager.get_session() as session, session.begin():
 Note that async implementation has several differences from the sync one, make sure
 to check [SQLAlchemy asyncio documentation](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html)
 
+/// note | SQLite files with SQLAlchemy older than 2.0.38
+
+Before [2.0.38](https://docs.sqlalchemy.org/en/20/changelog/changelog_20.html#change-2.0.38), SQLAlchemy doesn't
+pool the connections of `aiosqlite` to a file: it opens one each time, and rejects options such as `pool_size`. Upgrade
+SQLAlchemy, or choose the pool that later versions use:
+
+```python
+from sqlalchemy.pool import AsyncAdaptedQueuePool
+
+config = SQLAlchemyConfig(
+    engine_url="sqlite+aiosqlite:///./sqlite.db",
+    engine_options=dict(poolclass=AsyncAdaptedQueuePool),
+    async_engine=True,
+)
+```
+///
+
 ## Bind engines lifecycle
 
 Use the manager as a context manager to dispose the engines, and close their pooled connections, when your

@@ -20,6 +20,7 @@ from alembic.config import Config
 from alembic.runtime.environment import EnvironmentContext
 from sqlalchemy import Column, Engine, Integer, MetaData, Table, create_engine, text
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 
@@ -243,6 +244,8 @@ def make_manager(databases) -> Iterator[Callable[..., SQLAlchemyBindManager]]:
         for name, is_async in binds.items():
             config[name] = SQLAlchemyConfig(
                 engine_url=databases.url(name, is_async=is_async),
+                # The default pool, but for SQLite files only since SQLAlchemy 2.0.38
+                engine_options={"poolclass": AsyncAdaptedQueuePool} if is_async else {},
                 async_engine=is_async,
             )
             metadata[name] = MetaData()

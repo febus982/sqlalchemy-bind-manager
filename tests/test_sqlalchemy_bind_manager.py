@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import AsyncAdaptedQueuePool, QueuePool
 
 from sqlalchemy_bind_manager import (
     SQLAlchemyBindManager,
@@ -170,10 +171,12 @@ def test_atexit_cleanup_disposes_all_managers(multiple_config):
 @pytest.mark.parametrize("async_engine", [False, True])
 def test_create_engine_builds_a_new_engine_like_the_binds(tmp_path, async_engine):
     driver = "sqlite+aiosqlite" if async_engine else "sqlite"
+    poolclass = AsyncAdaptedQueuePool if async_engine else QueuePool
     sa_manager = SQLAlchemyBindManager(
         config=SQLAlchemyConfig(
             engine_url=f"{driver}:///{tmp_path}/db.sqlite",
-            engine_options={"pool_size": 3, "echo": True},
+            # The default pool for files only since SQLAlchemy 2.0.38
+            engine_options={"poolclass": poolclass, "pool_size": 3, "echo": True},
             async_engine=async_engine,
         )
     )
@@ -197,8 +200,6 @@ def test_create_engine_raises_on_unknown_bind(single_config):
 
 
 def test_create_engine_does_not_share_a_pool_instance(tmp_path):
-    from sqlalchemy.pool import QueuePool
-
     path = tmp_path / "db.sqlite"
     import sqlite3
 
