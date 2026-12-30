@@ -3227,7 +3227,7 @@
             <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">instance</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Persist many models, flushing them to the database.</span>
 
 <span class="sd">        :param instances: The mapped objects to be persisted</span>
@@ -3512,7 +3512,7 @@ async one of a sync repository</p>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">uow</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="sqlalchemy_bind_manager.uow.UnitOfWork (sqlalchemy_bind_manager._unit_of_work.sync.UnitOfWork)" href="../uow/#sqlalchemy_bind_manager.uow.UnitOfWork">UnitOfWork</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">model_class</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">bind</span><span class="p">:</span> <span class="n"><span title="sqlalchemy_bind_manager._bind_manager.SQLAlchemyBind">SQLAlchemyBind</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">bind</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="sqlalchemy_bind_manager.SQLAlchemyBind (sqlalchemy_bind_manager._bind_manager.SQLAlchemyBind)" href="../bind_manager/#sqlalchemy_bind_manager.SQLAlchemyBind">SQLAlchemyBind</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
 </code></pre></div>
 
@@ -3570,7 +3570,7 @@ that transaction</p>
                 <code>bind</code>
             </td>
             <td>
-                  <code><span title="sqlalchemy_bind_manager._bind_manager.SQLAlchemyBind">SQLAlchemyBind</span> | None</code>
+                  <code><a class="autorefs autorefs-internal" title="sqlalchemy_bind_manager.SQLAlchemyBind (sqlalchemy_bind_manager._bind_manager.SQLAlchemyBind)" href="../bind_manager/#sqlalchemy_bind_manager.SQLAlchemyBind">SQLAlchemyBind</a> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4036,7 +4036,7 @@ given, or if <code>uow</code> is not a unit of work of the same kind
 
 
 </h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">save_many</span><span class="p">(</span><span class="n">instances</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">save_many</span><span class="p">(</span><span class="n">instances</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4086,7 +4086,7 @@ given, or if <code>uow</code> is not a unit of work of the same kind
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="collections.abc.Iterable">Iterable</span>[<span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span>]</code>
+                  <code><span title="list">list</span>[<span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4111,7 +4111,7 @@ given, or if <code>uow</code> is not a unit of work of the same kind
 <span class="normal">231</span>
 <span class="normal">232</span>
 <span class="normal">233</span>
-<span class="normal">234</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+<span class="normal">234</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Persist many models, flushing them to the database.</span>
 
 <span class="sd">    :param instances: The mapped objects to be persisted</span>
@@ -5462,7 +5462,7 @@ otherwise items after</p>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Persist many models, flushing them to the database.</span>
 
 <span class="sd">        :param instances: The mapped objects to be persisted</span>
@@ -5751,7 +5751,7 @@ async one of a sync repository</p>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">uow</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="sqlalchemy_bind_manager.uow.AsyncUnitOfWork (sqlalchemy_bind_manager._unit_of_work.async_.AsyncUnitOfWork)" href="../uow/#sqlalchemy_bind_manager.uow.AsyncUnitOfWork">AsyncUnitOfWork</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">model_class</span><span class="p">:</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">bind</span><span class="p">:</span> <span class="n"><span title="sqlalchemy_bind_manager._bind_manager.SQLAlchemyAsyncBind">SQLAlchemyAsyncBind</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">bind</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="sqlalchemy_bind_manager.SQLAlchemyAsyncBind (sqlalchemy_bind_manager._bind_manager.SQLAlchemyAsyncBind)" href="../bind_manager/#sqlalchemy_bind_manager.SQLAlchemyAsyncBind">SQLAlchemyAsyncBind</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
 </code></pre></div>
 
@@ -5809,7 +5809,7 @@ that transaction</p>
                 <code>bind</code>
             </td>
             <td>
-                  <code><span title="sqlalchemy_bind_manager._bind_manager.SQLAlchemyAsyncBind">SQLAlchemyAsyncBind</span> | None</code>
+                  <code><a class="autorefs autorefs-internal" title="sqlalchemy_bind_manager.SQLAlchemyAsyncBind (sqlalchemy_bind_manager._bind_manager.SQLAlchemyAsyncBind)" href="../bind_manager/#sqlalchemy_bind_manager.SQLAlchemyAsyncBind">SQLAlchemyAsyncBind</a> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6291,7 +6291,7 @@ given, or if <code>uow</code> is not a unit of work of the same kind
   </span>
 
 </h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">save_many</span><span class="p">(</span><span class="n">instances</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">save_many</span><span class="p">(</span><span class="n">instances</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6341,7 +6341,7 @@ given, or if <code>uow</code> is not a unit of work of the same kind
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="collections.abc.Iterable">Iterable</span>[<span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span>]</code>
+                  <code><span title="list">list</span>[<span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6372,7 +6372,7 @@ given, or if <code>uow</code> is not a unit of work of the same kind
 <span class="normal">244</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Persist many models, flushing them to the database.</span>
 
 <span class="sd">    :param instances: The mapped objects to be persisted</span>
@@ -7396,7 +7396,7 @@ otherwise items after</p>
 <span class="sd">        """</span>
         <span class="o">...</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Persist many models, flushing them to the database.</span>
 
 <span class="sd">        :param instances: The mapped objects to be persisted</span>
@@ -7826,7 +7826,7 @@ otherwise items after</p>
 
 
 </h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">save_many</span><span class="p">(</span><span class="n">instances</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">save_many</span><span class="p">(</span><span class="n">instances</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -7876,7 +7876,7 @@ otherwise items after</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="collections.abc.Iterable">Iterable</span>[<span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span>]</code>
+                  <code><span title="list">list</span>[<span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -7896,7 +7896,7 @@ otherwise items after</p>
 <span class="normal">202</span>
 <span class="normal">203</span>
 <span class="normal">204</span>
-<span class="normal">205</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+<span class="normal">205</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Persist many models, flushing them to the database.</span>
 
 <span class="sd">    :param instances: The mapped objects to be persisted</span>
@@ -8799,7 +8799,7 @@ otherwise items after</p>
 <span class="sd">        """</span>
         <span class="o">...</span>
 
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Persist many models, flushing them to the database.</span>
 
 <span class="sd">        :param instances: The mapped objects to be persisted</span>
@@ -9245,7 +9245,7 @@ otherwise items after</p>
   </span>
 
 </h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">save_many</span><span class="p">(</span><span class="n">instances</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">save_many</span><span class="p">(</span><span class="n">instances</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -9295,7 +9295,7 @@ otherwise items after</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="collections.abc.Iterable">Iterable</span>[<span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span>]</code>
+                  <code><span title="list">list</span>[<span title="sqlalchemy_bind_manager._repository.common.MODEL">MODEL</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -9315,7 +9315,7 @@ otherwise items after</p>
 <span class="normal">66</span>
 <span class="normal">67</span>
 <span class="normal">68</span>
-<span class="normal">69</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+<span class="normal">69</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Persist many models, flushing them to the database.</span>
 
 <span class="sd">    :param instances: The mapped objects to be persisted</span>

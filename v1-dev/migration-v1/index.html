@@ -2073,7 +2073,9 @@ overwritten. Use a single read-write transaction when that matters, for example 
   Use two blocks to keep two commits.</li>
 <li><strong>Constraint errors are raised by the call.</strong> <code>save()</code>, <code>save_many()</code>, <code>delete()</code> and <code>delete_many()</code> now
   flush, so an <code>IntegrityError</code> is raised there. In a v0 unit of work it was raised at the end of the block.</li>
-<li><strong><code>save_many()</code> returns a list.</strong> In v0 it returned the same object it received.</li>
+<li><strong><code>save_many()</code> returns a list, and is annotated <code>list[MODEL]</code>.</strong> In v0 it returned the same object it received,
+  and was annotated <code>Iterable[MODEL]</code>. Update the return type annotation to <code>list[MODEL]</code> on any subclass that
+  overrides <code>save_many()</code>.</li>
 <li><strong>Read-only transactions refuse writes.</strong> With <code>uow.transaction(read_only=True)</code>, v0 discarded the changes
   without an error. Now <code>save()</code> raises <code>ReadOnlyTransactionError</code>.</li>
 <li><strong>One transaction can't be used by two tasks at the same time.</strong> Calling repository methods of the same
