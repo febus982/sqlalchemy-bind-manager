@@ -29,7 +29,18 @@ from typing import (
     TypeGuard,
 )
 
-from sqlalchemy import and_, asc, desc, func, select
+from sqlalchemy import (
+    ColumnElement,
+    Join,
+    Table,
+    and_,
+    asc,
+    desc,
+    func,
+    or_,
+    select,
+    tuple_,
+)
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
@@ -45,7 +56,6 @@ from .common import (
     MODEL,
     PRIMARY_KEY,
     CursorReference,
-    get_model_pk_name,
     get_model_pk_names,
 )
 
@@ -76,6 +86,22 @@ def is_mapped_class(class_: object) -> TypeGuard[type[Any]]:
         return True
     except UnmappedClassError:
         return False
+
+
+def preserves_not_null(selectable: object) -> bool:
+    """
+    :param selectable: what a model is mapped to
+    :return: True if a NOT NULL column never returns a NULL: in a table, and in
+        inner joins of tables, as in joined inheritance. Outer joins and queries
+        can return one
+    """
+    if isinstance(selectable, Join):
+        return (
+            not (selectable.isouter or selectable.full)
+            and preserves_not_null(selectable.left)
+            and preserves_not_null(selectable.right)
+        )
+    return isinstance(selectable, Table)
 
 
 class BaseRepository(Generic[MODEL], ABC):
@@ -313,10 +339,26 @@ class BaseRepository(Generic[MODEL], ABC):
         :param items_per_page: Number of models to retrieve
         :type items_per_page: int
         :return: The filtered query
+        :raises NotImplementedError: without a cursor, if the model has a
+            composite primary key
         """
         forward_limit = self._sanitised_query_limit(items_per_page) + 1
 
+        names = get_model_pk_names(self._model)
+        if self._nullable_pk_names() == names:
+            # SQLAlchemy returns None, not a model, for a row whose key is all NULL
+            stmt = stmt.where(
+                or_(*(getattr(self._model, name).is_not(None) for name in names))
+            )
+
         if not cursor_reference:
+            if len(names) > 1:
+                raise NotImplementedError(
+                    f"Model `{self._model}` has a composite primary key:"
+                    f" {', '.join(names)}. Pass a `CursorReference` on a unique"
+                    " column. For the first page, use a value lower than all the"
+                    " values in the column."
+                )
             return stmt.limit(forward_limit).order_by(  # type: ignore
                 asc(getattr(self._model, self._model_pk()))
             )
@@ -336,16 +378,35 @@ class BaseRepository(Generic[MODEL], ABC):
             .subquery("cursor_pagination"),
         )
         # Selects the model, not the alias, so that loader options apply to it
-        page_stmt = select(self._model).join(
-            page,
-            and_(
-                *(
-                    getattr(self._model, name) == getattr(page, name)
-                    for name in get_model_pk_names(self._model)
-                )
-            ),
-        )
+        page_stmt = select(self._model).join(page, self._pk_join_condition(page))
         return self._filter_order_by(page_stmt, [(cursor_reference.column, "asc")])
+
+    def _nullable_pk_names(self) -> list[str]:
+        """
+        :return: the primary key attributes that can be NULL
+        """
+        mapper: Mapper = class_mapper(self._model)
+        names = get_model_pk_names(self._model)
+        if not preserves_not_null(mapper.persist_selectable):
+            return names
+        return [n for n, column in zip(names, mapper.primary_key) if column.nullable]
+
+    def _pk_join_condition(self, page: Any) -> ColumnElement[bool]:
+        """
+        :param page: an alias of the model, for the rows of a cursor page
+        :return: the `ON` condition of the join between the model and the page,
+            which compares their primary keys
+        """
+        nullable_names = self._nullable_pk_names()
+        conditions = []
+        for name in get_model_pk_names(self._model):
+            key, page_key = getattr(self._model, name), getattr(page, name)
+            if name in nullable_names:
+                # `NULL = NULL` is not true, and would drop the model from the page
+                conditions.append(key.is_not_distinct_from(page_key))
+            else:
+                conditions.append(key == page_key)
+        return and_(*conditions)
 
     def _cursor_pagination_slice_query(
         self,
@@ -429,12 +490,17 @@ class BaseRepository(Generic[MODEL], ABC):
             its column
         :raises NotImplementedError: if the model has a composite primary key
         """
-        return get_model_pk_name(self._model)
+        names = get_model_pk_names(self._model)
+        if len(names) > 1:
+            raise NotImplementedError(
+                f"Model `{self._model}` has a composite primary key: {', '.join(names)}"
+            )
+        return names[0]
 
-    def _get_query(self, identifier: PRIMARY_KEY) -> Select:
+    def _parse_identifier(self, identifier: PRIMARY_KEY) -> dict[str, Any]:
         """
         :param identifier: a primary key, in any form `Session.get()` accepts
-        :return: the query of the model with this primary key
+        :return: the values by attribute name, in the order of the primary key
         :raises InvalidRequestError: if the identifier doesn't match the primary
             key, as `Session.get()` does
         """
@@ -449,8 +515,63 @@ class BaseRepository(Generic[MODEL], ABC):
                 f"Identifier {identifier!r} doesn't match the primary key of"
                 f" model `{self._model}`: {', '.join(names)}"
             )
+        return {name: values[name] for name in names}
+
+    def _get_query(self, identifier: PRIMARY_KEY) -> Select:
+        """
+        :param identifier: a primary key, in any form `Session.get()` accepts
+        :return: the query of the model with this primary key
+        :raises InvalidRequestError: if the identifier doesn't match the primary
+            key, as `Session.get()` does
+        """
+        return select(self._model).where(self._identifier_condition(identifier))
+
+    def _get_many_query(self, identifiers: Iterable[PRIMARY_KEY]) -> Select:
+        """
+        :param identifiers: primary keys, each in any form `Session.get()` accepts
+        :return: the query of the models with these primary keys
+        :raises InvalidRequestError: if an identifier doesn't match the primary
+            key, or if `identifiers` is a single one
+        """
+        if isinstance(identifiers, (str, dict)):
+            # Iterating it would read each character, or name, as a primary key
+            raise InvalidRequestError(
+                f"Identifiers must be a list of primary keys, not {identifiers!r}"
+            )
+        columns = [getattr(self._model, n) for n in get_model_pk_names(self._model)]
+        keys = [tuple(self._parse_identifier(i).values()) for i in identifiers]
+        if len(columns) == 1:
+            return select(self._model).where(columns[0].in_([key[0] for key in keys]))
+
+        # A row whose key is all NULL is not a model
+        keys = [key for key in keys if any(value is not None for value in key)]
+        # An IN is preferred because SQLite refuses an OR of 1,000 conditions, but
+        # it never matches a NULL, and SQLAlchemy doesn't apply the SQL functions
+        # of a type to the values of a tuple
+        if any(c.type.bind_expression(c) is not None for c in columns):
+            in_keys, or_keys = [], keys
+        else:
+            in_keys = [key for key in keys if None not in key]
+            or_keys = [key for key in keys if None in key]
         return select(self._model).where(
-            *(getattr(self._model, name) == values[name] for name in names)
+            or_(
+                tuple_(*columns).in_(in_keys),
+                *(self._identifier_condition(key) for key in or_keys),
+            )
+        )
+
+    def _identifier_condition(self, identifier: PRIMARY_KEY) -> ColumnElement[bool]:
+        """
+        :param identifier: a primary key, in any form `Session.get()` accepts
+        :return: the condition that selects the model with this primary key
+        :raises InvalidRequestError: if the identifier doesn't match the primary
+            key
+        """
+        return and_(
+            *(
+                getattr(self._model, name) == value
+                for name, value in self._parse_identifier(identifier).items()
+            )
         )
 
     def _fail_if_invalid_models(self, objects: Iterable[MODEL]) -> None:

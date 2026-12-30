@@ -1,8 +1,5 @@
 """The queries that load relationships, on every database engine."""
 
-import pytest
-
-from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 from sqlalchemy_bind_manager.repository import (
     CursorReference,
     SQLAlchemyAsyncRepository,
@@ -10,7 +7,6 @@ from sqlalchemy_bind_manager.repository import (
 )
 
 from .relationship_models import (
-    Base,
     Book,
     Customer,
     Shelf,
@@ -22,23 +18,6 @@ from .relationship_models import (
 
 LOAD = ["author.publisher", "tags"]
 CURSOR = CursorReference(column="id", value=3)
-
-
-@pytest.fixture(params=[False, True], ids=["sync", "async"])
-async def server_bind(request, databases):
-    config = SQLAlchemyConfig(
-        engine_url=databases.url("main", is_async=request.param),
-        async_engine=request.param,
-    )
-    async with SQLAlchemyBindManager(config, metadata=Base.metadata) as manager:
-        if request.param:
-            bind = manager.get_async_bind()
-            async with bind.engine.begin() as connection:
-                await connection.run_sync(Base.metadata.create_all)
-        else:
-            bind = manager.get_sync_bind()
-            Base.metadata.create_all(bind.engine)
-        yield bind
 
 
 async def test_load_on_every_database(server_bind, sync_async_wrapper):

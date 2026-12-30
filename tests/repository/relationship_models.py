@@ -78,6 +78,7 @@ class Seat(Base):
     __tablename__ = "seats"
     row: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[int] = mapped_column(primary_key=True)
+    position: Mapped[int] = mapped_column(unique=True)
     book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
     book: Mapped[Book] = relationship()
 
@@ -145,6 +146,14 @@ def make_books() -> list[Book]:
             tags=[Tag(), Tag()],
         )
         for n in range(1, 6)
+    ]
+
+
+def make_seats(book: Book) -> list[Seat]:
+    """2 seats in the row of the book."""
+    return [
+        Seat(row=book.id, number=n, position=book.id * 10 + n, book=book)
+        for n in (1, 2)
     ]
 
 

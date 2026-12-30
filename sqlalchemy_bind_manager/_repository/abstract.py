@@ -56,10 +56,11 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
     ) -> list[MODEL]:
         """Get a list of models by primary keys.
 
-        :param identifiers: A list of primary keys
+        :param identifiers: The primary keys, each in any form `get()` accepts
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A list of models
+        :raises InvalidRequestError: if an identifier doesn't match the primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`
@@ -243,6 +244,8 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A collection of models
+        :raises NotImplementedError: without a cursor, if the model has a
+            composite primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`
@@ -272,10 +275,11 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
     ) -> list[MODEL]:
         """Get a list of models by primary keys.
 
-        :param identifiers: A list of primary keys
+        :param identifiers: The primary keys, each in any form `get()` accepts
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A list of models
+        :raises InvalidRequestError: if an identifier doesn't match the primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`
@@ -458,6 +462,8 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A collection of models
+        :raises NotImplementedError: without a cursor, if the model has a
+            composite primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`

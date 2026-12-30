@@ -486,6 +486,11 @@ in models that rename their key, such as `number: Mapped[int] = mapped_column("i
 result with `getattr(self._model, ...)`, and not in SQL text. `get_many()`, and `cursor_paginated_find()` without a
 cursor, now work with these models: in v0 they raised an `AttributeError`.
 
+`get_many()` accepts the same identifiers as `get()`, composite keys included: in v0 it raised a `NotImplementedError` for
+these models. An identifier that doesn't match the primary key raises SQLAlchemy's `InvalidRequestError`, before any query
+runs, instead of an error of the database. A dictionary instead of a list raises it too: in v0, `get_many({1: "a"})` read
+the keys of the dictionary. Pass `list(...)` of it.
+
 If your subclass overrides `get()`, `get_many()`, `find()`, `paginated_find()` or `cursor_paginated_find()`, or a class
 of yours implements `SQLAlchemyRepositoryInterface` or `SQLAlchemyAsyncRepositoryInterface`, add the new keyword-only
 argument to these methods: `*, load: Iterable[str] | None = None`.
