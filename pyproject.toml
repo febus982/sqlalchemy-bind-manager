@@ -33,8 +33,11 @@ classifiers = [
 ]
 dependencies = [
     "pydantic>=2.1.1,<3",
-    "SQLAlchemy[asyncio, mypy]>=2.0.22,<3",
+    "SQLAlchemy[asyncio]>=2.0.22,<3",
 ]
+
+[project.optional-dependencies]
+alembic = ["alembic>=1.10"]
 
 [project.urls]
 Homepage = "https://febus982.github.io/sqlalchemy-bind-manager"
@@ -44,7 +47,6 @@ Repository = "https://github.com/febus982/sqlalchemy-bind-manager"
 dev = [
     "aiomysql>=0.2.0",
     "aiosqlite>=0.18.0",
-    "alembic>=1.10",
     "asyncpg>=0.30.0",
     "cryptography>=44.0.0",
     "coverage>=6.5.0",

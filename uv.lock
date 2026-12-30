@@ -2586,24 +2586,24 @@ wheels = [
 asyncio = [
     { name = "greenlet" },
 ]
-mypy = [
-    { name = "mypy" },
-    { name = "types-greenlet" },
-]
 
 [[package]]
 name = "sqlalchemy-bind-manager"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
-    { name = "sqlalchemy", extra = ["asyncio", "mypy"] },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+]
+
+[package.optional-dependencies]
+alembic = [
+    { name = "alembic" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "aiomysql" },
     { name = "aiosqlite" },
-    { name = "alembic" },
     { name = "asyncpg" },
     { name = "coverage" },
     { name = "cryptography" },
@@ -2634,15 +2634,16 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "alembic", marker = "extra == 'alembic'", specifier = ">=1.10" },
     { name = "pydantic", specifier = ">=2.1.1,<3" },
-    { name = "sqlalchemy", extras = ["asyncio", "mypy"], specifier = ">=2.0.22,<3" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.22,<3" },
 ]
+provides-extras = ["alembic"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "aiomysql", specifier = ">=0.2.0" },
     { name = "aiosqlite", specifier = ">=0.18.0" },
-    { name = "alembic", specifier = ">=1.10" },
     { name = "asyncpg", specifier = ">=0.30.0" },
     { name = "coverage", specifier = ">=6.5.0" },
     { name = "cryptography", specifier = ">=44.0.0" },
@@ -2773,15 +2774,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/ee/9f/c5201d42a484c061e528825fc8e2d565f5abd50a4ced6fb7d29c4ec99b2b/truststore-0.10.5.tar.gz", hash = "sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd", size = 28091, upload-time = "2026-10-12T22:27:31.808Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl", hash = "sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c", size = 19017, upload-time = "2026-10-12T22:27:30.377Z" },
-]
-
-[[package]]
-name = "types-greenlet"
-version = "3.5.0.20260518"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e4/58/ec7e4d35ce36557d7599d347c51632723e5f89af551af776d25bab7c605f/types_greenlet-3.5.0.20260518.tar.gz", hash = "sha256:2abc0b31a60d10244bba4a9f9e5d19b7254749b14ea85cb2f72eef282fab39f4", size = 9084, upload-time = "2026-05-18T06:03:08.352Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/1f/112ebbffe68c40af3bca8e948a9d2df66a53dd7b3124e031e3110fcba3e5/types_greenlet-3.5.0.20260518-py3-none-any.whl", hash = "sha256:ce8f2b59314ffd683648d8f7fc1eab7b7a36a0330adb4a054d0a2157b9624166", size = 8816, upload-time = "2026-05-18T06:03:07.06Z" },
 ]
 
 [[package]]

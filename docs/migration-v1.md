@@ -11,6 +11,11 @@ This page lists every change needed to upgrade from v0. It is reviewed again bef
 v1 requires SQLAlchemy 2.0.22 or later, and also accepts 2.1. v0 accepted any 2.0 version, and no later
 one.
 
+## Install mypy yourself
+
+v0 installed mypy with SQLAlchemy, and v1 doesn't. If your project uses mypy, add it to your own
+development dependencies.
+
 ## Replace `get_bind()` with the typed accessors
 
 | v0 | v1 |
@@ -136,14 +141,15 @@ If your `env.py` is a copy of our v0 example, replace it with the one in
 of the example: it failed on Python 3.14 and with synchronous engines, and logged a `MissingGreenlet`
 error at exit with asynchronous engines.
 
-1. Keep in `env.py` what is specific to your application: logging, the import of your manager and of
+1. Install the package with its `alembic` extra: `sqlalchemy-bind-manager[alembic]`.
+2. Keep in `env.py` what is specific to your application: logging, the import of your manager and of
    your models. Replace the rest with `run_migrations(sa_manager)`. If you set `USE_TWOPHASE = True`,
    use `run_migrations(sa_manager, use_twophase=True)`.
-2. Replace `script.py.mako` with the new one. Existing revision files keep working, because the
+3. Replace `script.py.mako` with the new one. Existing revision files keep working, because the
    functions they contain have the same names.
-3. Add `revision_environment = true` to the Alembic configuration, so the new `script.py.mako` gets the
+4. Add `revision_environment = true` to the Alembic configuration, so the new `script.py.mako` gets the
    bind names also for `alembic revision` without `--autogenerate`.
-4. Rename binds whose name is not valid in a Python function name, such as `read-replica`: the
+5. Rename binds whose name is not valid in a Python function name, such as `read-replica`: the
    revision files could not be generated for them anyway.
 
 If your `env.py` declares its own models on `bind.declarative_base`, use a base class with the same

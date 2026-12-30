@@ -18,9 +18,9 @@ The bind names come from the manager only: you don't list them again in the Alem
 /// admonition | Requirements
     type: info
 
-Alembic is not a dependency of this package: install it in your application. `run_migrations()`
-works with Alembic 1.10 or later, and the `pyproject.toml` configuration below needs Alembic 1.16
-or later.
+Install this package with its `alembic` extra: `pip install "sqlalchemy-bind-manager[alembic]"`.
+`run_migrations()` works with Alembic 1.10 or later, and the `pyproject.toml` configuration below
+needs Alembic 1.16 or later.
 ///
 
 ## Setup
