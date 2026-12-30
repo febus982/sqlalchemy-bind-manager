@@ -46,6 +46,7 @@ from .common import (
     PRIMARY_KEY,
     CursorReference,
     get_model_pk_name,
+    get_model_pk_names,
 )
 
 UOW_REQUIRED_MESSAGE = (
@@ -317,7 +318,7 @@ class BaseRepository(Generic[MODEL], ABC):
 
         if not cursor_reference:
             return stmt.limit(forward_limit).order_by(  # type: ignore
-                asc(self._model_pk())
+                asc(getattr(self._model, self._model_pk()))
             )
 
         previous_query = self._cursor_pagination_previous_item_query(
@@ -340,7 +341,7 @@ class BaseRepository(Generic[MODEL], ABC):
             and_(
                 *(
                     getattr(self._model, name) == getattr(page, name)
-                    for name in self._primary_key_attributes()
+                    for name in get_model_pk_names(self._model)
                 )
             ),
         )
@@ -422,19 +423,13 @@ class BaseRepository(Generic[MODEL], ABC):
 
     def _model_pk(self) -> str:
         """
-        Retrieves the primary key name from the repository model class.
+        Retrieves the primary key attribute from the repository model class.
 
-        :return:
+        :return: the name of the attribute, which can differ from the name of
+            its column
+        :raises NotImplementedError: if the model has a composite primary key
         """
         return get_model_pk_name(self._model)
-
-    def _primary_key_attributes(self) -> list[str]:
-        """
-        :return: the names of the primary key attributes of the model, which
-            can differ from the names of their columns
-        """
-        mapper: Mapper = class_mapper(self._model)
-        return [mapper.get_property_by_column(c).key for c in mapper.primary_key]
 
     def _get_query(self, identifier: PRIMARY_KEY) -> Select:
         """
@@ -443,7 +438,7 @@ class BaseRepository(Generic[MODEL], ABC):
         :raises InvalidRequestError: if the identifier doesn't match the primary
             key, as `Session.get()` does
         """
-        names = self._primary_key_attributes()
+        names = get_model_pk_names(self._model)
         if isinstance(identifier, dict):
             values = identifier
         else:

@@ -1102,7 +1102,7 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 | `self._paginate_query_by_page(stmt, page, items_per_page)` | offset pagination |
 | `self._cursor_paginated_query(...)` | cursor pagination |
 | `self._count_query(stmt)` | wrap a query in a count |
-| `self._model_pk()` | primary key column name |
+| `self._model_pk()` | primary key attribute name, which can differ from the column name |
 | `self._fail_if_invalid_models(objects)` | reject models from another repository |
 
 Everything else is internal and may change without notice. A subclass that overrides

@@ -23,6 +23,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, StrictInt, StrictStr
 from sqlalchemy import inspect
+from sqlalchemy.orm import Mapper
 
 MODEL = TypeVar("MODEL")
 PRIMARY_KEY = str | int | tuple | dict | UUID
@@ -35,17 +36,29 @@ PRIMARY_KEY = str | int | tuple | dict | UUID
 CURSOR_VALUE = TypeVar("CURSOR_VALUE", StrictStr, StrictInt, UUID)
 
 
-def get_model_pk_name(model_class: type) -> str:
-    """Retrieves the primary key column name from a SQLAlchemy model class.
+def get_model_pk_names(model_class: type) -> list[str]:
+    """Retrieves the primary key attributes from a SQLAlchemy model class.
 
     :param model_class: A SQLAlchemy model class
-    :return: The name of the primary key column
+    :return: The names of the attributes, which can differ from the names of
+        their columns
+    """
+    mapper: Mapper = inspect(model_class)  # type: ignore
+    return [mapper.get_property_by_column(c).key for c in mapper.primary_key]
+
+
+def get_model_pk_name(model_class: type) -> str:
+    """Retrieves the primary key attribute from a SQLAlchemy model class.
+
+    :param model_class: A SQLAlchemy model class
+    :return: The name of the attribute, which can differ from the name of its
+        column
     :raises NotImplementedError: If the model has composite primary keys
     """
-    primary_keys = inspect(model_class).primary_key  # type: ignore
-    if len(primary_keys) > 1:
+    names = get_model_pk_names(model_class)
+    if len(names) > 1:
         raise NotImplementedError("Composite primary keys are not supported.")
-    return primary_keys[0].name
+    return names[0]
 
 
 class PageInfo(BaseModel):

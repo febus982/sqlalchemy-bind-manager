@@ -103,3 +103,5 @@ async def test_latest_one_of_many(server_bind, sync_async_wrapper):
     check(page.items, [1, 2])
     page = await call(customers.cursor_paginated_find(2, CURSOR, True, load=load))
     check(page.items, [1, 2])
+    page = await call(customers.cursor_paginated_find(2, load=load))
+    check(page.items, [1, 2])
