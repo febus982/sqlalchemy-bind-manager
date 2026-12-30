@@ -233,7 +233,8 @@ rolls back otherwise. A repository built with a bind still runs each call in its
 
 `Repository(bind=...)` is the shortest upgrade, but we recommend moving to a unit of work, even for code that uses
 a single repository: it types the repositories, lets the code decide where each transaction starts and ends, adds
-read-only transactions and after-commit hooks, and can be replaced by `FakeUnitOfWork` in tests. See
+read-only transactions and after-commit hooks, and can be replaced by `FakeUnitOfWork` in tests.
+`AsyncUnitOfWork` supports both synchronous and asynchronous after-commit hooks. See
 [Units of work](#units-of-work).
 ///
 

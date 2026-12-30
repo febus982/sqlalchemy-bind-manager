@@ -19,6 +19,7 @@
 #  DEALINGS IN THE SOFTWARE.
 
 import asyncio
+import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Self
@@ -60,7 +61,9 @@ async def _close(session: AsyncSession) -> None:
 
 
 class AsyncUnitOfWork(
-    BaseUnitOfWork[SQLAlchemyAsyncBind, AsyncSession, Callable[[], Awaitable[None]]]
+    BaseUnitOfWork[
+        SQLAlchemyAsyncBind, AsyncSession, Callable[[], Awaitable[None] | None]
+    ]
 ):
     _bind_class = SQLAlchemyAsyncBind
     _is_async = True
@@ -106,7 +109,9 @@ class AsyncUnitOfWork(
                 await session.commit()
         for hook in active._hooks:
             with hook_errors():
-                await hook()
+                result = hook()
+                if inspect.isawaitable(result):
+                    await result
 
     @asynccontextmanager
     async def use_session(self) -> AsyncIterator[AsyncSession]:

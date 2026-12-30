@@ -410,6 +410,24 @@ async def test_hooks_run_after_commit(make_fake, transaction, as_hook):
     assert calls == [1]
 
 
+async def test_async_fake_runs_sync_and_async_hooks():
+    fake = FakeUnitOfWork(AsyncApp, custom=object())
+    calls = []
+
+    def sync_hook() -> None:
+        calls.append(("sync", fake.commits))
+
+    async def async_hook() -> None:
+        calls.append(("async", fake.commits))
+
+    async with fake.uow.transaction() as active_uow:
+        active_uow.after_commit(sync_hook)
+        active_uow.after_commit(async_hook)
+        assert calls == []
+
+    assert calls == [("sync", 1), ("async", 1)]
+
+
 async def test_hooks_do_not_run_on_failure(make_fake, transaction, as_hook):
     fake = make_fake()
     calls = []
