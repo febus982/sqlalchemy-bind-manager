@@ -588,6 +588,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../repository/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read large results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../repository/custom/" class="md-nav__link">
         
   
@@ -1353,6 +1381,9 @@ class, with no database and no patching:</p>
   <code>get.return_value</code> type check.</li>
 <li>Return values are set by the test. None is guessed, not even for <code>save()</code>, whose real implementation can
   populate primary keys and column defaults.</li>
+<li><code>stream_find()</code>, and custom methods that yield, return an iterator of lists. Set the lists with
+  <code>fake.repos.books.stream_find.return_value.__aiter__.return_value = [[book]]</code>, or
+  <code>stream_find.return_value = [[book]]</code> for a synchronous repository.</li>
 <li><code>fake.commits</code> and <code>fake.rollbacks</code> count how the transactions ended. A read-only transaction ends with a
   rollback.</li>
 <li>The same class fakes a synchronous <code>UnitOfWork</code>.</li>

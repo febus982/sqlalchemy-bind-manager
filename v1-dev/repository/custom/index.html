@@ -13,7 +13,7 @@
       
       
       
-        <link rel="prev" href="../usage/">
+        <link rel="prev" href="../streaming/">
       
       
         <link rel="next" href="../dependency_injection/">
@@ -568,6 +568,34 @@
     
   
     Repository usage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read large results
   
 
     
@@ -1370,34 +1398,32 @@ slots build repositories with <code>uow=</code>:</p>
     <span class="n">orders</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="n">build_orders</span><span class="p">,</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="methods-that-yield-results">Methods that yield results</h2>
-<p>Never <code>yield</code> inside <code>self._get_session()</code>. A generator pauses at each <code>yield</code>, and the transaction stays marked
-as in use while nothing runs: other tasks are refused with <code>ConcurrentSessionError</code>, and a generator left unfinished
-at the end of the block keeps the session busy after the transaction ends.</p>
-<p>Hold the session only while the method uses it, and yield outside it:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span>
+<p>To read a large result in batches, pass a query to <code>self._stream()</code> and yield the lists it returns:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
 
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_all</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
-            <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">stream_scalars</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">())</span>
-        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-            <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">():</span>
-                <span class="n">books</span> <span class="o">=</span> <span class="k">await</span> <span class="n">result</span><span class="o">.</span><span class="n">fetchmany</span><span class="p">(</span><span class="n">batch_size</span><span class="p">)</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">books</span><span class="p">:</span>
-                <span class="k">return</span>
-            <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">books</span><span class="p">:</span>
-                <span class="k">yield</span> <span class="n">book</span>  <span class="c1"># the session is not in use here</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_available</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">BookModel</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span>
+        <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"available"</span><span class="p">:</span> <span class="kc">True</span><span class="p">})</span>
+        <span class="k">async</span> <span class="k">for</span> <span class="n">books</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stream</span><span class="p">(</span><span class="n">stmt</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">500</span><span class="p">):</span>
+            <span class="k">yield</span> <span class="n">books</span>
 </code></pre></div>
 <p>Iterate inside the transaction:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
-    <span class="k">async</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_all</span><span class="p">():</span>
+    <span class="k">async</span> <span class="k">for</span> <span class="n">books</span> <span class="ow">in</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_available</span><span class="p">():</span>
         <span class="o">...</span>
 </code></pre></div>
-<p>The synchronous version uses <code>session.scalars()</code>, with <code>.execution_options(yield_per=batch_size)</code> on the query so
-that the rows are not all loaded at once. When the result is small, return a list instead.</p>
+<p>The query selects a single model or column. To load collections, use <code>selectinload()</code>: <code>joinedload()</code> can't be
+streamed. In a synchronous repository, the method is a plain generator: <code>yield from self._stream(stmt)</code>.</p>
+<p>Call <code>self._stream()</code> from a public method: with a bind, the transaction of that method keeps the result open. For
+filters on columns, <code>stream_find()</code> is enough. <a href="../streaming/">Read large results</a> explains when to stream, and what to
+know while a stream is open: it applies to custom methods too.</p>
+<p>Never <code>yield</code> inside <code>self._get_session()</code>. A generator pauses at each <code>yield</code>, and the transaction stays marked
+as in use while nothing runs: other tasks are refused with <code>ConcurrentSessionError</code>, and a generator left unfinished
+at the end of the block keeps the session busy after the transaction ends. <code>self._stream()</code> holds the session only while
+it fetches a batch.</p>
 <h2 id="depend-on-an-interface">Depend on an interface</h2>
 <p><code>SQLAlchemyRepositoryInterface</code> and <code>SQLAlchemyAsyncRepositoryInterface</code> are protocols with the methods of the
 repositories. Extend them with your custom methods, so that the domain doesn't depend on the implementation:</p>

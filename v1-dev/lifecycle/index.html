@@ -588,6 +588,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../repository/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read large results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../repository/custom/" class="md-nav__link">
         
   
@@ -1338,7 +1366,8 @@ and use them as <code>active_uow.books</code>. The repository is built the first
 transaction.</p>
 <p><a href="../repository/usage/#repositories-built-with-a-bind">Repositories built with a bind</a> have no session of their own:
 each call opens and closes a transaction. They can be created once and shared, but models they return are detached,
-and two calls never share a transaction.</p>
+except <a href="../repository/streaming/#repositories-built-with-a-bind">those of an open stream</a>, and two calls never share a
+transaction.</p>
 <h2 id="models-and-sessions">Models and sessions</h2>
 <p>A model belongs to the session that loaded it. After the block, it is detached: the attributes that were loaded stay
 readable, because the bind manager sets <code>expire_on_commit=False</code>, but relationships that were not loaded raise.</p>

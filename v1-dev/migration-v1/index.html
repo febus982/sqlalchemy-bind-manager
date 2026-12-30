@@ -588,6 +588,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../repository/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read large results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../repository/custom/" class="md-nav__link">
         
   
@@ -2054,7 +2082,8 @@ factory:</p>
 returns with a bind, and belongs to the caller with <code>uow=</code>. A method that writes should
 call <code>session.flush()</code> inside the block, as <code>save()</code> does.</p>
 <p><code>self._get_session()</code> raises <code>ConcurrentSessionError</code> if another task or thread is running an operation of the
-same transaction. A custom method must not <code>yield</code> inside it, see
+same transaction. A custom method must not <code>yield</code> inside it. To read a large result in batches, use the new
+<code>stream_find()</code>, or pass your own query to <code>self._stream()</code>, see <a href="../repository/streaming/">Read large results</a> and
 <a href="../repository/custom/#methods-that-yield-results">methods that yield results</a>.</p>
 <p>If your subclass has its own <code>__init__</code>, it must accept the active unit of work as the <code>uow</code> keyword and pass it on with
 <code>super().__init__(uow=uow)</code>, because slots build repositories with <code>uow=</code>. To also allow repositories built with a
@@ -2106,6 +2135,9 @@ overwritten. Use a single read-write transaction when that matters, for example 
   and was annotated <code>Iterable[MODEL]</code>. If a subclass overrides <code>save_many()</code>, make it return a list, and update its
   return type annotation to <code>list[MODEL]</code>. Do the same in classes that implement <code>SQLAlchemyRepositoryInterface</code> or
   <code>SQLAlchemyAsyncRepositoryInterface</code> without inheriting from them, for example a fake repository used in tests.</li>
+<li><strong>The interfaces have a new method, <code>stream_find()</code>.</strong> Classes that implement <code>SQLAlchemyRepositoryInterface</code> or
+  <code>SQLAlchemyAsyncRepositoryInterface</code> without inheriting from them need to add it. Classes that extend the
+  repositories already have it.</li>
 <li><strong>Read-only transactions refuse writes.</strong> With <code>uow.transaction(read_only=True)</code>, v0 discarded the changes
   without an error. Now <code>save()</code> raises <code>ReadOnlyTransactionError</code>.</li>
 <li><strong>One transaction can't be used by two tasks at the same time.</strong> Calling repository methods of the same

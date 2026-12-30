@@ -586,6 +586,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../repository/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read large results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../repository/custom/" class="md-nav__link">
         
   
@@ -2343,7 +2371,8 @@ in <code>self._bind</code>, which is <code>None</code> otherwise. Its public met
 own, see <a href="#repositories-built-with-a-bind">Repositories built with a bind</a>.</p>
 <p><code>save_many()</code> and <code>delete_many()</code> turn their input into a list before validating it. Today,
 validation consumes a generator, so nothing is saved or deleted and no error is raised.</p>
-<p><code>SQLAlchemyRepositoryInterface</code> and <code>SQLAlchemyAsyncRepositoryInterface</code> are unchanged.</p>
+<p><code>SQLAlchemyRepositoryInterface</code> and <code>SQLAlchemyAsyncRepositoryInterface</code> gain <code>stream_find()</code>, see
+<a href="#methods-that-yield-results">Methods that yield results</a>, and are otherwise unchanged.</p>
 <h4 id="repositories-built-with-a-bind">Repositories built with a bind</h4>
 <p>A repository can be built with <code>bind=</code> instead of a unit of work, when each call is a complete
 operation on its own:</p>
@@ -3106,51 +3135,108 @@ method joins the outer one: it runs on the bound copy, which doesn't open transa
 </ul>
 </details>
 <h3 id="methods-that-yield-results">Methods that yield results</h3>
+<p><code>stream_find()</code> reads a large table without loading it all in memory. It takes the filters and the
+order of <code>find()</code>, runs one query, and yields its results as lists of <code>batch_size</code> models:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">for</span> <span class="n">books</span> <span class="ow">in</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_find</span><span class="p">({</span><span class="s2">"genre"</span><span class="p">:</span> <span class="s2">"sci-fi"</span><span class="p">},</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">]):</span>
+        <span class="k">await</span> <span class="n">search_index</span><span class="o">.</span><span class="n">add_many</span><span class="p">(</span><span class="n">books</span><span class="p">)</span>      <span class="c1"># or `for book in books:`</span>
+</code></pre></div>
+<p>Custom methods stream a query of their own through the protected <code>_stream()</code>, which <code>stream_find()</code>
+uses too:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LoanRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">LoanModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">LoanModel</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_overdue</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">LoanModel</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span>
+        <span class="k">async</span> <span class="k">for</span> <span class="n">loans</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stream</span><span class="p">(</span><span class="n">select</span><span class="p">(</span><span class="n">LoanModel</span><span class="p">)</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">LoanModel</span><span class="o">.</span><span class="n">due</span> <span class="o">&lt;</span> <span class="n">func</span><span class="o">.</span><span class="n">now</span><span class="p">())):</span>
+            <span class="k">yield</span> <span class="n">loans</span>
+</code></pre></div>
+<p>The signatures, where the sync ones are plain generators returning <code>Generator</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_find</span><span class="p">(</span>
+    <span class="bp">self</span><span class="p">,</span>
+    <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_stream</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stmt</span><span class="p">:</span> <span class="n">Select</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
+</code></pre></div>
+<ul>
+<li>
+<p><code>_stream()</code> doesn't infer the type of the results, so custom methods annotate what they yield. The
+  type of <code>select(BookModel)</code> is <code>Select[tuple[BookModel]]</code> in SQLAlchemy 2.0 and <code>Select[BookModel]</code>
+  in 2.1, and no single annotation accepts both.</p>
+</li>
+<li>
+<p>Every list has <code>batch_size</code> items, except the last one, which can be shorter. No list is empty: a
+  query with no results yields nothing.</p>
+</li>
+<li><code>_stream()</code> marks the transaction as in use only while it runs the query or fetches a batch, never
+  while it yields. Between two lists, other operations and other tasks can use the transaction.</li>
+<li>They are annotated as generators, not iterators, because type checkers reject <code>closing()</code> and
+  <code>aclosing()</code> on an iterator, which has no <code>close()</code>.</li>
+<li><code>stream_find()</code> is added to both repository interfaces. In the async one it is declared with <code>def</code>,
+  not <code>async def</code>, because calling an async generator returns the iterator without awaiting.</li>
+<li>With a unit of work, the stream runs in the caller's transaction. Fetching a batch after the block
+  raises <code>NoActiveTransactionError</code>.</li>
+<li>With a bind, the stream holds one transaction, and one connection, until the loop ends. A caller
+  that leaves the loop early uses <code>contextlib.aclosing()</code>, or <code>closing()</code> for the sync version, so that
+  the connection is returned at once rather than when the generator is garbage-collected.</li>
+<li>A <code>batch_size</code> lower than 1 raises <code>ValueError</code>, when the iteration starts. Without the check, 0
+  yields nothing, with no error.</li>
+<li>Eager loading that needs the whole result, <code>joinedload()</code> of a collection or <code>subqueryload()</code>, raises
+  SQLAlchemy's <code>InvalidRequestError</code>. <code>selectinload()</code> works, one query per batch.</li>
+<li>With a bind, the streamed models belong to the stream's transaction until it ends. It stores their
+  changes, and <code>save()</code> and <code>delete()</code>, which run in transactions of their own, refuse them. To change
+  streamed models, use a unit of work.</li>
+<li>On MySQL and MariaDB, the client reads all the rows at once, and only the models are created in
+  batches. Their drivers drop the unread rows of a server-side cursor when the connection runs another
+  statement, so the stream would end early with no error, even when only <code>selectinload()</code> runs one.</li>
+</ul>
 <p>Never <code>yield</code> inside <code>self._get_session()</code>. A generator pauses at each <code>yield</code>, so the transaction would stay
 marked as in use while nothing is running. The next operation, or the end of the block, could then raise
-a false <code>ConcurrentSessionError</code>. This applies to any <code>yield</code>, whether the query is streamed or not.</p>
-<p>Hold the session only while the method uses it, and yield outside it. With a bind, a public
-generator method runs in a transaction that lasts until the generator ends or is closed, so the
-result stays readable between the blocks:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
-    <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
-
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_all</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
-            <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">stream_scalars</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">())</span>
-        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-            <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_session</span><span class="p">():</span>
-                <span class="n">books</span> <span class="o">=</span> <span class="k">await</span> <span class="n">result</span><span class="o">.</span><span class="n">fetchmany</span><span class="p">(</span><span class="n">batch_size</span><span class="p">)</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">books</span><span class="p">:</span>
-                <span class="k">return</span>
-            <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">books</span><span class="p">:</span>
-                <span class="k">yield</span> <span class="n">book</span>  <span class="c1"># not in use: the caller can pause or stop here</span>
-</code></pre></div>
-<p>With <code>books = async_repository(BookRepository)</code> on the unit of work, the caller iterates inside
-the transaction:</p>
-<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
-    <span class="k">async</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_all</span><span class="p">():</span>
-        <span class="k">if</span> <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">==</span> <span class="s2">"Dune"</span><span class="p">:</span>
-            <span class="k">break</span>
-</code></pre></div>
-<p>With a repository built with a bind, the method holds one transaction, and one connection, until
-the loop ends. A caller that leaves the loop early closes the generator, so that the connection
-is returned at once rather than when the generator is garbage-collected:</p>
-<div class="highlight"><pre><span></span><code><span class="n">books</span> <span class="o">=</span> <span class="n">BookRepository</span><span class="p">(</span><span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">())</span>
-
-<span class="k">async</span> <span class="k">with</span> <span class="n">aclosing</span><span class="p">(</span><span class="n">books</span><span class="o">.</span><span class="n">stream_all</span><span class="p">())</span> <span class="k">as</span> <span class="n">stream</span><span class="p">:</span>
-    <span class="k">async</span> <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">==</span> <span class="s2">"Dune"</span><span class="p">:</span>
-            <span class="k">break</span>
-</code></pre></div>
-<p>The sync version uses <code>session.scalars()</code>, with <code>.execution_options(yield_per=batch_size)</code> on the
-query so that the rows are not all loaded at once, and <code>contextlib.closing()</code>. Fetching a batch
-after the block raises <code>NoActiveTransactionError</code>. When the result is small, return a list instead.</p>
-<div class="admonition note">
-<p class="admonition-title">Future improvement</p>
-<p>The library does not provide a streaming method yet, and nothing enforces this rule. Both are tracked in
-<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues/146">#146</a>.</p>
-</div>
+a false <code>ConcurrentSessionError</code>. Nothing enforces this rule: <code>_stream()</code> is there so that custom
+methods don't need to yield inside the block.</p>
+<details class="tip">
+<summary>Why one streaming method, and not a streaming mode for every read?</summary>
+<p>Only <code>find()</code> has a result of unlimited size. A page has at most <code>_max_query_limit</code> models, 50 by
+default, and the cursors in its metadata need the first and the last one. <code>get_many()</code> returns at most
+one model per identifier, which the caller already holds.</p>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A flag, <code>find(stream=True)</code></td>
+<td>With a bind, the transaction ends when <code>find()</code> returns, before the rows are read. It needs a special case in the wrapper and overloads in every class and interface, and async callers write <code>async for book in await repo.find(stream=True)</code></td>
+</tr>
+<tr>
+<td>A view with the same methods, <code>repo.streaming.find()</code></td>
+<td>To be typed, it declares every method again, and custom methods are written twice</td>
+</tr>
+<tr>
+<td>A guard that ignores an owner that is a finished task or a dead thread</td>
+<td>It doesn't help while the task that paused the generator is alive, and a generator that resumes could run unguarded</td>
+</tr>
+<tr>
+<td>Yielding single models</td>
+<td>Code that needs a whole batch, such as a bulk API call, has to group them again. Code that handles one model at a time only adds a <code>for</code> loop over the list</td>
+</tr>
+</tbody>
+</table>
+</details>
+<details class="tip">
+<summary>When is pagination better than streaming?</summary>
+<p>Both keep one batch in memory. A stream runs one query, and all its results come from it. Pagination
+runs two queries per page, and <code>paginated_find()</code> can skip or repeat models that others add or delete
+in the meantime, depending on the isolation level.</p>
+<p>A stream keeps its transaction and its connection until it ends. When each batch is slow to process,
+or must be committed on its own, or the work must resume after a failure, use
+<code>cursor_paginated_find()</code> on a unique column, with a transaction for each page.</p>
+</details>
 <h2 id="breaking-changes">Breaking changes</h2>
 <p>V1 has no compatibility layer and no deprecation period. Supporting both models would mean
 keeping a session registry and two meanings of the same classes, which is what this redesign
