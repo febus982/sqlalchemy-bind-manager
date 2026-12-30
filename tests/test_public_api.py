@@ -30,6 +30,10 @@ def test_repository_exports():
 
 def test_package_exports():
     assert sqlalchemy_bind_manager.__all__ == [
+        "SQLAlchemyAsyncBind",
+        "SQLAlchemyBind",
         "SQLAlchemyBindManager",
         "SQLAlchemyConfig",
     ]
+    assert hasattr(sqlalchemy_bind_manager, "SQLAlchemyBind")
+    assert hasattr(sqlalchemy_bind_manager, "SQLAlchemyAsyncBind")

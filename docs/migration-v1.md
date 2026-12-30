@@ -500,7 +500,9 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
   Use two blocks to keep two commits.
 * **Constraint errors are raised by the call.** `save()`, `save_many()`, `delete()` and `delete_many()` now
   flush, so an `IntegrityError` is raised there. In a v0 unit of work it was raised at the end of the block.
-* **`save_many()` returns a list.** In v0 it returned the same object it received.
+* **`save_many()` returns a list, and is annotated `list[MODEL]`.** In v0 it returned the same object it received,
+  and was annotated `Iterable[MODEL]`. Update the return type annotation to `list[MODEL]` on any subclass that
+  overrides `save_many()`.
 * **Read-only transactions refuse writes.** With `uow.transaction(read_only=True)`, v0 discarded the changes
   without an error. Now `save()` raises `ReadOnlyTransactionError`.
 * **One transaction can't be used by two tasks at the same time.** Calling repository methods of the same

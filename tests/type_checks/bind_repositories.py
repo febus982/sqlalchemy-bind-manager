@@ -7,10 +7,16 @@ from typing import assert_type
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from sqlalchemy_bind_manager import SQLAlchemyBindManager
+from sqlalchemy_bind_manager import (
+    SQLAlchemyAsyncBind,
+    SQLAlchemyBind,
+    SQLAlchemyBindManager,
+)
 from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
+    SQLAlchemyAsyncRepositoryInterface,
     SQLAlchemyRepository,
+    SQLAlchemyRepositoryInterface,
 )
 
 
@@ -30,12 +36,20 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
 async def check(manager: SQLAlchemyBindManager) -> None:
     sync_bind = manager.get_sync_bind()
     async_bind = manager.get_async_bind()
+    assert_type(sync_bind, SQLAlchemyBind)
+    assert_type(async_bind, SQLAlchemyAsyncBind)
 
     books = SQLAlchemyRepository(model_class=BookModel, bind=sync_bind)
     assert_type(books.get(1), BookModel)
+    assert_type(books.save_many([BookModel()]), list[BookModel])
+    sync_iface: SQLAlchemyRepositoryInterface[BookModel] = books
+    assert_type(sync_iface.save_many([BookModel()]), list[BookModel])
 
     async_books = SQLAlchemyAsyncRepository(model_class=BookModel, bind=async_bind)
     assert_type(await async_books.get(1), BookModel)
+    assert_type(await async_books.save_many([BookModel()]), list[BookModel])
+    async_iface: SQLAlchemyAsyncRepositoryInterface[BookModel] = async_books
+    assert_type(await async_iface.save_many([BookModel()]), list[BookModel])
 
     assert_type(await BookRepository(bind=async_bind).get(1), BookModel)
 
