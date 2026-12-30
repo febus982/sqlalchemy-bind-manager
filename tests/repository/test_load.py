@@ -1,7 +1,5 @@
 """Relationships of the models returned by the repository methods."""
 
-from collections.abc import AsyncIterator
-
 import pytest
 from sqlalchemy import event, select
 from sqlalchemy.exc import InvalidRequestError
@@ -20,6 +18,7 @@ from .relationship_models import (
     Edition,
     Seat,
     Shelf,
+    collect,
     is_loaded,
     make_books,
     make_shelves,
@@ -46,13 +45,6 @@ async def store(sa_bind, transaction, sync_async_cm_wrapper):
             session.add_all([book, Edition(number=book.id, book=book), *seats])
         session.add_all(make_shelves())
     return sa_bind
-
-
-async def collect(result) -> list:
-    """The models of a stream, sync or async."""
-    if isinstance(result, AsyncIterator):
-        return [model async for batch in result for model in batch]
-    return [model for batch in result for model in batch]
 
 
 @pytest.fixture(params=["uow", "bind"])

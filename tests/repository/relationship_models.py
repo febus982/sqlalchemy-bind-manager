@@ -1,6 +1,8 @@
 """Models with relationships, for the tests that load them."""
 
-from sqlalchemy import ForeignKey, inspect
+from collections.abc import AsyncIterator
+
+from sqlalchemy import ForeignKey, String, inspect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -36,7 +38,7 @@ class Tag(Base):
 class Book(Base):
     __tablename__ = "books"
     id: Mapped[int] = mapped_column(primary_key=True)
-    title: Mapped[str] = mapped_column(default="")
+    title: Mapped[str] = mapped_column(String(50), default="")
     author_id: Mapped[int] = mapped_column(ForeignKey("authors.id"))
     author: Mapped[Author] = relationship()
     tags: Mapped[list[Tag]] = relationship()
@@ -92,3 +94,10 @@ def make_shelves() -> list[Shelf]:
 
 def is_loaded(model: object, name: str) -> bool:
     return name not in inspect(model).unloaded  # type: ignore[union-attr]
+
+
+async def collect(result) -> list:
+    """The models of a stream, sync or async."""
+    if isinstance(result, AsyncIterator):
+        return [model async for batch in result for model in batch]
+    return [model for batch in result for model in batch]
