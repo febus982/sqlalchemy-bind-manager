@@ -39,18 +39,54 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
     _model = OrderModel
 
 
+class ClockOrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
+    _model = OrderModel
+
+    def __init__(self, *, uow: AsyncUnitOfWork, clock: int) -> None:
+        super().__init__(uow=uow)
+        self.clock = clock
+
+
+def build_orders(uow: AsyncUnitOfWork) -> ClockOrderRepository:
+    return ClockOrderRepository(uow=uow, clock=1)
+
+
 class AppUnitOfWork(AsyncUnitOfWork):
     books = async_repository(BookModel)
     orders = async_repository(OrderRepository)
+    factory_orders = RepositorySlot(build_orders, is_async=True)
+    # mypy older than 2.0 reports a false arg-type error without the annotation
+    annotated_orders: RepositorySlot[ClockOrderRepository] = RepositorySlot(
+        lambda uow: ClockOrderRepository(uow=uow, clock=1), is_async=True
+    )
+    lambda_orders = RepositorySlot(
+        lambda uow: ClockOrderRepository(uow=uow, clock=1), is_async=True
+    )
 
 
 class SyncBookRepository(SQLAlchemyRepository[BookModel]):
     _model = BookModel
 
 
+class SyncClockOrderRepository(SQLAlchemyRepository[OrderModel]):
+    _model = OrderModel
+
+    def __init__(self, *, uow: UnitOfWork, clock: int) -> None:
+        super().__init__(uow=uow)
+        self.clock = clock
+
+
+def build_sync_orders(uow: UnitOfWork) -> SyncClockOrderRepository:
+    return SyncClockOrderRepository(uow=uow, clock=1)
+
+
 class SyncUnitOfWork(UnitOfWork):
     books = repository(BookModel)
     custom_books = repository(SyncBookRepository)
+    factory_orders = RepositorySlot(build_sync_orders, is_async=False)
+    lambda_orders = RepositorySlot(
+        lambda uow: SyncClockOrderRepository(uow=uow, clock=1), is_async=False
+    )
 
 
 class HasBooks(Protocol):
@@ -71,6 +107,9 @@ async def check_async(uow: AppUnitOfWork) -> None:
         assert_type(active_uow.books, SQLAlchemyAsyncRepository[BookModel])
         assert_type(await active_uow.books.get(1), BookModel)
         assert_type(active_uow.orders, OrderRepository)
+        assert_type(active_uow.factory_orders, ClockOrderRepository)
+        assert_type(active_uow.annotated_orders, ClockOrderRepository)
+        assert_type(active_uow.lambda_orders, ClockOrderRepository)
         needs_books(active_uow)
     assert_type(
         AppUnitOfWork.books, RepositorySlot[SQLAlchemyAsyncRepository[BookModel]]
@@ -83,3 +122,5 @@ def check_sync(uow: SyncUnitOfWork) -> None:
         assert_type(active_uow.books, SQLAlchemyRepository[BookModel])
         assert_type(active_uow.books.get(1), BookModel)
         assert_type(active_uow.custom_books, SyncBookRepository)
+        assert_type(active_uow.factory_orders, SyncClockOrderRepository)
+        assert_type(active_uow.lambda_orders, SyncClockOrderRepository)

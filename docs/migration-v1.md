@@ -426,6 +426,9 @@ class AppUnitOfWork(UnitOfWork):
     books = RepositorySlot(lambda uow: BookRepository(uow=uow, clock=clock), is_async=False)
 ```
 
+On an `AsyncUnitOfWork`, a lambda needs an annotated attribute with mypy older than 2.0, see
+[Swap a repository](repository/uow.md#swap-a-repository).
+
 ### Custom repository methods
 
 `self._get_session()` keeps its name. Drop the `commit` argument:

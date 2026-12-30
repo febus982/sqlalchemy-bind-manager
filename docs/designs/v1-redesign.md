@@ -305,7 +305,25 @@ They are exported, with `RepositorySlot`, `UnitOfWork` and `AsyncUnitOfWork`, fr
   override API.
 - **Extensible.** When a repository needs extra constructor arguments, or a generic custom
   repository is used for one model, use the underlying class with a factory:
-  `RepositorySlot(lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True)`.
+
+  ```python
+  def build_orders(uow: AsyncUnitOfWork) -> OrderRepository:
+      return OrderRepository(uow=uow, clock=clock)
+
+
+  class AppUnitOfWork(AsyncUnitOfWork):
+      orders = RepositorySlot(build_orders, is_async=True)
+  ```
+
+  A lambda works too. With mypy older than 2.0, an async lambda also needs the attribute to be
+  annotated, otherwise mypy reports a false `arg-type` error:
+
+  ```python
+  class AppUnitOfWork(AsyncUnitOfWork):
+      orders: RepositorySlot[OrderRepository] = RepositorySlot(
+          lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True
+      )
+  ```
 
 Mistakes fail as early as possible:
 
