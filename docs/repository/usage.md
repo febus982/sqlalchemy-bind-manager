@@ -50,6 +50,9 @@ async with uow.transaction(read_only=True) as active_uow:
     lines = await active_uow.order_lines.get_many([(1, 2), {"order_id": 3, "line": 1}])
 ```
 
+A model mapped to a view, a query or an outer join can have rows with a `NULL` in a composite key: use `None` for that
+value, as in `(2, None)`. Cursor pages include these rows too.
+
 An identifier that doesn't match the key raises SQLAlchemy's `InvalidRequestError`. With a composite key, `get_many()`
 needs a database that compares several columns at once, as SQLite, PostgreSQL, MySQL and MariaDB do, and SQL Server
 doesn't.

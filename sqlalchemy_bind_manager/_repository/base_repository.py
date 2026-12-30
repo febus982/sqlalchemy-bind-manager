@@ -29,7 +29,18 @@ from typing import (
     TypeGuard,
 )
 
-from sqlalchemy import ColumnElement, and_, asc, desc, func, or_, select, tuple_
+from sqlalchemy import (
+    ColumnElement,
+    Join,
+    Table,
+    and_,
+    asc,
+    desc,
+    func,
+    or_,
+    select,
+    tuple_,
+)
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
@@ -75,6 +86,22 @@ def is_mapped_class(class_: object) -> TypeGuard[type[Any]]:
         return True
     except UnmappedClassError:
         return False
+
+
+def only_joins_rows(selectable: object) -> bool:
+    """
+    :param selectable: what a model is mapped to
+    :return: True for a table, and for inner joins of tables, as in joined
+        inheritance. There, a column that can't be NULL never is. Outer joins and
+        queries can return a NULL for it
+    """
+    if isinstance(selectable, Join):
+        return (
+            not (selectable.isouter or selectable.full)
+            and only_joins_rows(selectable.left)
+            and only_joins_rows(selectable.right)
+        )
+    return isinstance(selectable, Table)
 
 
 class BaseRepository(Generic[MODEL], ABC):
@@ -317,8 +344,14 @@ class BaseRepository(Generic[MODEL], ABC):
         """
         forward_limit = self._sanitised_query_limit(items_per_page) + 1
 
+        names = get_model_pk_names(self._model)
+        if self._nullable_key_names() == names:
+            # SQLAlchemy returns None, not a model, for a row whose key is all NULL
+            stmt = stmt.where(
+                or_(*(getattr(self._model, name).is_not(None) for name in names))
+            )
+
         if not cursor_reference:
-            names = get_model_pk_names(self._model)
             if len(names) > 1:
                 raise NotImplementedError(
                     f"Model `{self._model}` has a composite primary key:"
@@ -348,19 +381,27 @@ class BaseRepository(Generic[MODEL], ABC):
         page_stmt = select(self._model).join(page, self._same_key(page))
         return self._filter_order_by(page_stmt, [(cursor_reference.column, "asc")])
 
+    def _nullable_key_names(self) -> list[str]:
+        """
+        :return: the primary key attributes that can be NULL
+        """
+        mapper: Mapper = class_mapper(self._model)
+        names = get_model_pk_names(self._model)
+        if not only_joins_rows(mapper.persist_selectable):
+            return names
+        return [n for n, column in zip(names, mapper.primary_key) if column.nullable]
+
     def _same_key(self, page: Any) -> ColumnElement[bool]:
         """
         :param page: an alias of the model
         :return: the condition that joins each model to itself in the alias
         """
-        names = get_model_pk_names(self._model)
+        nullable_names = self._nullable_key_names()
         conditions = []
-        for name, column in zip(names, class_mapper(self._model).primary_key):
+        for name in get_model_pk_names(self._model):
             key, page_key = getattr(self._model, name), getattr(page, name)
-            # `NULL = NULL` is not true, and would drop the model from the page.
-            # The key of a model mapped to a query can be an SQL expression,
-            # which has no `nullable`
-            if getattr(column, "nullable", True):
+            if name in nullable_names:
+                # `NULL = NULL` is not true, and would drop the model from the page
                 conditions.append(key.is_not_distinct_from(page_key))
             else:
                 conditions.append(key == page_key)
@@ -501,13 +542,18 @@ class BaseRepository(Generic[MODEL], ABC):
         if len(columns) == 1:
             return select(self._model).where(columns[0].in_([key[0] for key in keys]))
 
-        # A NULL never matches in an IN. The other keys use it because SQLite
-        # refuses an OR of 1,000 conditions
+        # A row whose key is all NULL is not a model
+        keys = [key for key in keys if any(value is not None for value in key)]
+        # An IN is preferred because SQLite refuses an OR of 1,000 conditions, but
+        # it never matches a NULL, and SQLAlchemy doesn't apply the SQL functions
+        # of a type to the values of a tuple
+        if any(c.type.bind_expression(c) is not None for c in columns):
+            in_keys, or_keys = [], keys
+        else:
+            in_keys = [key for key in keys if None not in key]
+            or_keys = [key for key in keys if None in key]
         return select(self._model).where(
-            or_(
-                tuple_(*columns).in_([key for key in keys if None not in key]),
-                *(self._has_key(key) for key in keys if None in key),
-            )
+            or_(tuple_(*columns).in_(in_keys), *(self._has_key(key) for key in or_keys))
         )
 
     def _has_key(self, identifier: PRIMARY_KEY) -> ColumnElement[bool]:

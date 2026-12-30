@@ -496,16 +496,20 @@ one raises the same `InvalidRequestError`, before any query runs.
 |---|---|
 | One column | `id IN (1, 2)` |
 | Composite | `(a, b) IN ((1, 2), (3, 4))`, built with `tuple_()` |
-| Composite, with a `None` in the identifier | `a = 1 AND b IS NULL`, joined to the others with `OR` |
+| Composite, with a `None` in the identifier, or with a type that has a `bind_expression()` | `a = 1 AND b IS NULL`, joined to the others with `OR` |
 
 A `NULL` never matches inside an `IN`, so identifiers that contain a `None` need a condition of their own.
-They are rare: the database must allow a `NULL` in a primary key, as SQLite does, or the model must be
-mapped to a view. No identifiers return no models.
+The primary key of a normal table never has one. They are for models mapped to a view, a query or an outer
+join, where no constraint backs the key, and for SQLite, which allows a `NULL` in a primary key. SQLAlchemy doesn't apply the SQL function of a type to the values of a
+tuple, so these types need it too. SQLite refuses about 1,000 of these conditions in a query. No identifiers
+return no models.
 
 Cursor pages have a problem with the same rows. They select the models by joining the page on the primary key,
 and `NULL = NULL` is not true, so a row with a `NULL` in its key is missing from the page, with no error.
 The nullable columns of the key are compared with `is_not_distinct_from()`, and the others still with
-`=`, so the query of most models doesn't change.
+`=`, so the query of most models doesn't change. In a model mapped to a query or to an outer join, every column
+counts as nullable, because these return a `NULL` also for columns that can't be `NULL` in their table. A row
+whose key is all `NULL` is left out of the page, because SQLAlchemy has no model for it.
 
 `cursor_paginated_find()` without a cursor still refuses composite keys with a `NotImplementedError`,
 because a `CursorReference` has a single column: continuing after `order_id = 7` would skip the other lines of
@@ -522,7 +526,7 @@ several queries.
 
 The queries are tested on SQLite, PostgreSQL and MySQL, on sync and async repositories, with and without
 `load`. The rows with a `NULL` in the key are tested on SQLite, because PostgreSQL and MySQL refuse them in
-a primary key.
+the primary key of a table.
 
 /// details | Why `tuple_()`, and not `OR`?
     type: tip

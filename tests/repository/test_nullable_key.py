@@ -1,14 +1,15 @@
 """
 Primary keys that contain a NULL. Only on SQLite, because PostgreSQL and MySQL refuse
-them, except in models mapped to a view.
+them in a table: there they come from views and outer joins.
 """
 
 from typing import ClassVar
 
 import pytest
-from sqlalchemy import func, insert, select
+from sqlalchemy import Column, ForeignKey, Integer, Table, func, insert, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from sqlalchemy_bind_manager._repository.base_repository import only_joins_rows
 from sqlalchemy_bind_manager.repository import CursorReference
 
 from .relationship_models import Seat
@@ -39,6 +40,42 @@ class SlotView(Base):
     __mapper_args__: ClassVar = {"primary_key": [slot_view.c.row, slot_view.c.number]}
 
 
+racks = Table("racks", Base.metadata, Column("rack_id", Integer, primary_key=True))
+boxes = Table(
+    "boxes",
+    Base.metadata,
+    Column("box_id", Integer, primary_key=True),
+    Column("box_rack_id", ForeignKey("racks.rack_id")),
+)
+racks_and_boxes = racks.outerjoin(boxes)
+rack_query = select(racks, boxes).select_from(racks_and_boxes)
+
+
+class JoinedRack(Base):
+    """Mapped to an outer join: `box_id` is NULL, from a column that can't be."""
+
+    __table__ = racks_and_boxes
+    __mapper_args__: ClassVar = {"primary_key": [racks.c.rack_id, boxes.c.box_id]}
+
+
+class QueriedRack(Base):
+    """The same, mapped to a query."""
+
+    __table__ = rack_query.subquery("queried_racks")
+    __mapper_args__: ClassVar = {
+        "primary_key": [__table__.c.rack_id, __table__.c.box_id]
+    }
+
+
+class RackByBox(Base):
+    """The whole key can be NULL, and SQLAlchemy has no model for these rows."""
+
+    __table__ = rack_query.subquery("racks_by_box")
+    __mapper_args__: ClassVar = {
+        "primary_key": [__table__.c.box_id, __table__.c.box_rack_id]
+    }
+
+
 @pytest.fixture
 async def slots(sa_bind, repository_class, sync_async_wrapper, sync_async_cm_wrapper):
     """A repository of 4 slots. Those at the positions 2 and 4 have no number."""
@@ -53,6 +90,11 @@ async def slots(sa_bind, repository_class, sync_async_wrapper, sync_async_cm_wra
         else:
             Base.metadata.create_all(connection)
         await sync_async_wrapper(connection.execute(insert(Slot.__table__), rows))
+        # The rack 2 has no box
+        rack_rows = [{"rack_id": n} for n in (1, 2, 3, 4)]
+        await sync_async_wrapper(connection.execute(insert(racks), rack_rows))
+        box_rows = [{"box_id": n * 10, "box_rack_id": n} for n in (1, 3, 4)]
+        await sync_async_wrapper(connection.execute(insert(boxes), box_rows))
     return repository_class(bind=sa_bind, model_class=Slot)
 
 
@@ -102,3 +144,36 @@ async def test_cursor_pages_of_a_key_with_an_expression(
     cursor = CursorReference(column="position", value=0)
     page = await sync_async_wrapper(views.cursor_paginated_find(2, cursor))
     assert [view.position for view in page.items] == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("model_class", "racks"),
+    [(JoinedRack, [1, 2, 3, 4]), (QueriedRack, [1, 2, 3, 4]), (RackByBox, [1, 3, 4])],
+)
+async def test_cursor_pages_of_an_outer_join(
+    slots, sa_bind, repository_class, sync_async_wrapper, model_class, racks
+):
+    """A row lost from a page would also look like the end of the results."""
+    repo = repository_class(bind=sa_bind, model_class=model_class)
+    cursor, found = CursorReference(column="rack_id", value=0), []
+    while cursor:
+        page = await sync_async_wrapper(repo.cursor_paginated_find(1, cursor))
+        found += [rack.rack_id for rack in page.items]
+        cursor = page.page_info.end_cursor if page.page_info.has_next_page else None
+    assert found == racks
+
+
+async def test_get_many_skips_an_empty_key(
+    slots, sa_bind, repository_class, sync_async_wrapper
+):
+    repo = repository_class(bind=sa_bind, model_class=RackByBox)
+    models = await sync_async_wrapper(repo.get_many([(None, None), (10, 1)]))
+    assert [model and model.rack_id for model in models] == [1]
+
+
+def test_only_tables_and_inner_joins_keep_columns_not_null():
+    assert only_joins_rows(racks)
+    assert only_joins_rows(racks.join(boxes))
+    assert not only_joins_rows(racks.join(boxes, isouter=True))
+    assert not only_joins_rows(racks.join(boxes, full=True))
+    assert not only_joins_rows(rack_query.subquery())
