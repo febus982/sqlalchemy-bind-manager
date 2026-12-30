@@ -489,6 +489,28 @@ If your subclass has its own `__init__`, it must accept the active unit of work 
 `super().__init__(uow=uow)`, because slots build repositories with `uow=`. To also allow repositories built with a
 bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfigError`.
 
+### Check the type of identifiers
+
+Pass `get()` an identifier of the same Python type as the primary key: an `int` for an integer key, a `str` for a text
+key, a `UUID` for a UUID key. The same applies to each value of a composite key.
+
+v0 sent the identifier with the type of the column, so some drivers accepted `get("1")` for an integer key. v1 sends
+it with its own type, as `get_many()` already did. On PostgreSQL, a number sent as text, or text sent as a
+number, raises SQLAlchemy's `ProgrammingError`. SQLite and MySQL still convert it, so tests that run on them don't find the problem.
+
+Look for calls whose identifier comes from outside the application as text, such as URL parameters, message payloads,
+command line arguments and environment variables, and convert it first:
+
+```python
+# v0
+book = repo.get(request.path_params["book_id"])
+
+# v1
+book = active_uow.books.get(int(request.path_params["book_id"]))
+```
+
+Type checkers can't find these calls, because identifiers can be of any of these types.
+
 ### What behaves differently
 
 * **Changed models are stored without calling `save()`.** This one raises no error. In v0, a repository created
@@ -534,7 +556,8 @@ bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfi
 * **`get()` always runs a query.** In a v0 unit of work, a model that was already loaded came back without one. Now it
   flushes the pending changes and runs a `SELECT`, as the other methods do. The result is the same object, but a
   constraint error of a pending change can be raised there, and in a read-only transaction a changed model raises
-  `ReadOnlyTransactionError`. If you already have the model, pass it on instead of calling `get()` again.
+  `ReadOnlyTransactionError`. If you already have the model, pass it on instead of calling `get()` again. See also
+  [Check the type of identifiers](#check-the-type-of-identifiers).
 * **A block can't hold two copies of a row.** If the block already loaded a row, saving a model of the same row
   loaded in an earlier block raises `InvalidRequestError`. Change the model loaded in the current block instead.
 * **Calls in the same block are atomic.** Two `save()` calls on a repository created with a bind were two
@@ -582,4 +605,4 @@ Other errors can leave part of the work done, and the commit stores it without a
 `delete_many([book, never_saved])` raises `InvalidRequestError` because `never_saved` is not in the database, but
 `book` is already marked as deleted. If you catch the error without a savepoint, the commit deletes `book`.
 
-`ModelNotFoundError` doesn't need a savepoint, because `get()` only reads.
+`ModelNotFoundError` doesn't need a savepoint, because its query succeeded and found nothing.
