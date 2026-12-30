@@ -457,7 +457,7 @@ call `session.flush()` inside the block, as `save()` does.
 
 `self._get_session()` raises `ConcurrentSessionError` if another task or thread is running an operation of the
 same transaction. A custom method must not `yield` inside it. To read a large result in batches, use the new
-`stream_find()`, or pass your own query to `self._stream()`, see
+`stream_find()`, or pass your own query to `self._stream()`, see [Read large results](repository/streaming.md) and
 [methods that yield results](repository/custom.md#methods-that-yield-results).
 
 If your subclass has its own `__init__`, it must accept the active unit of work as the `uow` keyword and pass it on with

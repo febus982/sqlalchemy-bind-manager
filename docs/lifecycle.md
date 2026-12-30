@@ -69,7 +69,7 @@ transaction.
 
 [Repositories built with a bind](repository/usage.md#repositories-built-with-a-bind) have no session of their own:
 each call opens and closes a transaction. They can be created once and shared, but models they return are detached,
-except [those of an open stream](repository/usage.md#repositories-built-with-a-bind), and two calls never share a
+except [those of an open stream](repository/streaming.md#repositories-built-with-a-bind), and two calls never share a
 transaction.
 
 ## Models and sessions

@@ -52,36 +52,8 @@ async with uow.transaction(read_only=True) as active_uow:
     )
 ```
 
-### Read large results in batches
-
-`find()` loads all its results in memory. For large ones, `stream_find()` runs one query and yields lists of
-`batch_size` models, 100 by default:
-
-```python
-async with uow.transaction(read_only=True) as active_uow:
-    async for books in active_uow.books.stream_find(
-        search_params={"author_id": 1}, order_by=["id"], batch_size=1000
-    ):
-        await search_index.add_many(books)
-```
-
-Every list has `batch_size` models, except the last one, which can be shorter. Without results, the loop never runs.
-Other repository methods can run between two lists. Whether an open stream also returns the models saved meanwhile
-depends on the database.
-
-A stream holds its transaction, and a database connection, until it ends. When each batch is slow to process, must be
-committed on its own, or the work must resume after a failure, use `cursor_paginated_find()` on a unique column
-instead, with a transaction for each page.
-
-/// note | Limits
-
-- Models with a collection mapped as `lazy="joined"` can't be streamed: a batch could end in the middle of a
-  collection, so SQLAlchemy raises `InvalidRequestError`. Map it as `lazy="selectin"`, or use `selectinload()` in a
-  [custom method](custom.md#methods-that-yield-results).
-- On MySQL and MariaDB, all the rows are read into memory at once, and only the models are created one batch at a
-  time: their drivers can't keep a result open while other queries run. For very large tables, use
-  `cursor_paginated_find()`.
-///
+`find()` loads all its results in memory. To read more than fits, use `stream_find()`, see
+[Read large results](streaming.md).
 
 ### Maximum query limit
 
@@ -119,20 +91,8 @@ This is a shortcut, for scripts or code where each call stands alone. Compared w
 | After-commit hooks, savepoints, `use_session()` | yes | no |
 | Tests without a database | [`FakeUnitOfWork`](../testing.md) | a mock of the repository |
 
-`stream_find()` keeps its transaction and its connection until the loop ends. To leave the loop early, close the
-stream with `aclosing()`, or `closing()` for a synchronous repository, so that the connection is released at once:
-
-```python
-from contextlib import aclosing
-
-async with aclosing(books.stream_find()) as stream:
-    async for batch in stream:
-        if not await process(batch):
-            break
-```
-
-While the stream is open, its models belong to its transaction: the changes made to them are stored when it ends,
-and `save()` and `delete()` refuse them. To change the models you stream, use a unit of work.
+`stream_find()` is the exception: its transaction lasts until the loop ends, and its models belong to it. Read
+[Streams with a bind](streaming.md#repositories-built-with-a-bind) before using it.
 
 Prefer a unit of work, even for code that uses only one repository: adding a second repository, a read-only block or
 a transaction that spans two calls doesn't change how the code receives it.

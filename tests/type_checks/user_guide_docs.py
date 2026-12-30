@@ -1,6 +1,5 @@
 """
-The examples of docs/repository/uow.md and docs/repository/custom.md, and the
-streams of docs/repository/usage.md, checked
+The examples of docs/repository/uow.md and docs/repository/custom.md, checked
 by `mypy --strict` (see tox.ini) and run by tests/testing/test_docs.py. Keep
 them in sync.
 """

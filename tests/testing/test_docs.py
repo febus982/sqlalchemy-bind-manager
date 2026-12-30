@@ -22,7 +22,12 @@
 
 # Modules, not their tests: pytest would collect imported test functions here
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
-from tests.type_checks import dependency_injection, testing_docs, user_guide_docs
+from tests.type_checks import (
+    dependency_injection,
+    streaming_docs,
+    testing_docs,
+    user_guide_docs,
+)
 from tests.type_checks.testing_docs import books_uow  # noqa: F401 (a fixture)
 
 
@@ -35,6 +40,17 @@ async def test_testing_page_examples(books_uow):  # noqa: F811
     await testing_docs.test_available_count_reads_only()
     await testing_docs.test_available_count()
     await testing_docs.test_find_available(books_uow)
+
+
+async def test_streaming_examples(tmp_path):
+    config = SQLAlchemyConfig(
+        engine_url=f"sqlite+aiosqlite:///{tmp_path}/stream.db", async_engine=True
+    )
+    async with SQLAlchemyBindManager(config) as sa_manager:
+        async with sa_manager.get_async_bind().engine.begin() as connection:
+            await connection.run_sync(streaming_docs.Base.metadata.create_all)
+        await streaming_docs.run_examples(sa_manager)
+        assert sa_manager.get_async_bind().engine.pool.checkedout() == 0
 
 
 async def test_user_guide_examples(tmp_path):

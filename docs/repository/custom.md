@@ -154,7 +154,8 @@ The query selects a single model or column. To load collections, use `selectinlo
 streamed. In a synchronous repository, the method is a plain generator: `yield from self._stream(stmt)`.
 
 Call `self._stream()` from a public method: with a bind, the transaction of that method keeps the result open. For
-filters on columns, [`stream_find()`](usage.md#read-large-results-in-batches) is enough.
+filters on columns, `stream_find()` is enough. [Read large results](streaming.md) explains when to stream, and what to
+know while a stream is open: it applies to custom methods too.
 
 Never `yield` inside `self._get_session()`. A generator pauses at each `yield`, and the transaction stays marked
 as in use while nothing runs: other tasks are refused with `ConcurrentSessionError`, and a generator left unfinished
