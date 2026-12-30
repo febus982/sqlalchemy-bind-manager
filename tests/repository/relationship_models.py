@@ -1,0 +1,76 @@
+"""Models with relationships, for the tests that load them."""
+
+from sqlalchemy import ForeignKey, inspect
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Publisher(Base):
+    __tablename__ = "publishers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
+class Award(Base):
+    __tablename__ = "awards"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("authors.id"))
+
+
+class Author(Base):
+    __tablename__ = "authors"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    publisher_id: Mapped[int] = mapped_column(ForeignKey("publishers.id"))
+    publisher: Mapped[Publisher] = relationship()
+    awards: Mapped[list[Award]] = relationship()
+
+
+class Tag(Base):
+    __tablename__ = "tags"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
+
+
+class Book(Base):
+    __tablename__ = "books"
+    # The attribute and the column have different names
+    book_id: Mapped[int] = mapped_column("id", primary_key=True)
+    title: Mapped[str] = mapped_column(default="")
+    author_id: Mapped[int] = mapped_column(ForeignKey("authors.id"))
+    author: Mapped[Author] = relationship()
+    tags: Mapped[list[Tag]] = relationship()
+
+
+class Shelf(Base):
+    __tablename__ = "shelves"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    boxes: Mapped[list["Box"]] = relationship(lazy="joined")
+
+
+class Box(Base):
+    __tablename__ = "boxes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    shelf_id: Mapped[int] = mapped_column(ForeignKey("shelves.id"))
+
+
+def make_books() -> list[Book]:
+    """5 books, each with its own author and publisher, 2 awards and 2 tags."""
+    return [
+        Book(
+            book_id=n,
+            author=Author(publisher=Publisher(), awards=[Award(), Award()]),
+            tags=[Tag(), Tag()],
+        )
+        for n in range(1, 6)
+    ]
+
+
+def make_shelves() -> list[Shelf]:
+    """5 shelves, each with 2 boxes."""
+    return [Shelf(id=n, boxes=[Box(), Box()]) for n in range(1, 6)]
+
+
+def is_loaded(model: object, name: str) -> bool:
+    return name not in inspect(model).unloaded  # type: ignore[union-attr]

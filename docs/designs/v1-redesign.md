@@ -410,10 +410,13 @@ The mapping decides the strategy, separately for each name in a path:
 
 | The relationship is mapped as | Strategy |
 |---|---|
-| `lazy="joined"`, `"selectin"`, `"subquery"` or `"immediate"` | the one of the mapping: naming it changes nothing |
-| anything else, such as `"select"`, the default, or `"raise"`, to a single object | `joinedload()` |
+| `lazy="joined"`, `"selectin"` or `"subquery"` | the one of the mapping: naming it changes nothing |
+| anything else, such as `"select"`, the default, `"raise"` or `"immediate"`, to a single object | `joinedload()` |
 | the same, to a collection | `selectinload()` |
 | `lazy="dynamic"` or `"write_only"` | none: it raises `InvalidConfigError`, because SQLAlchemy can't load them eagerly |
+
+`"immediate"` is not kept, because it takes an object already in the session as it is: for
+`"author.publisher"`, it would skip the publisher with no error.
 
 So `"author.awards"` joins the author, then selects the awards of all the authors with one more query.
 

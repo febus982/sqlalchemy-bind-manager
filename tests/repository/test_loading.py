@@ -1,0 +1,203 @@
+"""The strategy chosen to load each relationship, and the queries it runs."""
+
+from collections.abc import Iterator
+
+import pytest
+from sqlalchemy import Engine, ForeignKey, create_engine, event, select
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+)
+
+from sqlalchemy_bind_manager._repository.loading import loader_options
+from sqlalchemy_bind_manager.exceptions import (
+    InvalidConfigError,
+    UnmappedPropertyError,
+)
+
+from .relationship_models import Base, Book, is_loaded, make_books
+
+
+@pytest.fixture
+def engine() -> Iterator[Engine]:
+    engine = create_engine("sqlite://")
+    yield engine
+    engine.dispose()
+
+
+def read(engine: Engine, model, load) -> tuple[list, int]:
+    """
+    :return: the models, and the number of queries that read them
+    """
+    queries: list[str] = []
+
+    def count(connection, cursor, statement, *args) -> None:
+        queries.append(statement)
+
+    event.listen(engine, "after_cursor_execute", count)
+    try:
+        with Session(engine) as session:
+            stmt = select(model).options(*loader_options(model, load))
+            return list(session.scalars(stmt).unique()), len(queries)
+    finally:
+        event.remove(engine, "after_cursor_execute", count)
+
+
+@pytest.fixture
+def library(engine) -> Engine:
+    Base.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        session.add_all(make_books())
+    return engine
+
+
+def test_single_object_is_joined(library):
+    books, queries = read(library, Book, ["author"])
+    assert queries == 1
+    assert all(is_loaded(book, "author") for book in books)
+
+    books, queries = read(library, Book, ["author.publisher"])
+    assert queries == 1
+    assert all(is_loaded(book.author, "publisher") for book in books)
+
+
+def test_collection_is_selected(library):
+    books, queries = read(library, Book, ["tags"])
+    assert queries == 2
+    assert [len(book.tags) for book in books] == [2] * 5
+
+
+def test_strategies_mix_in_a_path(library):
+    books, queries = read(library, Book, ["author.awards"])
+    assert queries == 2
+    assert [len(book.author.awards) for book in books] == [2] * 5
+
+
+def test_paths_share_a_prefix(library):
+    load = ["author", "author.publisher", "author.awards", "author"]
+    books, _ = read(library, Book, load)
+    for book in books:
+        assert is_loaded(book.author, "publisher")
+        assert is_loaded(book.author, "awards")
+
+
+def test_only_the_named_relationships_are_loaded(library):
+    books, _ = read(library, Book, ["author"])
+    assert not any(is_loaded(book, "tags") for book in books)
+    assert not any(is_loaded(book.author, "publisher") for book in books)
+
+
+def mapped_as(engine: Engine, lazy) -> type:
+    """
+    :return: a model with `one` and `many`, mapped with this value of `lazy`,
+        and a row with one related row in each
+    """
+
+    class Mapping(DeclarativeBase):
+        pass
+
+    class One(Mapping):
+        __tablename__ = "one"
+        id: Mapped[int] = mapped_column(primary_key=True)
+
+    class Many(Mapping):
+        __tablename__ = "many"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        parent_id: Mapped[int] = mapped_column(ForeignKey("parent.id"))
+
+    class Parent(Mapping):
+        __tablename__ = "parent"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        one_id: Mapped[int] = mapped_column(ForeignKey("one.id"))
+        one = relationship(One, lazy="select" if lazy in UNLOADABLE else lazy)
+        many = relationship(Many, lazy=lazy)
+
+    Mapping.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        session.add(One(id=1))
+        session.add(Parent(id=1, one_id=1))
+        session.flush()
+        session.add(Many(parent_id=1))
+    return Parent
+
+
+UNLOADABLE = ["dynamic", "write_only"]
+
+
+@pytest.mark.parametrize("name", ["one", "many"])
+@pytest.mark.parametrize("lazy", ["joined", False, "selectin", "subquery"])
+def test_eager_mapping_is_kept(engine, lazy, name):
+    model = mapped_as(engine, lazy)
+    _, queries = read(engine, model, None)
+    [parent], queries_by_name = read(engine, model, [name])
+    assert is_loaded(parent, name)
+    assert queries_by_name == queries
+
+
+@pytest.mark.parametrize("lazy", ["select", True, "raise", "raise_on_sql"])
+def test_other_mappings_are_loaded(engine, lazy):
+    model = mapped_as(engine, lazy)
+    [parent], queries = read(engine, model, ["one"])
+    assert is_loaded(parent, "one")
+    assert queries == 1
+    [parent], queries = read(engine, model, ["many"])
+    assert is_loaded(parent, "many")
+    assert queries == 2
+
+
+def test_immediate_mapping_loads_through_objects_in_the_session(engine):
+    """
+    `immediate` takes an object found in the session as it is, and would skip
+    the rest of the path.
+    """
+
+    class Mapping(DeclarativeBase):
+        pass
+
+    class Country(Mapping):
+        __tablename__ = "countries"
+        id: Mapped[int] = mapped_column(primary_key=True)
+
+    class City(Mapping):
+        __tablename__ = "cities"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        country_id: Mapped[int] = mapped_column(ForeignKey("countries.id"))
+        country = relationship(Country)
+
+    class Street(Mapping):
+        __tablename__ = "streets"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        city_id: Mapped[int] = mapped_column(ForeignKey("cities.id"))
+        city = relationship(City, lazy="immediate")
+
+    Mapping.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        session.add(Street(id=1, city=City(country=Country())))
+
+    with Session(engine) as session:
+        city = session.scalars(select(City)).one()
+        stmt = select(Street).options(*loader_options(Street, ["city.country"]))
+        session.scalars(stmt).unique().one()
+        assert is_loaded(city, "country")
+
+
+@pytest.mark.parametrize(
+    "load", [["autor"], ["author.nope"], ["author_id"], [""], ["author."], "author"]
+)
+def test_unknown_names(load):
+    with pytest.raises(UnmappedPropertyError):
+        loader_options(Book, load)
+
+
+@pytest.mark.parametrize("lazy", UNLOADABLE)
+def test_unloadable(engine, lazy):
+    with pytest.raises(InvalidConfigError, match="many"):
+        loader_options(mapped_as(engine, lazy), ["many"])
+
+
+@pytest.mark.parametrize("load", [None, []])
+def test_nothing_to_load(load):
+    assert loader_options(Book, load) == []
