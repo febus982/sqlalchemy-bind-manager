@@ -1539,8 +1539,11 @@ replica, <code>AppUnitOfWork([replica_bind])</code>.</p>
 </code></pre></div>
 <ul>
 <li>Hooks run after a successful commit, one at a time, in the order they were registered.</li>
-<li>With <code>AsyncUnitOfWork</code>, a hook must return an awaitable, such as an <code>async def</code> function or a lambda that calls one,
-  and it is awaited. With <code>UnitOfWork</code>, hooks are plain functions.</li>
+<li>With <code>AsyncUnitOfWork</code>, hooks may be plain functions returning <code>None</code> or functions returning an awaitable
+  (such as an <code>async def</code> function or a lambda calling one). Awaitable results are awaited. With
+  <code>UnitOfWork</code>, hooks are plain functions.</li>
+<li>Synchronous hooks in <code>AsyncUnitOfWork</code> run on the event loop: keep them quick and use
+  <code>asyncio.to_thread()</code> inside an async hook for blocking work.</li>
 <li>They don't run if the block raises, or if the commit fails.</li>
 <li>If a hook fails, <code>AfterCommitHookError</code> is raised, with the original error as its cause, and the remaining hooks
   don't run. The transaction is already committed: <strong>don't retry it</strong>.</li>

@@ -1819,7 +1819,8 @@ rolls back otherwise. A repository built with a bind still runs each call in its
 <p class="admonition-title">Move to a unit of work</p>
 <p><code>Repository(bind=...)</code> is the shortest upgrade, but we recommend moving to a unit of work, even for code that uses
 a single repository: it types the repositories, lets the code decide where each transaction starts and ends, adds
-read-only transactions and after-commit hooks, and can be replaced by <code>FakeUnitOfWork</code> in tests. See
+read-only transactions and after-commit hooks, and can be replaced by <code>FakeUnitOfWork</code> in tests.
+<code>AsyncUnitOfWork</code> supports both synchronous and asynchronous after-commit hooks. See
 <a href="#units-of-work">Units of work</a>.</p>
 </div>
 <h3 id="imports">Imports</h3>

@@ -2185,8 +2185,10 @@ fails, and a failing hook stops the following ones.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>a function taking no arguments, a coroutine function
-for <code>AsyncUnitOfWork</code></p>
+                <p>a function taking no arguments; for <code>AsyncUnitOfWork</code>,
+either a synchronous function returning <code>None</code> or a function
+returning an awaitable. Synchronous hooks run in the event loop
+and should not block.</p>
               </div>
             </td>
             <td>
@@ -2250,15 +2252,19 @@ for <code>AsyncUnitOfWork</code></p>
 <span class="normal">313</span>
 <span class="normal">314</span>
 <span class="normal">315</span>
-<span class="normal">316</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">after_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hook</span><span class="p">:</span> <span class="n">HOOK</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">316</span>
+<span class="normal">317</span>
+<span class="normal">318</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">after_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hook</span><span class="p">:</span> <span class="n">HOOK</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Registers a hook to run once the transaction is committed, after its</span>
 <span class="sd">    session is closed. Hooks run in registration order, and the same hook</span>
 <span class="sd">    registered twice runs twice. They are not run if the transaction</span>
 <span class="sd">    fails, and a failing hook stops the following ones.</span>
 
-<span class="sd">    :param hook: a function taking no arguments, a coroutine function</span>
-<span class="sd">        for `AsyncUnitOfWork`</span>
+<span class="sd">    :param hook: a function taking no arguments; for `AsyncUnitOfWork`,</span>
+<span class="sd">        either a synchronous function returning `None` or a function</span>
+<span class="sd">        returning an awaitable. Synchronous hooks run in the event loop</span>
+<span class="sd">        and should not block.</span>
 <span class="sd">    :raises NoActiveTransactionError: outside of a transaction</span>
 <span class="sd">    :raises ReadOnlyTransactionError: in a read-only transaction</span>
 <span class="sd">    """</span>
@@ -2855,8 +2861,7 @@ another task or thread is running an operation of this transaction</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>sqlalchemy_bind_manager/_unit_of_work/async_.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 62</span>
-<span class="normal"> 63</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 63</span>
 <span class="normal"> 64</span>
 <span class="normal"> 65</span>
 <span class="normal"> 66</span>
@@ -2987,8 +2992,15 @@ another task or thread is running an operation of this transaction</p>
 <span class="normal">191</span>
 <span class="normal">192</span>
 <span class="normal">193</span>
-<span class="normal">194</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AsyncUnitOfWork</span><span class="p">(</span>
-    <span class="n">BaseUnitOfWork</span><span class="p">[</span><span class="n">SQLAlchemyAsyncBind</span><span class="p">,</span> <span class="n">AsyncSession</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Awaitable</span><span class="p">[</span><span class="kc">None</span><span class="p">]]]</span>
+<span class="normal">194</span>
+<span class="normal">195</span>
+<span class="normal">196</span>
+<span class="normal">197</span>
+<span class="normal">198</span>
+<span class="normal">199</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AsyncUnitOfWork</span><span class="p">(</span>
+    <span class="n">BaseUnitOfWork</span><span class="p">[</span>
+        <span class="n">SQLAlchemyAsyncBind</span><span class="p">,</span> <span class="n">AsyncSession</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Awaitable</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span>
+    <span class="p">]</span>
 <span class="p">):</span>
     <span class="n">_bind_class</span> <span class="o">=</span> <span class="n">SQLAlchemyAsyncBind</span>
     <span class="n">_is_async</span> <span class="o">=</span> <span class="kc">True</span>
@@ -3034,7 +3046,9 @@ another task or thread is running an operation of this transaction</p>
                 <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">hook</span> <span class="ow">in</span> <span class="n">active</span><span class="o">.</span><span class="n">_hooks</span><span class="p">:</span>
             <span class="k">with</span> <span class="n">hook_errors</span><span class="p">():</span>
-                <span class="k">await</span> <span class="n">hook</span><span class="p">()</span>
+                <span class="n">result</span> <span class="o">=</span> <span class="n">hook</span><span class="p">()</span>
+                <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isawaitable</span><span class="p">(</span><span class="n">result</span><span class="p">):</span>
+                    <span class="k">await</span> <span class="n">result</span>
 
     <span class="nd">@asynccontextmanager</span>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">use_session</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">AsyncSession</span><span class="p">]:</span>
@@ -3411,8 +3425,10 @@ fails, and a failing hook stops the following ones.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>a function taking no arguments, a coroutine function
-for <code>AsyncUnitOfWork</code></p>
+                <p>a function taking no arguments; for <code>AsyncUnitOfWork</code>,
+either a synchronous function returning <code>None</code> or a function
+returning an awaitable. Synchronous hooks run in the event loop
+and should not block.</p>
               </div>
             </td>
             <td>
@@ -3476,15 +3492,19 @@ for <code>AsyncUnitOfWork</code></p>
 <span class="normal">313</span>
 <span class="normal">314</span>
 <span class="normal">315</span>
-<span class="normal">316</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">after_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hook</span><span class="p">:</span> <span class="n">HOOK</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">316</span>
+<span class="normal">317</span>
+<span class="normal">318</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">after_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hook</span><span class="p">:</span> <span class="n">HOOK</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Registers a hook to run once the transaction is committed, after its</span>
 <span class="sd">    session is closed. Hooks run in registration order, and the same hook</span>
 <span class="sd">    registered twice runs twice. They are not run if the transaction</span>
 <span class="sd">    fails, and a failing hook stops the following ones.</span>
 
-<span class="sd">    :param hook: a function taking no arguments, a coroutine function</span>
-<span class="sd">        for `AsyncUnitOfWork`</span>
+<span class="sd">    :param hook: a function taking no arguments; for `AsyncUnitOfWork`,</span>
+<span class="sd">        either a synchronous function returning `None` or a function</span>
+<span class="sd">        returning an awaitable. Synchronous hooks run in the event loop</span>
+<span class="sd">        and should not block.</span>
 <span class="sd">    :raises NoActiveTransactionError: outside of a transaction</span>
 <span class="sd">    :raises ReadOnlyTransactionError: in a read-only transaction</span>
 <span class="sd">    """</span>
@@ -3643,10 +3663,7 @@ once it finishes</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>sqlalchemy_bind_manager/_unit_of_work/async_.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 68</span>
-<span class="normal"> 69</span>
-<span class="normal"> 70</span>
-<span class="normal"> 71</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 71</span>
 <span class="normal"> 72</span>
 <span class="normal"> 73</span>
 <span class="normal"> 74</span>
@@ -3684,7 +3701,12 @@ once it finishes</p>
 <span class="normal">106</span>
 <span class="normal">107</span>
 <span class="normal">108</span>
-<span class="normal">109</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@asynccontextmanager</span>
+<span class="normal">109</span>
+<span class="normal">110</span>
+<span class="normal">111</span>
+<span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@asynccontextmanager</span>
 <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">transaction</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Self</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Runs a transaction with its own session.</span>
@@ -3725,7 +3747,9 @@ once it finishes</p>
             <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">hook</span> <span class="ow">in</span> <span class="n">active</span><span class="o">.</span><span class="n">_hooks</span><span class="p">:</span>
         <span class="k">with</span> <span class="n">hook_errors</span><span class="p">():</span>
-            <span class="k">await</span> <span class="n">hook</span><span class="p">()</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="n">hook</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isawaitable</span><span class="p">(</span><span class="n">result</span><span class="p">):</span>
+                <span class="k">await</span> <span class="n">result</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3818,12 +3842,7 @@ operation of this transaction</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>sqlalchemy_bind_manager/_unit_of_work/async_.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">111</span>
-<span class="normal">112</span>
-<span class="normal">113</span>
-<span class="normal">114</span>
-<span class="normal">115</span>
-<span class="normal">116</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">116</span>
 <span class="normal">117</span>
 <span class="normal">118</span>
 <span class="normal">119</span>
@@ -3838,7 +3857,12 @@ operation of this transaction</p>
 <span class="normal">128</span>
 <span class="normal">129</span>
 <span class="normal">130</span>
-<span class="normal">131</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@asynccontextmanager</span>
+<span class="normal">131</span>
+<span class="normal">132</span>
+<span class="normal">133</span>
+<span class="normal">134</span>
+<span class="normal">135</span>
+<span class="normal">136</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@asynccontextmanager</span>
 <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">use_session</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">AsyncSession</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Yields the session of the active transaction for one operation, under</span>
@@ -3948,12 +3972,7 @@ another task is running an operation of this transaction</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>sqlalchemy_bind_manager/_unit_of_work/async_.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">133</span>
-<span class="normal">134</span>
-<span class="normal">135</span>
-<span class="normal">136</span>
-<span class="normal">137</span>
-<span class="normal">138</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">138</span>
 <span class="normal">139</span>
 <span class="normal">140</span>
 <span class="normal">141</span>
@@ -4009,7 +4028,12 @@ another task is running an operation of this transaction</p>
 <span class="normal">191</span>
 <span class="normal">192</span>
 <span class="normal">193</span>
-<span class="normal">194</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@asynccontextmanager</span>
+<span class="normal">194</span>
+<span class="normal">195</span>
+<span class="normal">196</span>
+<span class="normal">197</span>
+<span class="normal">198</span>
+<span class="normal">199</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@asynccontextmanager</span>
 <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">savepoint</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Runs a block in a savepoint, so a failure undoes only its changes.</span>
