@@ -260,6 +260,16 @@ class AppUnitOfWork(AsyncUnitOfWork):
     orders = RepositorySlot(build_orders, is_async=True)
 ```
 
+A lambda works too. With mypy older than 2.0, an async lambda also needs the attribute to be annotated, otherwise
+mypy reports a false `arg-type` error:
+
+```python
+class AppUnitOfWork(AsyncUnitOfWork):
+    orders: RepositorySlot[OrderRepository] = RepositorySlot(
+        lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True
+    )
+```
+
 Mistakes in the declaration are raised when the class is defined: an asynchronous repository on a `UnitOfWork`, or the
 reverse, raises `TypeError`, and a model that is not mapped raises `InvalidModelError`.
 
