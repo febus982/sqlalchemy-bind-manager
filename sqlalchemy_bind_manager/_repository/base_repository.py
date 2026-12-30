@@ -336,16 +336,26 @@ class BaseRepository(Generic[MODEL], ABC):
             .subquery("cursor_pagination"),
         )
         # Selects the model, not the alias, so that loader options apply to it
-        page_stmt = select(self._model).join(
-            page,
-            and_(
-                *(
-                    getattr(self._model, name) == getattr(page, name)
-                    for name in get_model_pk_names(self._model)
-                )
-            ),
-        )
+        page_stmt = select(self._model).join(page, self._same_key(page))
         return self._filter_order_by(page_stmt, [(cursor_reference.column, "asc")])
+
+    def _same_key(self, page: Any) -> ColumnElement[bool]:
+        """
+        :param page: an alias of the model
+        :return: the condition that joins each model to itself in the alias
+        """
+        names = get_model_pk_names(self._model)
+        conditions = []
+        for name, column in zip(names, class_mapper(self._model).primary_key):
+            key, page_key = getattr(self._model, name), getattr(page, name)
+            # `NULL = NULL` is not true, and would drop the model from the page.
+            # The key of a model mapped to a query can be an SQL expression,
+            # which has no `nullable`
+            if getattr(column, "nullable", True):
+                conditions.append(key.is_not_distinct_from(page_key))
+            else:
+                conditions.append(key == page_key)
+        return and_(*conditions)
 
     def _cursor_pagination_slice_query(
         self,
