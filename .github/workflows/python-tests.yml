@@ -38,9 +38,33 @@ jobs:
       run: |
         make ci-test
 
+  test-oldest-alembic:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["3.11", "3.14"]
+        os: [ubuntu-latest]
+    env:
+      OLDEST_ALEMBIC_VERSION: "1.10.0"
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Python ${{ matrix.version }}
+      uses: actions/setup-python@v7
+      with:
+        python-version: "${{ matrix.version }}"
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.4.2
+    - name: Install dependencies
+      run: |
+        make dev-dependencies
+    - name: Test Alembic integration with oldest supported Alembic
+      run: |
+        uv run --with "alembic==${OLDEST_ALEMBIC_VERSION}" pytest tests/alembic_helper
+
   failure-notification:
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, test-oldest-alembic]
     if: failure() && github.event.schedule == '0 0 * * 5'
     permissions:
       issues: write
