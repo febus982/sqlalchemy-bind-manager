@@ -304,8 +304,16 @@ They are exported, with `RepositorySlot`, `UnitOfWork` and `AsyncUnitOfWork`, fr
   This is the supported way to swap a repository in an integration test. There is no
   override API.
 - **Extensible.** When a repository needs extra constructor arguments, or a generic custom
-  repository is used for one model, use the underlying class with a factory:
-  `RepositorySlot(lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True)`.
+  repository is used for one model, use the underlying class with a typed factory function:
+
+  ```python
+  def build_orders(uow: AsyncUnitOfWork) -> OrderRepository:
+      return OrderRepository(uow=uow, clock=clock)
+
+
+  class AppUnitOfWork(AsyncUnitOfWork):
+      orders = RepositorySlot(build_orders, is_async=True)
+  ```
 
 Mistakes fail as early as possible:
 

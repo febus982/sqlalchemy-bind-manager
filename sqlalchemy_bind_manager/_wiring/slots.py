@@ -51,9 +51,11 @@ class RepositorySlot(SlotBase, Generic[R]):
 
     Use it directly when the repository needs more constructor arguments:
 
-        orders = RepositorySlot(
-            lambda uow: OrderRepository(uow=uow, clock=clock), is_async=True
-        )
+        def build_orders(uow: AsyncUnitOfWork) -> OrderRepository:
+            return OrderRepository(uow=uow, clock=clock)
+
+        class AppUnitOfWork(AsyncUnitOfWork):
+            orders = RepositorySlot(build_orders, is_async=True)
 
     :param factory: builds the repository from the active unit of work
     :param is_async: True for `AsyncUnitOfWork`, False for `UnitOfWork`
