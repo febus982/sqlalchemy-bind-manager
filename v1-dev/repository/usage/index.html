@@ -632,6 +632,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#cursor-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cursor pages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#maximum-query-limit" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1225,6 +1236,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#cursor-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cursor pages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#maximum-query-limit" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1345,8 +1367,8 @@ the same way, with and without <code>await</code>.</p>
 <td>return one page of results, with the page information</td>
 </tr>
 <tr>
-<td><code>cursor_paginated_find(items_per_page, cursor_reference, is_before_cursor, search_params)</code></td>
-<td>return the results before or after a <code>CursorReference</code>, with the cursor information</td>
+<td><code>cursor_paginated_find(items_per_page, cursor, find_before_cursor, search_params, order_by)</code></td>
+<td>return the results after or before a cursor, with the cursors of the page, see <a href="#cursor-pages">Cursor pages</a></td>
 </tr>
 </tbody>
 </table>
@@ -1364,9 +1386,7 @@ value, as in <code>(2, None)</code>. Cursor pages include these rows too.</p>
 <p>An identifier that doesn't match the key raises SQLAlchemy's <code>InvalidRequestError</code>. With a composite key, <code>get_many()</code>
 needs a database that compares several columns at once, as SQLite, PostgreSQL, MySQL and MariaDB do, and SQL Server
 doesn't.</p>
-<p>The other methods support composite keys too, except <code>cursor_paginated_find()</code> without a cursor, which raises
-<code>NotImplementedError</code>. Pass a <code>CursorReference</code> on a unique column instead. For the first page, use a value lower than all
-the values in the column, such as <code>CursorReference(column="position", value=0)</code>.</p>
+<p>The other methods support composite keys too.</p>
 <p>Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
 tuple with <code>"asc"</code> or <code>"desc"</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
@@ -1384,6 +1404,53 @@ others, the methods that return models from a query accept <code>load=</code>, t
 needs an <code>await</code>. See <a href="../relationships/">Relationships</a>.</p>
 <p><code>find()</code> loads all its results in memory. To read more than fits, use <code>stream_find()</code>, see
 <a href="../streaming/">Read large results</a>.</p>
+<h3 id="cursor-pages">Cursor pages</h3>
+<p><code>cursor_paginated_find()</code> returns the page after a row, instead of a page number. The rows added or deleted in the
+meantime don't move the pages, and the last page is as fast as the first. The position of the row is a string, the cursor:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">])</span>
+
+    <span class="c1"># The next page</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">end_cursor</span>
+    <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">])</span>
+
+    <span class="c1"># Back to the first one</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">start_cursor</span>
+    <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span>
+        <span class="mi">50</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">find_before_cursor</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">]</span>
+    <span class="p">)</span>
+</code></pre></div>
+<p><code>page_info.total_items</code> is <code>None</code>, because counting the models of all the pages is another query, much slower than the page
+in a large table. Ask for it if you need it, for example only on the first page:</p>
+<div class="highlight"><pre><span></span><code><span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">count_total</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>The items are always in the order you ask for, also with <code>find_before_cursor=True</code>. <code>has_next_page</code> and
+<code>has_previous_page</code> tell when to stop. No row is skipped if the values of a column repeat, because the primary key is
+always added to the order, in the direction of the last column.</p>
+<p>A cursor belongs to its query. Repeat the same <code>search_params</code> and <code>order_by</code> in each call: the page size, the direction,
+<code>load</code> and <code>count_total</code> can change. Otherwise the call raises <code>InvalidCursorError</code> before any query runs, as it does for a malformed
+cursor. A changed filter is noticed if its value is a <code>None</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>str</code>, <code>UUID</code>, <code>date</code>, <code>datetime</code>, <code>time</code>,
+<code>Decimal</code> or enum. For other types, only a changed name is. If the cursors come from the clients of an API, answer with a client error, such as HTTP 400.</p>
+<p><strong>Cursors are not secret.</strong> Anyone can decode the values of the row they contain, and change them. A changed value can also
+be refused by the database, such as a number too large for the column, which raises an error of SQLAlchemy or of the driver:
+signed cursors prevent it. To sign or encrypt
+them, to change the filters between pages, or to order by a type they don't support, such as <code>float</code>, see
+<a href="../custom/#change-how-cursors-are-encoded">Change how cursors are encoded</a>.</p>
+<p><strong>On MySQL and MariaDB, native <code>ENUM</code> columns are sorted by position</strong>, the order of the values in the definition of the
+column. Pages follow it, but get slower the further they are, because the database reads the index from its start.
+If the values of the column are reordered, or one is added before others, the cursors issued before mark another position.
+<code>Enum(..., native_enum=False)</code> in the model avoids both, and sorts by text. <code>SET</code> columns are refused with
+<code>InvalidConfigError</code>.</p>
+<p><strong>Order cursor pages by columns that can't be <code>NULL</code>.</strong> Nullable columns work, and no rows are skipped, but:</p>
+<ul>
+<li><strong>The position of the <code>NULL</code> rows depends on the database.</strong> In ascending order, they come first on SQLite, MySQL and
+  MariaDB, and last on PostgreSQL. In descending order, it's the opposite. <code>find()</code> orders them the same way.</li>
+<li><strong>Some pages are slower.</strong> When the <code>NULL</code> rows are still to come, in either direction, the database can't go straight
+  to the cursor's position in the index. On a database the library doesn't know, it sorts the rows on every page.</li>
+</ul>
+<p>For any column, create an index on the <code>order_by</code> columns followed by the primary key, such as <code>(created_at, id)</code>. Without
+it, the database sorts the rows on every page. Columns in different directions, such as
+<code>[("created_at", "desc"), "title"]</code>, need an index with the same directions, and on MySQL they are slower even with it.</p>
 <h3 id="maximum-query-limit">Maximum query limit</h3>
 <p>Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. Override
 <code>_max_query_limit</code> in a <a href="../custom/">custom repository</a> to change it:</p>

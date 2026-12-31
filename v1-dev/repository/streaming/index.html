@@ -1454,12 +1454,10 @@ fails, run its work in a <a href="../uow/#savepoints">savepoint</a>, and catch t
 <h3 id="a-transaction-for-each-page">A transaction for each page</h3>
 <p>To commit each batch on its own, or when the work on a batch is slow, use <code>cursor_paginated_find()</code> and open a
 transaction for each page:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.repository</span><span class="w"> </span><span class="kn">import</span> <span class="n">CursorReference</span>
-
-<span class="n">cursor</span><span class="p">:</span> <span class="n">CursorReference</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># the type of the column</span>
+<div class="highlight"><pre><span></span><code><span class="n">cursor</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
     <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
-        <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">cursor_reference</span><span class="o">=</span><span class="n">cursor</span><span class="p">)</span>
+        <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">cursor</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">book</span> <span class="ow">in</span> <span class="n">page</span><span class="o">.</span><span class="n">items</span><span class="p">:</span>
             <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">book</span><span class="o">.</span><span class="n">title</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="n">cursor</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">end_cursor</span>  <span class="c1"># store it, to resume from here after a failure</span>
@@ -1468,7 +1466,7 @@ transaction for each page:</p>
 </code></pre></div>
 <p>When the work on each page is slow, read the page in a read-only transaction, do the work after the block, and save the
 results in a second transaction, as in <a href="../uow/#keep-transactions-short">Keep transactions short</a>.</p>
-<p>The cursor must be on a unique column, like the primary key used here: with repeated values, some models are skipped.
+<p>The models are read in the order of the primary key, unless you pass <code>order_by</code>, see <a href="../usage/#cursor-pages">Cursor pages</a>.
 Pages have at most 50 models, unless you change the <a href="../usage/#maximum-query-limit">maximum query limit</a>.</p>
 <h2 id="while-a-stream-is-open">While a stream is open</h2>
 <p><strong>The connection is taken until the stream ends.</strong> Long streams keep a connection of the pool, and a transaction open in

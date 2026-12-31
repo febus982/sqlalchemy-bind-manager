@@ -1417,7 +1417,7 @@ context manager to close the connections on shutdown.</p>
 <li><code>delete</code> and <code>delete_many</code>: Delete models</li>
 <li><code>find</code>: Search for a list of models (basically an adapter for SELECT queries)</li>
 <li><code>paginated_find</code>: Search for a list of models, with pagination support</li>
-<li><code>cursor_paginated_find</code>: Search for a list of models, with cursor based pagination support</li>
+<li><code>cursor_paginated_find</code>: Search for a list of models, with cursor based pagination support, in any order</li>
 </ul>
 <p>A repository can also be built with a bind, <code>BookRepository(bind=sa_manager.get_sync_bind())</code>, to run each call
 in a transaction of its own. See
