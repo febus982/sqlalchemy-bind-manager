@@ -108,25 +108,35 @@ _PARSERS: dict[str, Callable[[str], Any]] = {
 }
 
 
+def _unsupported_type(value: object) -> InvalidConfigError:
+    """
+    :param value: a value that cursors can't contain
+    :return: the error to raise
+    """
+    return InvalidConfigError(
+        f"Cursors can't contain values of type `{type(value).__name__}`."
+        " Order by other columns, or set a codec that supports it as"
+        " `_cursor_codec` of the repository."
+    )
+
+
 def to_text(value: object) -> tuple[str, str]:
     """
     :param value: a value of a row or of a filter
     :return: the kind of the value and its text, the same in every process
     :raises InvalidConfigError: if its type is not supported
     """
-    # Enum columns are supported, but their members don't get here:
-    # `CursorPagination` first converts them to the text that the database stores,
-    # or to their position, because only the column knows them. The others are
-    # refused: they would be decoded as their value, and not as the member
-    if not isinstance(value, Enum):
-        for value_type, kind, convert in _KINDS:
-            if isinstance(value, value_type):
-                return kind, convert(value)
-    raise InvalidConfigError(
-        f"Cursors can't contain values of type `{type(value).__name__}`."
-        " Order by other columns, or set a codec that supports it as"
-        " `_cursor_codec` of the repository."
-    )
+    if isinstance(value, Enum):
+        # Enum columns are supported, but their members don't get here:
+        # `CursorPagination` first converts them to the text that the database
+        # stores, or to their position, because only the column knows them. The
+        # others are refused: they would be decoded as their value, and not as the
+        # member
+        raise _unsupported_type(value)
+    for value_type, kind, convert in _KINDS:
+        if isinstance(value, value_type):
+            return kind, convert(value)
+    raise _unsupported_type(value)
 
 
 class LooseCursorCodec:
