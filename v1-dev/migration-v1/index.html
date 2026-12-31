@@ -2240,7 +2240,11 @@ overwritten. Use a single read-write transaction when that matters, for example 
 <li><strong>Read-only transactions refuse writes.</strong> With <code>uow.transaction(read_only=True)</code>, v0 discarded the changes
   without an error. Now <code>save()</code> raises <code>ReadOnlyTransactionError</code>.</li>
 <li><strong>One transaction can't be used by two tasks at the same time.</strong> Calling repository methods of the same
-  <code>active_uow</code> with <code>asyncio.gather()</code> raises <code>ConcurrentSessionError</code>. Open a transaction in each task instead.</li>
+  <code>active_uow</code> with <code>asyncio.gather()</code> raises <code>ConcurrentSessionError</code>. Open a transaction in each task instead.
+  Lazy loads and <code>session.execute()</code> are checked too: <code>asyncio.gather()</code> of several <code>awaitable_attrs</code> is refused.
+  Load the relationships with <code>load=</code>, or await them one after the other. Inside a <code>use_session()</code> block, a statement
+  awaited in a child task is refused too, even alone: <code>asyncio.shield()</code>, a <code>TaskGroup</code>, and <code>asyncio.wait_for()</code> on
+  Python 3.11 create one. For a time limit, use <code>async with asyncio.timeout()</code>.</li>
 </ul>
 <p>To catch an error of a repository method that writes, and continue the transaction, use a savepoint around the
 call. Catch the error outside the <code>savepoint()</code> block:</p>

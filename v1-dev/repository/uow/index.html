@@ -1649,8 +1649,20 @@ pass, is covered in <a href="../dependency_injection/">Depend on the repositorie
 transaction rolls back, create a second unit of work: <code>AppUnitOfWork([bind])</code>.</p>
 <h3 id="concurrency">Concurrency</h3>
 <p>A transaction runs one operation at a time, on one connection. Running repository methods of the same <code>active_uow</code>
-in parallel, for example with <code>asyncio.gather()</code>, raises <code>ConcurrentSessionError</code>. To run queries in parallel, give
-each task its own transaction:</p>
+in parallel, for example with <code>asyncio.gather()</code>, raises <code>ConcurrentSessionError</code>. So does any other query on its
+session while another task or thread uses it: a <a href="../relationships/#lazy-loading">lazy load</a>, or a <code>session.execute()</code>.</p>
+<details class="tip">
+<summary>Why this is an error</summary>
+<p>Parallel queries in one transaction are never faster: its connection runs one statement at a time. They are also
+unsafe, and SQLAlchemy doesn't always detect them:</p>
+<ul>
+<li>One task can store the half-finished changes of another, because a query first writes the pending changes.</li>
+<li>The block can commit while a task is still working, so nobody knows what was stored.</li>
+<li>The session can break, and its connection doesn't return to the pool.</li>
+</ul>
+<p>The unit of work refuses the second operation before it touches the session, so the transaction stays usable.</p>
+</details>
+<p>To run queries in parallel, give each task its own transaction:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
     <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
         <span class="k">return</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>

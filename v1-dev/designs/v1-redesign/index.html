@@ -3052,7 +3052,19 @@ one task's autoflush could write the half-finished changes of another.</p>
 </tr>
 <tr>
 <td><code>gather()</code> of <code>session.execute()</code> calls, with the session of one <code>use_session()</code> block</td>
-<td>not detected, see below</td>
+<td><code>ConcurrentSessionError</code></td>
+</tr>
+<tr>
+<td>a lazy load, <code>book.tags</code> or <code>await book.awaitable_attrs.tags</code>, while another task or thread uses the transaction</td>
+<td><code>ConcurrentSessionError</code></td>
+</tr>
+<tr>
+<td><code>gather()</code> of a lazy load and any other operation</td>
+<td><code>ConcurrentSessionError</code> for the second one</td>
+</tr>
+<tr>
+<td>a lazy load inside the same task's own operation, or between the lists of <code>stream_find()</code></td>
+<td>runs</td>
 </tr>
 </tbody>
 </table>
@@ -3087,9 +3099,46 @@ operation is not safe either, because a stuck task would block the exit forever.
 transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, below the minimum
 version of v1. If closing the session fails while an exception is already propagating, the error
 is added to that exception as a note, so it never replaces it. Without one, the error propagates.</p>
-<p>The guard covers starting each <code>use_session()</code> block, not the statements inside it. Code that holds
+<p>The guard covers each <code>use_session()</code> block, and each statement executed by the session. A
+<code>do_orm_execute</code> listener, registered on the session of each transaction, handles the statements that
+don't go through <code>use_session()</code>, such as lazy loads:</p>
+<table>
+<thead>
+<tr>
+<th>Who uses the transaction</th>
+<th>The statement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nobody</td>
+<td>runs as an operation of its own</td>
+</tr>
+<tr>
+<td>the same task or thread</td>
+<td>runs, as part of the operation in progress</td>
+</tr>
+<tr>
+<td>the block that just ended, flushing before its commit</td>
+<td>runs: a flush can lazy load too</td>
+</tr>
+<tr>
+<td>another task or thread</td>
+<td><code>ConcurrentSessionError</code></td>
+</tr>
+<tr>
+<td>nobody, because the transaction is over</td>
+<td><code>NoActiveTransactionError</code>, or SQLAlchemy's <code>InvalidRequestError</code> in the task or thread that ended the block</td>
+</tr>
+</tbody>
+</table>
+<p>A lazy load reads all its rows before its operation ends. If the block ended meanwhile, that operation
+closes the session, and rows not read yet would be lost. Other statements keep their result as it is,
+because it may be streamed.</p>
+<p>Work on a session that executes no statement through it stays outside the guard: <code>flush()</code>,
+<code>connection()</code> and the <code>bulk_*</code> methods. So does reading a result after <code>execute()</code> returned. Code that holds
 the session yielded by <code>use_session()</code>, or by a repository's <code>self._use_session()</code>, must not share it
-between tasks: the statements are queued silently, as described above.</p>
+between tasks.</p>
 <p>Starting and ending a <code>savepoint()</code> are guarded like two short operations. The code inside the block is
 not, so child tasks can use the transaction there, one at a time. If another task or thread is running
 an operation:</p>
