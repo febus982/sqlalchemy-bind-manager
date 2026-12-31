@@ -135,6 +135,14 @@ class Customer(Base):
     default_order: Mapped[Order | None] = relationship(
         primaryjoin=is_latest_order, viewonly=True
     )
+    hinted_order: Mapped[Order | None] = relationship(
+        primaryjoin=is_latest_order,
+        viewonly=True,
+        info={"bind_manager.load_strategy": "joined"},
+    )
+    hinted_orders: Mapped[list[Order]] = relationship(
+        viewonly=True, info={"bind_manager.load_strategy": "joined"}
+    )
 
 
 def make_books() -> list[Book]:

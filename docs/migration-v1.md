@@ -479,7 +479,8 @@ books.get(1, load=["author"])
 
 If most callers need the relationship, define eager loading in the model instead, such as
 `relationship(lazy="joined")`. This is the recommended way, because `load=` makes a best effort decision on how to load
-a relationship that has no eager mapping.
+a relationship that has no eager mapping, unless the model
+[says how](repository/relationships.md#choose-how-load-loads-a-relationship).
 
 `self._model_pk()` now returns the name of the attribute in the model, not of the column in the table. They differ only
 in models that rename their key, such as `number: Mapped[int] = mapped_column("id", primary_key=True)`. There, use the
