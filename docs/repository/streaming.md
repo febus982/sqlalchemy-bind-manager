@@ -121,7 +121,9 @@ joined to the query, and collections take one more query for each batch. See [Re
 
 - A collection mapped as `lazy="joined"` can't be streamed, and raises `InvalidRequestError`. The database returns one
   row for each item of the collection, so a batch could end in the middle of one. Map it as `lazy="selectin"`, or
-  leave the default and name it in `load`. A joined relationship to a single model, such as the author of a book, works.
+  leave the default and name it in `load`. The same applies to a collection whose
+  [`"bind_manager.load"`](relationships.md#choose-how-load-loads-a-relationship) is `"joined"`: use `"selectin"`.
+  A joined relationship to a single model, such as the author of a book, works.
 - Relationships that are not loaded behave as [everywhere else](relationships.md#lazy-loading). In a synchronous block,
   reading one in the loop runs a query for each model: with many models, name it in `load` instead.
 

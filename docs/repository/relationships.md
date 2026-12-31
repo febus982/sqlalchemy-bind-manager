@@ -156,7 +156,8 @@ class UserModel(Base):
 | `"selectin"` | runs one more query | a large object shared by many rows |
 
 - **Use `"joined"` only if one row matches at most.** `load=` can't check it. If several rows match a single object,
-  pages miss models. For a collection, the join repeats the model for each item, and `stream_find()` refuses it.
+  pages miss models, and `stream_find()` returns the same model several times. For a collection, the join
+  repeats the model for each item, and `stream_find()` refuses it.
 - **Check the spelling of the key.** SQLAlchemy accepts anything in `info`, so a misspelled key is ignored, and `load=`
   makes its best effort decision. A wrong value raises `InvalidConfigError` when `load=` names the relationship.
 - If the mapping is eager too, `load=` follows `"bind_manager.load"`, and the other queries follow the mapping.
@@ -177,8 +178,8 @@ For each relationship, `load=` follows the first of these that is set:
 
 The best effort loads the right data, but its queries may not be the best ones. It only sees which side has the foreign
 key: it can't know that a one-to-one is safe to join, or that an author has a long biography that a join sends with each
-book. If you know better, [say it in the relationship](#choose-how-load-loads-a-relationship). To choose for a single query, write a
-[custom method](#what-needs-a-custom-method).
+book. If you know better, [say it in the relationship](#choose-how-load-loads-a-relationship). To choose for a
+single query, write a [custom method](#what-needs-a-custom-method).
 
 ### Relationships that lead back
 
@@ -245,7 +246,7 @@ where lazy loading works. `load=` still loads them.
 | name a column, or a relationship that doesn't exist | `UnmappedPropertyError` | check the name: type checkers can't |
 | name a relationship mapped as `"write_only"` or `"dynamic"` | `InvalidConfigError` | [query the collection](#collections-too-large-to-load) |
 | set `"bind_manager.load"` to anything but `"joined"` or `"selectin"`, and name the relationship in `load=` | `InvalidConfigError` | [use one of them](#choose-how-load-loads-a-relationship) |
-| stream a model with a collection mapped as `"joined"`, or any relationship mapped as `"subquery"` | `InvalidRequestError` | map it as `"selectin"`, or use the default and `load=` |
+| stream a model with a collection mapped as `"joined"`, or loaded that way by `"bind_manager.load"`, or any relationship mapped as `"subquery"` | `InvalidRequestError` | map it as `"selectin"`, or use the default and `load=`, without a `"joined"` hint |
 | map several collections of a model as `"joined"` | it works, but the rows multiply | map them as `"selectin"` |
 | refresh a relationship that is already loaded | `load=` keeps the loaded data | read it in a new transaction |
 | read a `"dynamic"` relationship in asynchronous code | `MissingGreenlet`, as for lazy loading | map it as `"write_only"` |

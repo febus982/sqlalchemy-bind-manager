@@ -1,6 +1,7 @@
 """The strategy chosen to load each relationship, and the queries it runs."""
 
 from collections.abc import Iterator
+from enum import Enum
 
 import pytest
 from sqlalchemy import Engine, ForeignKey, create_engine, event, select
@@ -287,6 +288,22 @@ def test_hint_is_followed(engine, lazy, name, hint):
     assert is_loaded(parent, name)
     if lazy in ("select", "raise"):  # the other relationship runs no query
         assert queries == (1 if hint == "joined" else 2)
+
+
+class Strategy(str, Enum):  # noqa: UP042  its str() is not the value
+    JOINED = "joined"
+    SELECTIN = "selectin"
+
+
+@pytest.mark.parametrize(
+    ("name", "hint", "expected"),
+    [("many", Strategy.JOINED, 1), ("one", Strategy.SELECTIN, 2)],
+)
+def test_hint_from_an_enum(engine, name, hint, expected):
+    model = mapped_as(engine, "select", {HINT: hint})
+    [parent], queries = read(engine, model, [name])
+    assert is_loaded(parent, name)
+    assert queries == expected
 
 
 def test_hint_does_not_change_plain_queries(engine):

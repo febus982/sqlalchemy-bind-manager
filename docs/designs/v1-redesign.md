@@ -423,7 +423,8 @@ The model decides the strategy, separately for each name in a path. The first ro
 - It is a plain dictionary key, not a function of this library, so that models don't have to import it. The cost is that
   a misspelled key is ignored: the best effort applies, which can cost a query but loads the right data.
 - It wins over an eager mapping, so that it always means the same: the mapping is for the other queries.
-- `"joined"` is trusted. If several rows match a single object, pages miss models, as with `lazy="joined"`.
+- `"joined"` is trusted. If several rows match a single object, pages miss models and `stream_find()` repeats
+  them, as with `lazy="joined"`.
 
 An eager mapping is still named in the query, because SQLAlchemy ignores it when it leads back to a model
 already in the path: a `parent` of the same class, or the `books` of a book's author.
@@ -456,11 +457,12 @@ So `"author.awards"` joins the author, then selects the awards of all the author
   the loader options with no error. The change is in `_cursor_paginated_query()`, so custom methods can
   add options to its result too.
 - Counts ignore `load`. Pages keep their size, because collections are never joined unless the mapping
-  asks for it.
+  or `"bind_manager.load"` asks for it, and then the page is limited in a subquery.
 - Every read that runs a query, except the streaming ones, calls `unique()` on the result. Without it, a
   model with a collection mapped as `lazy="joined"` can't be read at all by `get_many()`, `find()` and
   the paginated methods, with or without `load`.
-- `stream_find()` still refuses collections mapped as `lazy="joined"`. Everything `load` chooses by
+- `stream_find()` still refuses collections mapped as `lazy="joined"`, or joined by
+  `"bind_manager.load"`. Everything `load` chooses by
   itself can be streamed.
 
 Out of scope, for a [custom method](#extending-the-repository) with the loader options it needs: another

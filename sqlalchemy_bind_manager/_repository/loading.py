@@ -80,8 +80,9 @@ def _load_hint(relationship: RelationshipProperty[Any], path: str) -> str | None
     if LOAD_HINT not in relationship.info:
         return None
     hint = relationship.info[LOAD_HINT]
-    if hint in ("joined", "selectin"):
-        return str(hint)
+    for strategy in ("joined", "selectin"):
+        if hint == strategy:  # also a member of a string enum
+            return strategy
     raise InvalidConfigError(
         f"Can't load `{path}`: `{relationship.key}` has"
         f' `info={{"{LOAD_HINT}": {hint!r}}}` in model'
