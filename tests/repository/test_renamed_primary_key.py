@@ -2,6 +2,7 @@
 
 import pytest
 
+from .cursor_helpers import cursor_at
 from .relationship_models import Edition
 
 
@@ -25,8 +26,7 @@ async def test_cursor_pages(editions, sync_async_wrapper):
     """The cursors of the first page, asked without one, lead to the others."""
     page = await sync_async_wrapper(editions.cursor_paginated_find(2))
     assert [edition.number for edition in page.items] == [1, 2]
-    assert page.page_info.end_cursor.column == "number"
-    assert page.page_info.end_cursor.value == 2
+    assert page.page_info.end_cursor == cursor_at(editions, 2)
 
     page = await sync_async_wrapper(
         editions.cursor_paginated_find(2, page.page_info.end_cursor)

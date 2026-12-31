@@ -9,9 +9,9 @@ import pytest
 from sqlalchemy import Column, ForeignKey, Integer, Table, func, insert, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from sqlalchemy_bind_manager._repository.base_repository import preserves_not_null
-from sqlalchemy_bind_manager.repository import CursorReference
+from sqlalchemy_bind_manager._repository.cursors.pagination import preserves_not_null
 
+from .cursor_helpers import cursor_at, read_pages
 from .relationship_models import Seat
 
 
@@ -112,19 +112,18 @@ async def test_get_many(slots, sync_async_wrapper, identifiers, positions):
 
 
 @pytest.mark.parametrize(
-    ("value", "is_before_cursor", "positions"),
-    [(0, False, [1, 2]), (1, False, [2, 3]), (4, True, [2, 3])],
+    ("order_by", "expected"),
+    [
+        (["position"], [1, 2, 3, 4]),
+        # SQLite sorts NULL first
+        (None, [2, 1, 4, 3]),
+        ([("number", "desc")], [3, 1, 4, 2]),
+    ],
 )
-async def test_cursor_pages(
-    slots, sync_async_wrapper, value, is_before_cursor, positions
-):
-    cursor = CursorReference(column="position", value=value)
-    page = await sync_async_wrapper(
-        slots.cursor_paginated_find(2, cursor, is_before_cursor)
-    )
-    assert [slot.position for slot in page.items] == positions
-    assert page.page_info.has_next_page
-    assert page.page_info.has_previous_page == (value != 0)
+@pytest.mark.parametrize("size", [1, 2, 3])
+async def test_cursor_pages(slots, sync_async_wrapper, order_by, expected, size):
+    models = await read_pages(sync_async_wrapper, slots, size, order_by=order_by)
+    assert [slot.position for slot in models] == expected
 
 
 @pytest.mark.parametrize(("model_class", "count"), [(Slot, 1), (Seat, 0)])
@@ -132,8 +131,9 @@ def test_only_nullable_columns_change_the_join(
     repository_class, sa_bind, model_class, count
 ):
     repo = repository_class(bind=sa_bind, model_class=model_class)
-    cursor = CursorReference(column="position", value=0)
-    query = str(repo._cursor_paginated_query(select(model_class), cursor))
+    query = str(
+        repo._cursor_paginated_query(select(model_class), cursor_at(repo, 1, 1))
+    )
     assert query.count("IS NOT DISTINCT FROM") == count
 
 
@@ -141,26 +141,22 @@ async def test_cursor_pages_of_a_key_with_an_expression(
     slots, sa_bind, repository_class, sync_async_wrapper
 ):
     views = repository_class(bind=sa_bind, model_class=SlotView)
-    cursor = CursorReference(column="position", value=0)
-    page = await sync_async_wrapper(views.cursor_paginated_find(2, cursor))
-    assert [view.position for view in page.items] == [1, 2]
+    models = await read_pages(sync_async_wrapper, views, 2, order_by=["position"])
+    assert [view.position for view in models] == [1, 2, 3, 4]
 
 
+@pytest.mark.parametrize("order_by", [None, ["rack_id"], [("box_id", "desc")]])
 @pytest.mark.parametrize(
     ("model_class", "racks"),
     [(JoinedRack, [1, 2, 3, 4]), (QueriedRack, [1, 2, 3, 4]), (RackByBox, [1, 3, 4])],
 )
 async def test_cursor_pages_of_an_outer_join(
-    slots, sa_bind, repository_class, sync_async_wrapper, model_class, racks
+    slots, sa_bind, repository_class, sync_async_wrapper, model_class, racks, order_by
 ):
     """A row lost from a page would also look like the end of the results."""
     repo = repository_class(bind=sa_bind, model_class=model_class)
-    cursor, found = CursorReference(column="rack_id", value=0), []
-    while cursor:
-        page = await sync_async_wrapper(repo.cursor_paginated_find(1, cursor))
-        found += [rack.rack_id for rack in page.items]
-        cursor = page.page_info.end_cursor if page.page_info.has_next_page else None
-    assert found == racks
+    models = await read_pages(sync_async_wrapper, repo, 1, order_by=order_by)
+    assert sorted(rack.rack_id for rack in models) == racks
 
 
 async def test_get_many_skips_an_empty_key(

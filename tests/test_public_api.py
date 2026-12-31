@@ -14,15 +14,18 @@ def test_uow_exports():
 
 def test_repository_exports():
     assert sorted(repository.__all__) == [
+        "CursorCodec",
         "CursorPageInfo",
         "CursorPaginatedResult",
-        "CursorReference",
+        "CursorPosition",
+        "LooseCursorCodec",
         "PageInfo",
         "PaginatedResult",
         "SQLAlchemyAsyncRepository",
         "SQLAlchemyAsyncRepositoryInterface",
         "SQLAlchemyRepository",
         "SQLAlchemyRepositoryInterface",
+        "StrictCursorCodec",
     ]
     assert not hasattr(repository, "UnitOfWork")
     assert not hasattr(repository, "AsyncUnitOfWork")

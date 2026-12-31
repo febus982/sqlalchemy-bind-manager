@@ -59,7 +59,9 @@ These members are the supported API for subclasses. Everything else is internal,
 | `self._max_query_limit` | the maximum page size of paginated queries, 50 by default, which you can override |
 | `self._find_query(search_params, order_by)` | build a filtered and ordered `Select` |
 | `self._paginate_query_by_page(stmt, page, items_per_page)` | add offset pagination to a query |
-| `self._cursor_paginated_query(...)` | add cursor pagination to a query |
+| `self._cursor_paginated_query(stmt, cursor, find_before_cursor, items_per_page, order_by, search_params)` | add [cursor pagination](#add-cursor-pages-to-a-query) to a query |
+| `self._build_cursor_page(rows, total_items_count, cursor, find_before_cursor, items_per_page, order_by, search_params)` | make the page, with its cursors, from the rows of that query |
+| `self._cursor_codec` | the class that [encodes the cursors](#change-how-cursors-are-encoded), which you can override |
 | `self._count_query(stmt)` | wrap a query in a count |
 | `self._model_pk()` | the name of the primary key attribute of the model, or `NotImplementedError` if the key is composite |
 | `self._fail_if_invalid_models(objects)` | refuse models of another class |
@@ -80,6 +82,113 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 
 Never begin, commit, roll back or close the session: the unit of work does it. In a read-only transaction, the flush
 raises `ReadOnlyTransactionError`.
+
+## Change how cursors are encoded
+
+A codec is a class that translates the position of a row to a cursor, and back. Set it as `_cursor_codec`. The library has
+two:
+
+| | `StrictCursorCodec`, the default | `LooseCursorCodec` |
+|---|---|---|
+| The cursor contains | the values of the row, and a hash of the query | only the values |
+| Another model, `search_params` or `order_by` | raises `InvalidCursorError` | is not noticed |
+| Values of the wrong number or type | raise `InvalidCursorError` | raise `InvalidCursorError` |
+| Use it | unless you have a reason not to | to change the filters between pages |
+
+```python
+class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+    _cursor_codec = LooseCursorCodec
+```
+
+With `LooseCursorCodec`, **a cursor used with another order returns wrong pages with no error**, if the columns have the
+same types: for example, when a client changes the sorting of a table and sends the old cursor. It also accepts the
+cursors of `StrictCursorCodec`, so you can change to it without refusing those that clients hold. The opposite is not true:
+`StrictCursorCodec` refuses the cursors of `LooseCursorCodec`, because they have no hash.
+
+To sign the cursors, so that clients can't change them, write your own codec:
+
+```python
+class SignedCursorCodec:
+    key = settings.cursor_key  # bytes
+
+    @classmethod
+    def _sign(cls, cursor: str) -> str:
+        return hmac.new(cls.key, cursor.encode(), hashlib.sha256).hexdigest()
+
+    @classmethod
+    def encode(cls, position: CursorPosition) -> str:
+        cursor = StrictCursorCodec.encode(position)
+        return f"{cursor}.{cls._sign(cursor)}"
+
+    @classmethod
+    def decode(cls, cursor: str) -> CursorPosition:
+        content, _, signature = cursor.partition(".")
+        if not hmac.compare_digest(signature.encode(), cls._sign(content).encode()):
+            raise InvalidCursorError("The signature of the cursor is wrong.")
+        return StrictCursorCodec.decode(content)
+
+
+class SignedOrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
+    _model = OrderModel
+    _cursor_codec = SignedCursorCodec
+```
+
+A codec has two static or class methods, and is never instantiated:
+
+* `encode(position)` returns the cursor of a `CursorPosition`, which has the `values` of the row and the `query` hash.
+* `decode(cursor)` returns the position, or raises `InvalidCursorError` if the cursor is malformed. If its `query` is
+  `None`, the repository doesn't check the query.
+
+A codec that doesn't use the hash can set `uses_query_hash = False`, as `LooseCursorCodec` does. The repository then never
+computes it, and `position.query` is `None`. A class that extends `LooseCursorCodec` inherits it.
+
+They must not do I/O. The repository always checks the number and the types of the values, and never takes column names or
+filters from a cursor.
+
+The codecs of the library support `None`, `bool`, `int`, `str`, `UUID`, `date`, `datetime`, `time` and `Decimal`. Ordering by a column
+of another type raises `InvalidConfigError`.
+
+Every codec supports `Enum` columns: the repository passes the text that the database stores to `encode()`, which is the name
+of the member unless the column has `values_callable`, and expects it from `decode()`. For native `ENUM` columns on MySQL and MariaDB, it
+passes and expects the position of the value, an `int`.
+
+## Add cursor pages to a query
+
+`self._cursor_paginated_query()` adds a cursor page to a query, and `self._build_cursor_page()` makes the result from its
+rows, with the cursors of the page:
+
+```python
+class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+
+    async def find_by_author(
+        self, author_id: int, cursor: str | None = None
+    ) -> "CursorPaginatedResult[BookModel]":
+        stmt = self._find_query().where(BookModel.author_id == author_id)
+        # Repeated below: a cursor belongs to these filters and this order
+        search_params, order_by = {"author_id": author_id}, ["title"]
+        page_stmt = self._cursor_paginated_query(
+            stmt, cursor, order_by=order_by, search_params=search_params
+        )
+        async with self._use_session() as session:
+            total = (await session.execute(self._count_query(stmt))).scalar_one()
+            rows = (await session.execute(page_stmt)).unique().all()
+        return self._build_cursor_page(
+            rows, total, cursor, order_by=order_by, search_params=search_params
+        )
+```
+
+* Keep the quotes of `"CursorPaginatedResult[BookModel]"`: it is a pydantic class, which raises an error for a model
+  outside of an annotation in quotes.
+* The query must have no order and no limit, and return each model only once: add `distinct()` if a join repeats them.
+* Pass the same `cursor`, `find_before_cursor`, `items_per_page`, `order_by` and `search_params` to both methods.
+* The methods can't see the filters of the query. Describe them in `search_params`, or a cursor made with other filters is
+  not refused. It can have any names and values, and doesn't filter the query.
+* If you don't need the total, skip the count and pass `None` instead, as `cursor_paginated_find()` does by default.
+
+The first column of the query is the model. It can return two models more than the page, which tell if there are other
+pages, so don't use its rows as the page.
 
 ## Methods share the transaction
 

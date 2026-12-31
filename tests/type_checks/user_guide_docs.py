@@ -5,6 +5,8 @@ them in sync.
 """
 
 import asyncio
+import hashlib
+import hmac
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from datetime import datetime
@@ -21,9 +23,14 @@ from sqlalchemy.orm import (
 )
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager
+from sqlalchemy_bind_manager.exceptions import InvalidCursorError
 from sqlalchemy_bind_manager.repository import (
+    CursorPaginatedResult,
+    CursorPosition,
+    LooseCursorCodec,
     SQLAlchemyAsyncRepository,
     SQLAlchemyAsyncRepositoryInterface,
+    StrictCursorCodec,
 )
 from sqlalchemy_bind_manager.uow import (
     AsyncUnitOfWork,
@@ -123,6 +130,92 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
         order.status = "archived"
         async with self._use_session() as session:
             await session.flush()
+
+
+class SignedCursorCodec:
+    key = b"from the settings"
+
+    @classmethod
+    def _sign(cls, cursor: str) -> str:
+        return hmac.new(cls.key, cursor.encode(), hashlib.sha256).hexdigest()
+
+    @classmethod
+    def encode(cls, position: CursorPosition) -> str:
+        cursor = StrictCursorCodec.encode(position)
+        return f"{cursor}.{cls._sign(cursor)}"
+
+    @classmethod
+    def decode(cls, cursor: str) -> CursorPosition:
+        content, _, signature = cursor.partition(".")
+        if not hmac.compare_digest(signature.encode(), cls._sign(content).encode()):
+            raise InvalidCursorError("The signature of the cursor is wrong.")
+        return StrictCursorCodec.decode(content)
+
+
+class SignedOrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
+    _model = OrderModel
+    _cursor_codec = SignedCursorCodec
+
+
+class LooseBookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+    _cursor_codec = LooseCursorCodec
+
+    async def find_by_author(
+        self, author_id: int, cursor: str | None = None
+    ) -> "CursorPaginatedResult[BookModel]":
+        stmt = self._find_query().where(BookModel.author_id == author_id)
+        # Repeated below: a cursor belongs to these filters and this order
+        search_params, order_by = {"author_id": author_id}, ["title"]
+        page_stmt = self._cursor_paginated_query(
+            stmt, cursor, order_by=order_by, search_params=search_params
+        )
+        async with self._use_session() as session:
+            total = (await session.execute(self._count_query(stmt))).scalar_one()
+            rows = (await session.execute(page_stmt)).unique().all()
+        return self._build_cursor_page(
+            rows, total, cursor, order_by=order_by, search_params=search_params
+        )
+
+
+# docs/repository/usage.md
+async def read_cursor_pages(sa_manager: SQLAlchemyBindManager) -> list[list[str]]:
+    """Runs the examples of cursor pages, and returns the titles of each one."""
+    bind = sa_manager.get_async_bind()
+    books = LooseBookRepository(bind=bind)
+    await SQLAlchemyAsyncRepository(bind=bind, model_class=AuthorModel).save(
+        AuthorModel(id=1)
+    )
+    await books.save_many(
+        [BookModel(title=title, author_id=1) for title in ("b", "a", "b")]
+    )
+    pages = []
+    page = await books.cursor_paginated_find(2, order_by=["title"])
+    pages.append([book.title for book in page.items])
+    end = page.page_info.end_cursor
+    page = await books.cursor_paginated_find(2, end, order_by=["title"])
+    pages.append([book.title for book in page.items])
+    start = page.page_info.start_cursor
+    page = await books.cursor_paginated_find(
+        2, start, find_before_cursor=True, order_by=["title"]
+    )
+    pages.append([book.title for book in page.items])
+    page = await books.find_by_author(1)
+    pages.append([book.title for book in page.items])
+    page = await books.find_by_author(1, page.page_info.start_cursor)
+    pages.append([book.title for book in page.items])
+    assert page.page_info.has_previous_page
+
+    orders = SignedOrderRepository(bind=bind)
+    await orders.save_many([OrderModel(book_id=1), OrderModel(book_id=2)])
+    signed = (await orders.cursor_paginated_find(1)).page_info.end_cursor
+    assert signed is not None
+    assert len((await orders.cursor_paginated_find(1, signed)).items) == 1
+    try:
+        await orders.cursor_paginated_find(1, signed[:-1])
+    except InvalidCursorError:
+        return pages
+    raise AssertionError("A cursor with a wrong signature was accepted")
 
 
 class BookRepositoryInterface(SQLAlchemyAsyncRepositoryInterface[BookModel], Protocol):

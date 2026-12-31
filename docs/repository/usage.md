@@ -35,7 +35,7 @@ async with uow.transaction() as active_uow:
 | `find(search_params, order_by)` | return the models matching the filters, in the given order |
 | `stream_find(search_params, order_by, batch_size)` | yield the same models as `find()` in lists, without loading them all at once |
 | `paginated_find(items_per_page, page, search_params, order_by)` | return one page of results, with the page information |
-| `cursor_paginated_find(items_per_page, cursor_reference, is_before_cursor, search_params)` | return the results before or after a `CursorReference`, with the cursor information |
+| `cursor_paginated_find(items_per_page, cursor, find_before_cursor, search_params, order_by)` | return the results after or before a cursor, with the cursors of the page, see [Cursor pages](#cursor-pages) |
 
 In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
 column defaults are populated, and constraint errors are raised by the call. The reads write the
@@ -57,9 +57,7 @@ An identifier that doesn't match the key raises SQLAlchemy's `InvalidRequestErro
 needs a database that compares several columns at once, as SQLite, PostgreSQL, MySQL and MariaDB do, and SQL Server
 doesn't.
 
-The other methods support composite keys too, except `cursor_paginated_find()` without a cursor, which raises
-`NotImplementedError`. Pass a `CursorReference` on a unique column instead. For the first page, use a value lower than all
-the values in the column, such as `CursorReference(column="position", value=0)`.
+The other methods support composite keys too.
 
 Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
 tuple with `"asc"` or `"desc"`:
@@ -85,6 +83,65 @@ needs an `await`. See [Relationships](relationships.md).
 
 `find()` loads all its results in memory. To read more than fits, use `stream_find()`, see
 [Read large results](streaming.md).
+
+### Cursor pages
+
+`cursor_paginated_find()` returns the page after a row, instead of a page number. The rows added or deleted in the
+meantime don't move the pages, and the last page is as fast as the first. The position of the row is a string, the cursor:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    page = await active_uow.books.cursor_paginated_find(50, order_by=["title"])
+
+    # The next page
+    end = page.page_info.end_cursor
+    page = await active_uow.books.cursor_paginated_find(50, end, order_by=["title"])
+
+    # Back to the first one
+    start = page.page_info.start_cursor
+    page = await active_uow.books.cursor_paginated_find(
+        50, start, find_before_cursor=True, order_by=["title"]
+    )
+```
+
+`page_info.total_items` is `None`, because counting the models of all the pages is another query, much slower than the page
+in a large table. Ask for it if you need it, for example only on the first page:
+
+```python
+page = await active_uow.books.cursor_paginated_find(50, count_total=True)
+```
+
+The items are always in the order you ask for, also with `find_before_cursor=True`. `has_next_page` and
+`has_previous_page` tell when to stop. No row is skipped if the values of a column repeat, because the primary key is
+always added to the order, in the direction of the last column.
+
+A cursor belongs to its query. Repeat the same `search_params` and `order_by` in each call: the page size, the direction,
+`load` and `count_total` can change. Otherwise the call raises `InvalidCursorError` before any query runs, as it does for a malformed
+cursor. A changed filter is noticed if its value is a `None`, `bool`, `int`, `float`, `str`, `UUID`, `date`, `datetime`, `time`,
+`Decimal` or enum. For other types, only a changed name is. If the cursors come from the clients of an API, answer with a client error, such as HTTP 400.
+
+**Cursors are not secret.** Anyone can decode the values of the row they contain, and change them. A changed value can also
+be refused by the database, such as a number too large for the column, which raises an error of SQLAlchemy or of the driver:
+signed cursors prevent it. To sign or encrypt
+them, to change the filters between pages, or to order by a type they don't support, such as `float`, see
+[Change how cursors are encoded](custom.md#change-how-cursors-are-encoded).
+
+**On MySQL and MariaDB, native `ENUM` columns are sorted by position**, the order of the values in the definition of the
+column. Pages follow it, but get slower the further they are, because the database reads the index from its start.
+If the values of the column are reordered, or one is added before others, the cursors issued before mark another position.
+`Enum(..., native_enum=False)` in the model avoids both, and sorts by text. `SET` columns are refused with
+`InvalidConfigError`.
+
+**Order cursor pages by columns that can't be `NULL`.** Nullable columns work, and no rows are skipped, but:
+
+* **The position of the `NULL` rows depends on the database.** In ascending order, they come first on SQLite, MySQL and
+  MariaDB, and last on PostgreSQL. In descending order, it's the opposite. `find()` orders them the same way.
+* **Some pages are slower.** When the `NULL` rows are still to come, in either direction, the database can't go straight
+  to the cursor's position in the index. On a database the library doesn't know, it sorts the rows on every page.
+
+For any column, create an index on the `order_by` columns followed by the primary key, such as `(created_at, id)`. Without
+it, the database sorts the rows on every page. Columns in different directions, such as
+`[("created_at", "desc"), "title"]`, need an index with the same directions, and on MySQL they are slower even with it.
 
 ### Maximum query limit
 

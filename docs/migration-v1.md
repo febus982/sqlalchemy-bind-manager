@@ -485,12 +485,15 @@ a relationship that has no eager mapping, unless the model
 `self._model_pk()` now returns the name of the attribute in the model, not of the column in the table. They differ only
 in models that rename their key, such as `number: Mapped[int] = mapped_column("id", primary_key=True)`. There, use the
 result with `getattr(self._model, ...)`, and not in SQL text. `get_many()`, and `cursor_paginated_find()` without a
-cursor, now work with these models: in v0 they raised an `AttributeError`.
+cursor, now work with these models: in v0 they raised an `AttributeError`. Cursor pages also work with composite keys.
 
 `get_many()` accepts the same identifiers as `get()`, composite keys included: in v0 it raised a `NotImplementedError` for
 these models. An identifier that doesn't match the primary key raises SQLAlchemy's `InvalidRequestError`, before any query
 runs, instead of an error of the database. A dictionary instead of a list raises it too: in v0, `get_many({1: "a"})` read
 the keys of the dictionary. Pass `list(...)` of it.
+
+If your subclass overrides `cursor_paginated_find()` or uses `_cursor_paginated_query()`, see also
+[Cursor pages](#cursor-pages).
 
 If your subclass overrides `get()`, `get_many()`, `find()`, `paginated_find()` or `cursor_paginated_find()`, or a class
 of yours implements `SQLAlchemyRepositoryInterface` or `SQLAlchemyAsyncRepositoryInterface`, add the new keyword-only
@@ -499,6 +502,45 @@ argument to these methods: `*, load: Iterable[str] | None = None`.
 If your subclass has its own `__init__`, it must accept the active unit of work as the `uow` keyword and pass it on with
 `super().__init__(uow=uow)`, because slots build repositories with `uow=`. To also allow repositories built with a
 bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfigError`.
+
+### Cursor pages
+
+`CursorReference` is replaced by a string, and `order_by` chooses the order. `is_before_cursor` is now `find_before_cursor`:
+
+```python
+# v0
+page = repo.cursor_paginated_find(
+    50, cursor_reference=CursorReference(column="created_at", value=last_created_at)
+)
+previous = repo.cursor_paginated_find(
+    50, cursor_reference=page.page_info.start_cursor, is_before_cursor=True
+)
+
+# v1
+page = active_uow.books.cursor_paginated_find(50, order_by=["created_at"])
+page = active_uow.books.cursor_paginated_find(
+    50, page.page_info.end_cursor, order_by=["created_at"]
+)
+previous = active_uow.books.cursor_paginated_find(
+    50, page.page_info.start_cursor, find_before_cursor=True, order_by=["created_at"]
+)
+```
+
+* **Columns with repeated values work.** In v0, some rows were skipped with no error. Order by any column: the primary key is
+  added to it.
+* **`start_cursor` and `end_cursor` are strings.** Send them to clients as they are, instead of a column and a value.
+  The cursors that clients received from v0 are refused.
+* **Repeat `search_params` and `order_by` with each cursor.** A cursor made for another query raises `InvalidCursorError`. To
+  change the filters between pages, see [Change how cursors are encoded](repository/custom.md#change-how-cursors-are-encoded).
+* **`total_items` is `None` unless you ask for it** with `count_total=True`, because counting is slow in large tables. v0
+  always counted: add it to the calls that read `total_items`.
+* **Pages can't start from a value of your choice**, such as `CursorReference(column="id", value=123)`. Write a
+  [custom method](repository/custom.md) with the condition you need, such as `BookModel.id > 123`.
+* **Custom methods:** `_cursor_paginated_query()` takes the cursor string, `find_before_cursor`, and `order_by`. Its result has
+  more columns than the model: pass its rows to `_build_cursor_page()`, which returns the page with its cursors. See
+  [Add cursor pages to a query](repository/custom.md#add-cursor-pages-to-a-query).
+* **Overrides and implementations of the interfaces** need the new arguments of `cursor_paginated_find()`: `cursor`,
+  `find_before_cursor`, `search_params` and `order_by`, in this order, and the keyword `count_total`.
 
 ### Check the type of identifiers
 

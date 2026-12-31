@@ -4,8 +4,7 @@ import pytest
 from sqlalchemy import String, TypeDecorator, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from sqlalchemy_bind_manager.repository import CursorReference
-
+from .cursor_helpers import read_pages
 from .relationship_models import Seat
 
 
@@ -20,21 +19,18 @@ def test_model_pk_refuses_composite_keys(seats):
         seats._model_pk()
 
 
-async def test_pages_without_a_cursor(seats, statements, sync_async_wrapper):
-    with pytest.raises(NotImplementedError, match="on a unique column"):
-        await sync_async_wrapper(seats.cursor_paginated_find(3))
-    assert statements == []
-
-
-async def test_pages_from_the_lowest_value(seats, sync_async_wrapper):
-    """What the error suggests: every seat is read once, in order."""
-    cursor, positions = CursorReference(column="position", value=0), []
-    while cursor:
-        page = await sync_async_wrapper(seats.cursor_paginated_find(3, cursor))
-        assert page.page_info.has_previous_page == bool(positions)
-        positions += [seat.position for seat in page.items]
-        cursor = page.page_info.end_cursor if page.page_info.has_next_page else None
+async def test_every_page(seats, sync_async_wrapper):
+    """Without `order_by`, the order is the whole key."""
+    models = await read_pages(sync_async_wrapper, seats, 3)
+    positions = [seat.position for seat in models]
     assert positions == [11, 12, 21, 22, 31, 32, 41, 42, 51, 52]
+
+
+async def test_pages_ordered_by_a_part_of_the_key(seats, sync_async_wrapper):
+    order_by = [("number", "desc")]
+    models = await read_pages(sync_async_wrapper, seats, 3, order_by=order_by)
+    positions = [seat.position for seat in models]
+    assert positions == [52, 42, 32, 22, 12, 51, 41, 31, 21, 11]
 
 
 class LowerCase(TypeDecorator):

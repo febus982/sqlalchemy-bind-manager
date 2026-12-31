@@ -45,13 +45,13 @@ from .base_repository import (
 )
 from .common import (
     MODEL,
+    ORDER_BY,
     PRIMARY_KEY,
     CursorPaginatedResult,
-    CursorReference,
     PaginatedResult,
 )
 from .loading import loader_options
-from .result_presenters import CursorPaginatedResultPresenter, PaginatedResultPresenter
+from .result_presenters import PaginatedResultPresenter
 
 
 class SQLAlchemyRepository(
@@ -468,62 +468,87 @@ class SQLAlchemyRepository(
     def cursor_paginated_find(
         self,
         items_per_page: int,
-        cursor_reference: CursorReference | None = None,
-        is_before_cursor: bool = False,
+        cursor: str | None = None,
+        find_before_cursor: bool = False,
         search_params: Mapping[str, Any] | None = None,
+        order_by: ORDER_BY | None = None,
         *,
         load: Iterable[str] | None = None,
+        count_total: bool = False,
     ) -> CursorPaginatedResult[MODEL]:
         """Find models using filters and cursor based pagination. Returned results
         do include pagination metadata.
 
+        Cursors are strings that mark the position of a row. Take them from the
+        `page_info` of a page, and pass them with the same `search_params` and
+        `order_by`. The other parameters can change between pages.
+
         E.g.
 
             # finds first 50 models with name = John
-            cursor_paginated_find(50, search_params={"name":"John"})
+            page = cursor_paginated_find(50, search_params={"name":"John"})
 
-            # finds first 50 models after the one with "id" 123
-            cursor_paginated_find(50, CursorReference(column="id", value=123))
+            # finds the 50 models after them
+            cursor_paginated_find(
+                50, page.page_info.end_cursor, search_params={"name":"John"}
+            )
 
-            # finds last 50 models before the one with "id" 123
-            cursor_paginated_find(50, CursorReference(column="id", value=123), True)
+            # finds last 50 models before a cursor, by creation date
+            cursor_paginated_find(50, cursor, True, order_by=["created_at"])
 
         :param items_per_page: Number of models to retrieve
-        :param cursor_reference: A cursor reference containing ordering column
-            and threshold value
-        :param is_before_cursor: If True it will return items before the cursor,
-            otherwise items after
+        :param cursor: The cursor of a row, or None for the first page
+        :param find_before_cursor: If True it will return items before the cursor,
+            otherwise items after. It has no effect without a cursor
         :param search_params: A mapping containing equality filters
+        :param order_by: A list of columns, or tuples (column, direction). The
+            primary key is always added, so values can repeat. Prefer columns that
+            can't be NULL: the position of the others depends on the database, and
+            some of their pages are slower
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
+        :param count_total: If True, `total_items` is the number of models in all the
+            pages, otherwise None. Counting them is another query, slower than
+            the page itself in a large table
         :return: A collection of models
-        :raises NotImplementedError: without a cursor, if the model has a
-            composite primary key
-        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidCursorError: if the cursor is malformed, or was made with
+            another model, `search_params` or `order_by`
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship,
+            or one in `search_params` or `order_by` is not a column
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load_strategy"`
+            invalid `"bind_manager.load_strategy"`. Also if the codec of the
+            repository doesn't support the type of an ordering column, or if it is
+            a `SET` of MySQL or MariaDB
         """
         options = loader_options(self._model, load)
+        # Read twice, and it can be a generator
+        order_by = tuple(order_by or ())
         find_stmt = self._find_query(search_params)
-        count_stmt = self._count_query(find_stmt)
         paginated_stmt = self._cursor_paginated_query(
             find_stmt,
-            cursor_reference=cursor_reference,
-            is_before_cursor=is_before_cursor,
+            cursor=cursor,
+            find_before_cursor=find_before_cursor,
             items_per_page=items_per_page,
+            order_by=order_by,
+            search_params=search_params,
         )
 
         with self._use_session() as session:
-            total_items_count = session.execute(count_stmt).scalar() or 0
-            result_items = list(
-                session.execute(paginated_stmt.options(*options)).scalars().unique()
-            )
+            total_items_count = None
+            if count_total:
+                count_stmt = self._count_query(find_stmt)
+                total_items_count = session.execute(count_stmt).scalar() or 0
+            result = session.execute(paginated_stmt.options(*options))
+            # By model: the other columns can have values that can't be hashed
+            rows = result.unique(lambda row: id(row[0])).all()
 
-        return CursorPaginatedResultPresenter.build_result(
-            result_items=result_items,
-            total_items_count=total_items_count,
-            items_per_page=self._sanitised_query_limit(items_per_page),
-            cursor_reference=cursor_reference,
-            is_before_cursor=is_before_cursor,
+        return self._build_cursor_page(
+            rows,
+            total_items_count,
+            cursor=cursor,
+            find_before_cursor=find_before_cursor,
+            items_per_page=items_per_page,
+            order_by=order_by,
+            search_params=search_params,
         )

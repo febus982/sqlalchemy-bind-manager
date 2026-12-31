@@ -1,11 +1,11 @@
 """The queries that load relationships, on every database engine."""
 
 from sqlalchemy_bind_manager.repository import (
-    CursorReference,
     SQLAlchemyAsyncRepository,
     SQLAlchemyRepository,
 )
 
+from .cursor_helpers import cursor_at
 from .relationship_models import (
     Book,
     Customer,
@@ -17,7 +17,6 @@ from .relationship_models import (
 )
 
 LOAD = ["author.publisher", "tags"]
-CURSOR = CursorReference(column="id", value=3)
 
 
 async def test_load_on_every_database(server_bind, sync_async_wrapper):
@@ -45,15 +44,16 @@ async def test_load_on_every_database(server_bind, sync_async_wrapper):
     check(page.items, [3, 4])
     assert page.page_info.total_items == 5
 
-    page = await call(books.cursor_paginated_find(1, CURSOR, load=LOAD))
+    page = await call(books.cursor_paginated_find(1, cursor_at(books, 3), load=LOAD))
     check(page.items, [4])
-    page = await call(books.cursor_paginated_find(2, CURSOR, True, load=LOAD))
+    cursor = cursor_at(books, 3)
+    page = await call(books.cursor_paginated_find(2, cursor, True, load=LOAD))
     check(page.items, [1, 2])
     assert page.page_info.has_next_page
     assert not page.page_info.has_previous_page
 
     # A collection mapped as `lazy="joined"`
-    page = await call(shelves.cursor_paginated_find(2, CURSOR, True))
+    page = await call(shelves.cursor_paginated_find(2, cursor_at(shelves, 3), True))
     assert [(shelf.id, len(shelf.boxes)) for shelf in page.items] == [(1, 2), (2, 2)]
     page = await call(shelves.paginated_find(2, 2, order_by=["id"]))
     assert [(shelf.id, len(shelf.boxes)) for shelf in page.items] == [(3, 2), (4, 2)]
@@ -80,7 +80,8 @@ async def test_latest_one_of_many(server_bind, sync_async_wrapper):
     check(await collect(stream), [1, 2, 3, 4])
     page = await call(customers.paginated_find(2, 1, order_by=["id"], load=load))
     check(page.items, [1, 2])
-    page = await call(customers.cursor_paginated_find(2, CURSOR, True, load=load))
+    cursor = cursor_at(customers, 3)
+    page = await call(customers.cursor_paginated_find(2, cursor, True, load=load))
     check(page.items, [1, 2])
     page = await call(customers.cursor_paginated_find(2, load=load))
     check(page.items, [1, 2])
