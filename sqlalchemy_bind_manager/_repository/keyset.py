@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, false, or_
+from sqlalchemy import ColumnElement, and_, case, false, literal, or_
 
 
 class NullOrder(Enum):
@@ -123,7 +123,8 @@ def rows_after(
     ):
         # Redundant, but without it SQLite and PostgreSQL read the index from the
         # start instead of from the position
-        bound = first.column <= value if first.descending else first.column >= value
+        limit = _parameter(first, value)
+        bound = first.column <= limit if first.descending else first.column >= limit
         condition = and_(bound, condition)
     return condition
 
@@ -150,7 +151,8 @@ def _beyond(
     column = item.column
     if value is None:
         return [] if _nulls_follow(item, nulls) else [column.is_not(None)]
-    beyond = column < value if item.descending else column > value
+    limit = _parameter(item, value)
+    beyond = column < limit if item.descending else column > limit
     return [beyond, column.is_(None)] if _nulls_follow(item, nulls) else [beyond]
 
 
@@ -160,4 +162,16 @@ def _same(item: OrderColumn, value: Any) -> ColumnElement[bool]:
     :param value: its value at the position
     :return: the condition of the rows with the same value
     """
-    return item.column.is_(None) if value is None else item.column == value
+    if value is None:
+        return item.column.is_(None)
+    return item.column == _parameter(item, value)
+
+
+def _parameter(item: OrderColumn, value: Any) -> ColumnElement[Any]:
+    """
+    :param item: an ordering column
+    :param value: a value of the column
+    :return: the value as a parameter: SQLAlchemy refuses to compare a column with
+        a plain True or False by `<` and `>`
+    """
+    return literal(value, item.column.type)
