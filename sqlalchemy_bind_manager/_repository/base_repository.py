@@ -295,11 +295,12 @@ class BaseRepository(Generic[MODEL], ABC):
         :return: The filtered query
         """
 
-        _offset = max((page - 1) * items_per_page, 0)
+        _limit = self._sanitised_query_limit(items_per_page)
+        # From the capped size: the requested one would skip rows between pages
+        _offset = max((page - 1) * _limit, 0)
         if _offset > 0:
             stmt = stmt.offset(_offset)
 
-        _limit = self._sanitised_query_limit(items_per_page)
         stmt = stmt.limit(_limit)
 
         return stmt
