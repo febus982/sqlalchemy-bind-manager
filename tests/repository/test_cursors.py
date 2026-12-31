@@ -14,6 +14,7 @@ from sqlalchemy_bind_manager._repository.cursors.codecs import (
     CursorPosition,
     LooseCursorCodec,
     StrictCursorCodec,
+    to_text,
 )
 from sqlalchemy_bind_manager.exceptions import InvalidConfigError, InvalidCursorError
 
@@ -77,8 +78,19 @@ def test_uuid_subclass(codec):
     assert value == UUID(int=5)
 
 
+unsupported = pytest.mark.parametrize(
+    "value", [1.5, b"a", Color.RED, TextColor.RED, object()]
+)
+
+
+@unsupported
+def test_unsupported_type_has_no_text(value):
+    with pytest.raises(InvalidConfigError, match=type(value).__name__):
+        to_text(value)
+
+
 @both_codecs
-@pytest.mark.parametrize("value", [1.5, b"a", Color.RED, TextColor.RED, object()])
+@unsupported
 def test_unsupported_type(codec, value):
     with pytest.raises(InvalidConfigError) as error:
         codec.encode(CursorPosition(values=(value,), query="abc"))

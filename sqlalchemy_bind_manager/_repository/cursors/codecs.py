@@ -108,23 +108,25 @@ _PARSERS: dict[str, Callable[[str], Any]] = {
 }
 
 
-def to_text(value: object) -> tuple[str, str] | None:
+def to_text(value: object) -> tuple[str, str]:
     """
     :param value: a value of a row or of a filter
-    :return: the kind of the value and its text, the same in every process, or
-        None if its type is not supported
+    :return: the kind of the value and its text, the same in every process
+    :raises InvalidConfigError: if its type is not supported
     """
-    if isinstance(value, Enum):
-        # Enum columns are supported, but their members don't get here:
-        # `CursorPagination` first converts them to the text that the database
-        # stores, or to their position, because only the column knows them. The
-        # others are refused: they would be decoded as their value, and not as the
-        # member
-        return None
-    for value_type, kind, convert in _KINDS:
-        if isinstance(value, value_type):
-            return kind, convert(value)
-    return None
+    # Enum columns are supported, but their members don't get here:
+    # `CursorPagination` first converts them to the text that the database stores,
+    # or to their position, because only the column knows them. The others are
+    # refused: they would be decoded as their value, and not as the member
+    if not isinstance(value, Enum):
+        for value_type, kind, convert in _KINDS:
+            if isinstance(value, value_type):
+                return kind, convert(value)
+    raise InvalidConfigError(
+        f"Cursors can't contain values of type `{type(value).__name__}`."
+        " Order by other columns, or set a codec that supports it as"
+        " `_cursor_codec` of the repository."
+    )
 
 
 class LooseCursorCodec:
@@ -179,17 +181,7 @@ class LooseCursorCodec:
         :return: what the cursor contains
         :raises InvalidConfigError: if the type of a value is not supported
         """
-        pairs = []
-        for value in position.values:
-            pair = to_text(value)
-            if pair is None:
-                raise InvalidConfigError(
-                    f"Cursors can't contain values of type `{type(value).__name__}`."
-                    " Order by other columns, or set a codec that supports it as"
-                    " `_cursor_codec` of the repository."
-                )
-            pairs.append(pair)
-        return {"v": pairs}
+        return {"v": [to_text(value) for value in position.values]}
 
     @classmethod
     def _from_content(cls, content: Any) -> CursorPosition:

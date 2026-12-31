@@ -26,6 +26,8 @@ from decimal import Context, Decimal
 from enum import Enum
 from typing import Any, Literal
 
+from sqlalchemy_bind_manager.exceptions import InvalidConfigError
+
 from .codecs import to_text
 
 Order = tuple[tuple[str, Literal["asc", "desc"]], ...]
@@ -73,4 +75,7 @@ def _filter_text(value: object) -> tuple[str, ...]:
     elif isinstance(value, Decimal) and value.is_finite():
         # As precise as the value, or it would be rounded
         value = value.normalize(Context(prec=len(value.as_tuple().digits)))
-    return to_text(value) or ()
+    try:
+        return to_text(value)
+    except InvalidConfigError:
+        return ()  # A filter can have any type, also those cursors can't contain
