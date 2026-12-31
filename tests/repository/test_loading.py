@@ -290,7 +290,8 @@ def test_hint_is_followed(engine, lazy, name, hint):
         assert queries == (1 if hint == "joined" else 2)
 
 
-class Strategy(str, Enum):  # noqa: UP042  its str() is not the value
+# Not a StrEnum: users can have this kind too, and its str() is not the value
+class Strategy(str, Enum):  # noqa: UP042
     JOINED = "joined"
     SELECTIN = "selectin"
 
