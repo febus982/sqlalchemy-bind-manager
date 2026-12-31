@@ -5,12 +5,14 @@ them in sync.
 """
 
 import asyncio
+import hashlib
+import hmac
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from datetime import datetime
 from typing import Protocol
 
-from sqlalchemy import ForeignKey, func, update
+from sqlalchemy import ForeignKey, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -21,9 +23,13 @@ from sqlalchemy.orm import (
 )
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager
+from sqlalchemy_bind_manager.exceptions import InvalidCursorError
 from sqlalchemy_bind_manager.repository import (
+    CursorPosition,
+    LooseCursorCodec,
     SQLAlchemyAsyncRepository,
     SQLAlchemyAsyncRepositoryInterface,
+    StrictCursorCodec,
 )
 from sqlalchemy_bind_manager.uow import (
     AsyncUnitOfWork,
@@ -123,6 +129,76 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
         order.status = "archived"
         async with self._use_session() as session:
             await session.flush()
+
+
+class SignedCursorCodec:
+    key = b"from the settings"
+
+    @classmethod
+    def _sign(cls, cursor: str) -> str:
+        return hmac.new(cls.key, cursor.encode(), hashlib.sha256).hexdigest()
+
+    @classmethod
+    def encode(cls, position: CursorPosition) -> str:
+        cursor = StrictCursorCodec.encode(position)
+        return f"{cursor}.{cls._sign(cursor)}"
+
+    @classmethod
+    def decode(cls, cursor: str) -> CursorPosition:
+        content, _, signature = cursor.partition(".")
+        if not hmac.compare_digest(signature.encode(), cls._sign(content).encode()):
+            raise InvalidCursorError("The signature of the cursor is wrong.")
+        return StrictCursorCodec.decode(content)
+
+
+class SignedOrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
+    _model = OrderModel
+    _cursor_codec = SignedCursorCodec
+
+
+class LooseBookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+    _cursor_codec = LooseCursorCodec
+
+    async def titles_after(self, cursor: str | None) -> list[str]:
+        stmt = self._cursor_paginated_query(
+            select(BookModel), cursor, order_by=["title"]
+        )
+        async with self._use_session() as session:
+            rows = (await session.execute(stmt)).unique()
+            books = [book for book, is_other_side in rows if not is_other_side]
+        return [book.title for book in books]
+
+
+# docs/repository/usage.md
+async def read_cursor_pages(sa_manager: SQLAlchemyBindManager) -> list[list[str]]:
+    """Runs the examples of cursor pages, and returns the titles of each one."""
+    bind = sa_manager.get_async_bind()
+    books = LooseBookRepository(bind=bind)
+    await books.save_many([BookModel(title=title) for title in ("b", "a", "b")])
+    pages = []
+    page = await books.cursor_paginated_find(2, order_by=["title"])
+    pages.append([book.title for book in page.items])
+    end = page.page_info.end_cursor
+    page = await books.cursor_paginated_find(2, end, order_by=["title"])
+    pages.append([book.title for book in page.items])
+    start = page.page_info.start_cursor
+    page = await books.cursor_paginated_find(
+        2, start, find_before_cursor=True, order_by=["title"]
+    )
+    pages.append([book.title for book in page.items])
+    pages.append(await books.titles_after(end))
+
+    orders = SignedOrderRepository(bind=bind)
+    await orders.save_many([OrderModel(book_id=1), OrderModel(book_id=2)])
+    signed = (await orders.cursor_paginated_find(1)).page_info.end_cursor
+    assert signed is not None
+    assert len((await orders.cursor_paginated_find(1, signed)).items) == 1
+    try:
+        await orders.cursor_paginated_find(1, signed[:-1])
+    except InvalidCursorError:
+        return pages
+    raise AssertionError("A cursor with a wrong signature was accepted")
 
 
 class BookRepositoryInterface(SQLAlchemyAsyncRepositoryInterface[BookModel], Protocol):

@@ -80,12 +80,10 @@ To commit each batch on its own, or when the work on a batch is slow, use `curso
 transaction for each page:
 
 ```python
-from sqlalchemy_bind_manager.repository import CursorReference
-
-cursor: CursorReference[int] | None = None  # the type of the column
+cursor: str | None = None
 while True:
     async with uow.transaction() as active_uow:
-        page = await active_uow.books.cursor_paginated_find(50, cursor_reference=cursor)
+        page = await active_uow.books.cursor_paginated_find(50, cursor)
         for book in page.items:
             book.title = book.title.strip()
     cursor = page.page_info.end_cursor  # store it, to resume from here after a failure
@@ -96,7 +94,7 @@ while True:
 When the work on each page is slow, read the page in a read-only transaction, do the work after the block, and save the
 results in a second transaction, as in [Keep transactions short](uow.md#keep-transactions-short).
 
-The cursor must be on a unique column, like the primary key used here: with repeated values, some models are skipped.
+The models are read in the order of the primary key, unless you pass `order_by`, see [Cursor pages](usage.md#cursor-pages).
 Pages have at most 50 models, unless you change the [maximum query limit](usage.md#maximum-query-limit).
 
 ## While a stream is open

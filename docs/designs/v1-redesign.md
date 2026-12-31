@@ -453,7 +453,7 @@ So `"author.awards"` joins the author, then selects the awards of all the author
   and keeps its unsaved changes. The identifiers are those `session.get()` accepts, composite keys included.
 - A relationship that is already loaded is not refreshed.
 - `cursor_paginated_find()` finds the page in a subquery, then selects the models by joining it on every
-  primary key column, ordered by the cursor column. Selecting an alias of the model, as before, drops
+  primary key column, in the order of the page. Selecting an alias of the model, as before, drops
   the loader options with no error. The change is in `_cursor_paginated_query()`, so custom methods can
   add options to its result too.
 - Counts ignore `load`. Pages keep their size, because collections are never joined unless the mapping
@@ -524,18 +524,10 @@ The nullable columns of the key are compared with `is_not_distinct_from()`, and 
 counts as nullable, because these return a `NULL` also for columns that can't be `NULL` in their table. A row
 whose key is all `NULL` is left out of the page, because SQLAlchemy has no model for it.
 
-`cursor_paginated_find()` without a cursor still refuses composite keys with a `NotImplementedError`,
-because a `CursorReference` has a single column: continuing after `order_id = 7` would skip the other lines of
-order 7. The error says to pass a `CursorReference` on a unique column. For the first page, its value is
-one lower than all the values in the column. This is temporary:
-[#186](https://github.com/febus982/sqlalchemy-bind-manager/issues/186) replaces cursor references with
-opaque cursors that hold every ordering column.
-
 `get_model_pk_names()` is the only function that reads the key of a model. `_model_pk()` keeps returning
 one name, because custom repositories use it as a string, and refuses composite keys.
 
-Out of scope: opaque cursors, `order_by` in cursor pages, and splitting a long list of identifiers into
-several queries.
+Out of scope: splitting a long list of identifiers into several queries.
 
 The queries are tested on SQLite, PostgreSQL and MySQL, on sync and async repositories, with and without
 `load`. The rows with a `NULL` in the key are tested on SQLite, because PostgreSQL and MySQL refuse them in
@@ -558,13 +550,66 @@ With two keys, all three databases use the index of the primary key for `tuple_(
 with a composite key doesn't work on databases without row values.
 ///
 
-/// details | Why not support composite keys in cursors now?
+#### Cursor pages
+
+`cursor_paginated_find()` accepts any `order_by`, and its cursors are strings
+([#186](https://github.com/febus982/sqlalchemy-bind-manager/issues/186)). v0 used a `CursorReference`, one column and one value:
+repeated values skipped rows with no error, and composite keys didn't fit.
+
+```python
+page = await active_uow.books.cursor_paginated_find(50, order_by=["created_at"])
+end = page.page_info.end_cursor
+page = await active_uow.books.cursor_paginated_find(50, end, order_by=["created_at"])
+```
+
+- The order is `order_by`, followed by the primary key columns it doesn't name, in the direction of its last column, so
+  that an index on `(created_at, id)` can be read backwards. Every position is then unique.
+- A cursor holds the values of the row in these columns, and a hash of the model name, `search_params` and the order. If the
+  hash is not the one of the call, `InvalidCursorError` is raised before any query. The order and the filters always
+  come from the call: a cursor can come from a client, who could otherwise sort by any column.
+- Filters whose type has no text that is the same in every process are hashed by name only. A changed value is not
+  noticed, but a valid cursor is never refused.
+- The database says on which side of the cursor each row is, with a second column in the query. Comparing the values in
+  Python was wrong when the database compares text in another way, such as MySQL, which ignores the case.
+- The codec that translates a position to a string is a class in `_cursor_codec`, with no instances.
+  `StrictCursorCodec` is the default. `LooseCursorCodec` has no hash, to change the filters between pages. An
+  application can write its own, to sign cursors or support other types.
+
+The rows after `(1, 2)` are `a >= 1 AND (a > 1 OR a = 1 AND b > 2)`. The first condition is redundant, but without it SQLite
+and PostgreSQL read the index from its start.
+
+`NULL` is sorted as the database does, as in `find()`: the lowest value on SQLite, MySQL, MariaDB and SQL Server, the highest on
+PostgreSQL and Oracle. The conditions follow the dialect. On an unknown one, the query sorts `NULL` last itself, which can't use an index.
+
+/// details | Why not another design?
     type: tip
 
 | Alternative | Why not |
 |---|---|
-| Several columns in `CursorReference` | It changes the type of a public class, and #186 would change it again |
-| Opaque cursors in the same change | They change the pagination of every model, not only of those with a composite key |
+| The order in the cursor, instead of a hash | It reveals the names of the columns, and doesn't notice changed filters |
+| Only the values, for every repository | Changing the sorting returns wrong pages with no error |
+| A hash of the SQL | A new column in the model, or a new version of SQLAlchemy, would refuse the cursors clients hold |
+| `(a, b) > (1, 2)` | MySQL reads the index from its start, and it can't mix directions |
+| `NULL` always last | The database has to sort the rows on every page |
+| Refusing nullable columns | In models mapped to a view, every column can be `NULL` |
+///
+
+/// details | How fast are the pages?
+    type: tip
+
+Median time of a page of 50 models, with its previous row, far from both ends of 200,000 rows with an index on the ordering
+columns. The slowest of a page forwards and one backwards, on local containers:
+
+| Order | SQLite | PostgreSQL 17 | MySQL 8.4 |
+|---|---|---|---|
+| A column that can't be `NULL` | 0.2 ms | 2.6 ms | 5.7 ms |
+| Two columns in different directions | 0.2 ms | 1.5 ms | 91 ms |
+| A nullable column | 87 ms | 8.4 ms | 9.5 ms |
+
+Only the first row, and the second on SQLite and PostgreSQL, don't depend on the size of the table. The slow part is finding the
+row on the other side of the cursor: SQLite sorts all the rows before it when they can be `NULL`, and MySQL doesn't stop at the first
+one with mixed directions. Splitting the query in two avoids it for `NULL`, and was left out because the SQL is more complex: the
+documentation recommends columns that can't be `NULL`.
 ///
 
 #### Repositories built with a bind
@@ -1355,7 +1400,7 @@ in the meantime, depending on the isolation level.
 
 A stream keeps its transaction and its connection until it ends. When each batch is slow to process,
 or must be committed on its own, or the work must resume after a failure, use
-`cursor_paginated_find()` on a unique column, with a transaction for each page.
+`cursor_paginated_find()`, with a transaction for each page.
 ///
 
 ## Breaking changes

@@ -150,7 +150,7 @@ The repositories provide methods for common use cases:
 * `delete` and `delete_many`: Delete models
 * `find`: Search for a list of models (basically an adapter for SELECT queries)
 * `paginated_find`: Search for a list of models, with pagination support
-* `cursor_paginated_find`: Search for a list of models, with cursor based pagination support
+* `cursor_paginated_find`: Search for a list of models, with cursor based pagination support, in any order
 
 A repository can also be built with a bind, `BookRepository(bind=sa_manager.get_sync_bind())`, to run each call
 in a transaction of its own. See

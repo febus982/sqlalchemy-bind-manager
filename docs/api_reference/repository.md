@@ -9,4 +9,7 @@
       - PageInfo
       - CursorPaginatedResult
       - CursorPageInfo
-      - CursorReference
+      - CursorPosition
+      - CursorCodec
+      - StrictCursorCodec
+      - LooseCursorCodec
