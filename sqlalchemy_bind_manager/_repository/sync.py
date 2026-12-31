@@ -21,7 +21,7 @@
 import copy
 import functools
 import inspect
-from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from typing import (
     Any,
@@ -143,7 +143,7 @@ class SQLAlchemyRepository(
         return function
 
     @contextmanager
-    def _use_session(self) -> Iterator[Session]:
+    def _use_session(self) -> Generator[Session, None, None]:
         """
         Lends the session of the transaction for one operation: the
         transaction is marked as in use, and released when the block ends.
@@ -175,7 +175,7 @@ class SQLAlchemyRepository(
                 yield session
 
     @contextmanager
-    def _bound_to(self, uow: UnitOfWork) -> Iterator[Self]:
+    def _bound_to(self, uow: UnitOfWork) -> Generator[Self, None, None]:
         """
         :param uow: the unit of work to open the transaction of
         :return: a context manager that yields a copy of the repository

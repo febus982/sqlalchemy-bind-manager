@@ -21,7 +21,7 @@
 import copy
 import functools
 import inspect
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable, Mapping
+from collections.abc import AsyncGenerator, Callable, Iterable, Mapping
 from contextlib import aclosing, asynccontextmanager
 from typing import (
     Any,
@@ -150,7 +150,7 @@ class SQLAlchemyAsyncRepository(
         return coroutine
 
     @asynccontextmanager
-    async def _use_session(self) -> AsyncIterator[AsyncSession]:
+    async def _use_session(self) -> AsyncGenerator[AsyncSession, None]:
         """
         Lends the session of the transaction for one operation: the
         transaction is marked as in use, and released when the block ends.
@@ -182,7 +182,7 @@ class SQLAlchemyAsyncRepository(
                 yield session
 
     @asynccontextmanager
-    async def _bound_to(self, uow: AsyncUnitOfWork) -> AsyncIterator[Self]:
+    async def _bound_to(self, uow: AsyncUnitOfWork) -> AsyncGenerator[Self, None]:
         """
         :param uow: the unit of work to open the transaction of
         :return: a context manager that yields a copy of the repository

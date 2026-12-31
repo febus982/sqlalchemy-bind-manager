@@ -20,7 +20,7 @@
 
 import asyncio
 import inspect
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Self
 
@@ -42,7 +42,7 @@ from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
 @asynccontextmanager
 async def _closing(
     session: AsyncSession, is_last: Callable[[], bool]
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None, None]:
     """
     Closes the session when the block ends, if `is_last()`. A close error is
     added to the error of the block as a note, so it can't replace it.
@@ -80,7 +80,9 @@ class AsyncUnitOfWork(
     _is_async = True
 
     @asynccontextmanager
-    async def transaction(self, *, read_only: bool = False) -> AsyncIterator[Self]:
+    async def transaction(
+        self, *, read_only: bool = False
+    ) -> AsyncGenerator[Self, None]:
         """
         Runs a transaction with its own session.
 
@@ -126,7 +128,7 @@ class AsyncUnitOfWork(
                     await result
 
     @asynccontextmanager
-    async def use_session(self) -> AsyncIterator[AsyncSession]:
+    async def use_session(self) -> AsyncGenerator[AsyncSession, None]:
         """
         Yields the session of the active transaction for one operation, under
         the concurrency guard: repositories use it, and so does raw SQL. The
@@ -148,7 +150,7 @@ class AsyncUnitOfWork(
             yield session
 
     @asynccontextmanager
-    async def savepoint(self) -> AsyncIterator[None]:
+    async def savepoint(self) -> AsyncGenerator[None, None]:
         """
         Runs a block in a savepoint, so a failure undoes only its changes.
 
