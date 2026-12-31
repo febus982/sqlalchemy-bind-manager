@@ -344,7 +344,7 @@ class BaseRepository(Generic[MODEL], ABC):
     def _build_cursor_page(
         self,
         rows: Iterable[Any],
-        total_items_count: int,
+        total_items_count: int | None,
         cursor: str | None,
         find_before_cursor: bool = False,
         items_per_page: int = _max_query_limit,
@@ -356,7 +356,8 @@ class BaseRepository(Generic[MODEL], ABC):
         parameters as they were passed to it.
 
         :param rows: every row of the query, each model only once
-        :param total_items_count: the number of models in all the pages
+        :param total_items_count: the number of models in all the pages, or None if
+            they were not counted
         :param cursor: The cursor of a row, or None for the first page
         :param find_before_cursor: If True the page is before the cursor
         :param items_per_page: Number of models to retrieve

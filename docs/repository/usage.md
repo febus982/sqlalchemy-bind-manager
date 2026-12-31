@@ -104,12 +104,19 @@ async with uow.transaction(read_only=True) as active_uow:
     )
 ```
 
+**Each page also counts all the models**, for `page_info.total_items`. In a large table this query is much slower than the
+page. If you only need to know whether there is another page, turn it off, and `total_items` is `None`:
+
+```python
+page = await active_uow.books.cursor_paginated_find(50, count_total=False)
+```
+
 The items are always in the order you ask for, also with `find_before_cursor=True`. `has_next_page` and
 `has_previous_page` tell when to stop. No row is skipped if the values of a column repeat, because the primary key is
 always added to the order, in the direction of the last column.
 
-A cursor belongs to its query. Repeat the same `search_params` and `order_by` in each call: the page size, the direction
-and `load` can change. Otherwise the call raises `InvalidCursorError` before any query runs, as it does for a malformed
+A cursor belongs to its query. Repeat the same `search_params` and `order_by` in each call: the page size, the direction,
+`load` and `count_total` can change. Otherwise the call raises `InvalidCursorError` before any query runs, as it does for a malformed
 cursor. A changed filter is noticed if its value is a `None`, `bool`, `int`, `float`, `str`, `UUID`, `date`, `datetime`, `time`,
 `Decimal` or enum. For other types, only a changed name is. If the cursors come from the clients of an API, answer with a client error, such as HTTP 400.
 

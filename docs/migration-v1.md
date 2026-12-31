@@ -532,13 +532,15 @@ previous = active_uow.books.cursor_paginated_find(
   The cursors that clients received from v0 are refused.
 * **Repeat `search_params` and `order_by` with each cursor.** A cursor made for another query raises `InvalidCursorError`. To
   change the filters between pages, see [Change how cursors are encoded](repository/custom.md#change-how-cursors-are-encoded).
+* **The count is optional.** Pass `count_total=False` to skip it. `total_items` is then `None`, so its type is now
+  `int | None`: type checkers can ask you to check it.
 * **Pages can't start from a value of your choice**, such as `CursorReference(column="id", value=123)`. Write a
   [custom method](repository/custom.md) with the condition you need, such as `BookModel.id > 123`.
 * **Custom methods:** `_cursor_paginated_query()` takes the cursor string, `find_before_cursor`, and `order_by`. Its result has
   more columns than the model: pass its rows to `_build_cursor_page()`, which returns the page with its cursors. See
   [Add cursor pages to a query](repository/custom.md#add-cursor-pages-to-a-query).
 * **Overrides and implementations of the interfaces** need the new arguments of `cursor_paginated_find()`: `cursor`,
-  `find_before_cursor`, `search_params` and `order_by`, in this order.
+  `find_before_cursor`, `search_params` and `order_by`, in this order, and the keyword `count_total`.
 
 ### Check the type of identifiers
 

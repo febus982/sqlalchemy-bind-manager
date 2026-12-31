@@ -491,6 +491,7 @@ class SQLAlchemyAsyncRepository(
         order_by: ORDER_BY | None = None,
         *,
         load: Iterable[str] | None = None,
+        count_total: bool = True,
     ) -> CursorPaginatedResult[MODEL]:
         """Find models using filters and cursor based pagination. Returned results
         do include pagination metadata.
@@ -523,6 +524,9 @@ class SQLAlchemyAsyncRepository(
             some of their pages are slower
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
+        :param count_total: If False, the models in all the pages are not counted,
+            and `total_items` is None. The count is a query on each page, slower
+            than the page itself in a large table
         :return: A collection of models
         :raises InvalidCursorError: if the cursor is malformed, or was made with
             another model, `search_params` or `order_by`
@@ -549,7 +553,9 @@ class SQLAlchemyAsyncRepository(
         )
 
         async with self._use_session() as session:
-            total_items_count = (await session.execute(count_stmt)).scalar() or 0
+            total_items_count = None
+            if count_total:
+                total_items_count = (await session.execute(count_stmt)).scalar() or 0
             result = await session.execute(paginated_stmt.options(*options))
             # By model: the other columns can have values that can't be hashed
             rows = result.unique(lambda row: id(row[0])).all()

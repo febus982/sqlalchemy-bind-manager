@@ -185,6 +185,7 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
 * Pass the same `cursor`, `find_before_cursor`, `items_per_page`, `order_by` and `search_params` to both methods.
 * The methods can't see the filters of the query. Describe them in `search_params`, or a cursor made with other filters is
   not refused. It can have any names and values, and doesn't filter the query.
+* If you don't need the total, skip the count and pass `None` instead.
 
 The first column of the query is the model. It can return two models more than the page, which tell if there are other
 pages, so don't use its rows as the page.

@@ -215,13 +215,14 @@ class CursorPagination(Generic[MODEL]):
     def build_page(
         self,
         rows: Iterable[Any],
-        total_items_count: int,
+        total_items_count: int | None,
         items_per_page: int,
         find_before_cursor: bool,
     ) -> CursorPaginatedResult[MODEL]:
         """
         :param rows: every row of `page_query()`, each model only once
-        :param total_items_count: the number of models in all the pages
+        :param total_items_count: the number of models in all the pages, or None if
+            they were not counted
         :param items_per_page: the maximum number of models in the page
         :param find_before_cursor: True if the page is before a cursor
         :return: the page, with its cursors

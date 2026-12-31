@@ -75,8 +75,8 @@ class CursorPageInfo(BaseModel):
 
     items_per_page: int
     """The maximum number of items in a page."""
-    total_items: int
-    """The total items in all the pages."""
+    total_items: int | None
+    """The total items in all the pages, or None if they were not counted."""
     has_next_page: bool = False
     """True if there is a next page."""
     has_previous_page: bool = False

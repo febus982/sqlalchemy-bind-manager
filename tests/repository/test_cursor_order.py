@@ -483,6 +483,21 @@ async def test_counting_does_not_sort(make_repo, queries, sync_async_wrapper):
     assert "ORDER BY" in models
 
 
+async def test_the_count_is_optional(make_repo, queries, sync_async_wrapper):
+    repo, call = make_repo(), sync_async_wrapper
+    page = await call(repo.cursor_paginated_find(3, count_total=False))
+    end = page.page_info.end_cursor
+    # It can change between pages
+    next_page = await call(repo.cursor_paginated_find(3, end, count_total=False))
+    assert [ids(page.items), ids(next_page.items)] == [[1, 2, 3], [4, 5, 6]]
+    assert page.page_info.total_items is next_page.page_info.total_items is None
+    assert next_page.page_info.has_next_page and next_page.page_info.has_previous_page
+    assert len(queries) == 2
+    assert not any("count(" in query for query in queries)
+    page = await call(repo.cursor_paginated_find(3, end))
+    assert page.page_info.total_items == 7
+
+
 async def test_deferred_column(make_repo, queries, sync_async_wrapper):
     """It is loaded with the page, because the cursor needs it."""
     repo = make_repo()

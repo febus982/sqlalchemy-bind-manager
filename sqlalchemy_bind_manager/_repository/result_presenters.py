@@ -35,7 +35,7 @@ class CursorPaginatedResultPresenter:
     @staticmethod
     def build_result(
         rows: Sequence[tuple[MODEL, bool, tuple[Any, ...]]],
-        total_items_count: int,
+        total_items_count: int | None,
         items_per_page: int,
         find_before_cursor: bool,
         encode_cursor: Callable[[tuple[Any, ...]], str],
@@ -48,7 +48,8 @@ class CursorPaginatedResultPresenter:
             side of the cursor, so not in the page, and the values of its position.
             There can be a model more than the page needs, which tells that there
             is another page
-        :param total_items_count: the number of models in all the pages
+        :param total_items_count: the number of models in all the pages, or None if
+            they were not counted
         :param items_per_page: the maximum number of models in the page
         :param find_before_cursor: True if the page is before a cursor
         :param encode_cursor: returns the cursor of a position
