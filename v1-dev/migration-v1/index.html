@@ -2151,7 +2151,8 @@ same transaction. A custom method must not <code>yield</code> inside it. To read
 </code></pre></div>
 <p>If most callers need the relationship, define eager loading in the model instead, such as
 <code>relationship(lazy="joined")</code>. This is the recommended way, because <code>load=</code> makes a best effort decision on how to load
-a relationship that has no eager mapping.</p>
+a relationship that has no eager mapping, unless the model
+<a href="../repository/relationships/#choose-how-load-loads-a-relationship">says how</a>.</p>
 <p><code>self._model_pk()</code> now returns the name of the attribute in the model, not of the column in the table. They differ only
 in models that rename their key, such as <code>number: Mapped[int] = mapped_column("id", primary_key=True)</code>. There, use the
 result with <code>getattr(self._model, ...)</code>, and not in SQL text. <code>get_many()</code>, and <code>cursor_paginated_find()</code> without a

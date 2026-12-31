@@ -2458,7 +2458,7 @@ and in their interfaces. A dot loads a relationship of a related model.</p>
 <p>The caller says which data it needs, and the repository decides how to fetch it. Callers and
 interfaces contain no SQLAlchemy types, as with <code>search_params</code> and <code>order_by</code>, so a repository that
 doesn't use SQLAlchemy can implement the same interface.</p>
-<p>The mapping decides the strategy, separately for each name in a path:</p>
+<p>The model decides the strategy, separately for each name in a path. The first row that matches applies:</p>
 <table>
 <thead>
 <tr>
@@ -2467,6 +2467,14 @@ doesn't use SQLAlchemy can implement the same interface.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>lazy="dynamic"</code> or <code>"write_only"</code></td>
+<td>none: it raises <code>InvalidConfigError</code>, because SQLAlchemy can't load them eagerly</td>
+</tr>
+<tr>
+<td><code>info={"bind_manager.load_strategy": ...}</code></td>
+<td>the one it says, <code>"joined"</code> or <code>"selectin"</code>. Any other value raises <code>InvalidConfigError</code></td>
+</tr>
 <tr>
 <td><code>lazy="joined"</code>, <code>"selectin"</code> or <code>"subquery"</code></td>
 <td>the one of the mapping</td>
@@ -2479,20 +2487,28 @@ doesn't use SQLAlchemy can implement the same interface.</p>
 <td>the same, to a collection, or to a single object that has the foreign key</td>
 <td><code>selectinload()</code></td>
 </tr>
-<tr>
-<td><code>lazy="dynamic"</code> or <code>"write_only"</code></td>
-<td>none: it raises <code>InvalidConfigError</code>, because SQLAlchemy can't load them eagerly</td>
-</tr>
 </tbody>
 </table>
+<p><code>lazy=</code> says both when a relationship is loaded and how, so it can't express "join it, but only when asked".
+<code>"bind_manager.load_strategy"</code> says only how <code>load</code> loads it. SQLAlchemy ignores <code>info</code>, so plain queries don't change.</p>
+<ul>
+<li>The key has a prefix because <code>info</code> is shared with the application and other libraries, and unknown values raise.</li>
+<li>It is a plain dictionary key, not a function of this library, so that models don't have to import it. The cost is that
+  a misspelled key is ignored: the best effort applies, which can cost a query but loads the right data.</li>
+<li>It wins over an eager mapping, so that it always means the same: the mapping is for the other queries.</li>
+<li><code>"joined"</code> is trusted. If several rows match a single object, pages miss models and <code>stream_find()</code> repeats
+  them, as with <code>lazy="joined"</code>.</li>
+</ul>
 <p>An eager mapping is still named in the query, because SQLAlchemy ignores it when it leads back to a model
 already in the path: a <code>parent</code> of the same class, or the <code>books</code> of a book's author.</p>
 <p>A single object that has the foreign key, <code>uselist=False</code>, is not joined, because several rows can match
 it, such as the latest order of a customer. The join would repeat the customer, and push others out of
-the page. A real one-to-one relationship read from that side costs one more query.</p>
-<p>Without an eager mapping, the choice is a best effort: the repository sees which side has the foreign
+the page. A real one-to-one relationship read from that side costs one more query, unless the model says
+<code>"joined"</code>.</p>
+<p>Without either, the choice is a best effort: the repository sees which side has the foreign
 key, not how many rows match or how large they are. The documentation recommends defining eager loading
-in the relationship, and <code>load</code> for what only some callers need.</p>
+in the relationship, and <code>load</code> for what only some callers need, with <code>"bind_manager.load_strategy"</code> where the best
+effort isn't the best choice.</p>
 <p><code>"immediate"</code> is not kept, because it takes an object already in the session as it is: for
 <code>"author.publisher"</code>, it would skip the publisher with no error.</p>
 <p>So <code>"author.awards"</code> joins the author, then selects the awards of all the authors with one more query.</p>
@@ -2510,11 +2526,12 @@ in the relationship, and <code>load</code> for what only some callers need.</p>
   the loader options with no error. The change is in <code>_cursor_paginated_query()</code>, so custom methods can
   add options to its result too.</li>
 <li>Counts ignore <code>load</code>. Pages keep their size, because collections are never joined unless the mapping
-  asks for it.</li>
+  or <code>"bind_manager.load_strategy"</code> asks for it, and then the page is limited in a subquery.</li>
 <li>Every read that runs a query, except the streaming ones, calls <code>unique()</code> on the result. Without it, a
   model with a collection mapped as <code>lazy="joined"</code> can't be read at all by <code>get_many()</code>, <code>find()</code> and
   the paginated methods, with or without <code>load</code>.</li>
-<li><code>stream_find()</code> still refuses collections mapped as <code>lazy="joined"</code>. Everything <code>load</code> chooses by
+<li><code>stream_find()</code> still refuses collections mapped as <code>lazy="joined"</code>, or joined by
+  <code>"bind_manager.load_strategy"</code>. Everything <code>load</code> chooses by
   itself can be streamed.</li>
 </ul>
 <p>Out of scope, for a <a href="#extending-the-repository">custom method</a> with the loader options it needs: another
@@ -2583,8 +2600,7 @@ main query:</p>
 </table>
 <p>Joining an object the model has a foreign key to saves a query and adds no rows. Joining collections multiplies the rows, and
 can't be streamed. A join is worse for a large object shared by many rows, because its columns are sent
-again with each one: use a custom method there. <code>lazy=</code> can't express "join it, but only when asked",
-because it applies to every query.</p>
+again with each one: set <code>"bind_manager.load_strategy"</code> to <code>"selectin"</code> there.</p>
 </details>
 <h4 id="composite-primary-keys">Composite primary keys</h4>
 <p><code>get()</code> accepts composite keys, so <code>get_many()</code> accepts the same identifiers: a value, a tuple in the order

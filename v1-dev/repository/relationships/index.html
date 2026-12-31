@@ -688,6 +688,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#choose-how-load-loads-a-relationship" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose how load= loads a relationship
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#how-load-chooses" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1348,6 +1359,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#choose-how-load-loads-a-relationship" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose how load= loads a relationship
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#how-load-chooses" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1482,8 +1504,8 @@ when they are read, and by then the transaction may have ended.</p>
 <ul>
 <li><strong>Define eager loading in the relationship.</strong> This is the recommended way: you know your data, so you choose how to
   load it, once, in the model.</li>
-<li><strong>Use <code>load=</code> for the relationships that only some callers need.</strong> The repository then makes a best effort decision on
-  how to load them.</li>
+<li><strong>Use <code>load=</code> for the relationships that only some callers need.</strong> The model can
+  <a href="#choose-how-load-loads-a-relationship">say how to load them</a>. Otherwise, the repository makes a best effort decision.</li>
 </ul>
 <h2 id="define-eager-loading-in-the-relationship">Define eager loading in the relationship</h2>
 <p>Set <code>lazy</code> to the strategy that fits the relationship:</p>
@@ -1540,7 +1562,7 @@ need them.</p>
 </tr>
 <tr>
 <td>any of them, needed only sometimes</td>
-<td>the default, or <code>lazy="raise"</code></td>
+<td>the default, or <code>lazy="raise"</code>, with a <a href="#choose-how-load-loads-a-relationship">hint for <code>load=</code></a> if its choice isn't the best</td>
 <td>name it in <a href="#load-more-with-load"><code>load=</code></a></td>
 </tr>
 </tbody>
@@ -1637,12 +1659,89 @@ sends it again with each book. Map it with <code>lazy="selectin"</code>.</p>
 <li>The calling code doesn't need to know what kind of relationship it is, or that SQLAlchemy loads it.</li>
 <li>It works the same with synchronous and asynchronous repositories, with a unit of work or a bind.</li>
 </ul>
-<h3 id="how-load-chooses">How <code>load=</code> chooses</h3>
-<p>If the mapping is eager, <code>load=</code> follows it. Otherwise it makes a best effort decision:</p>
+<h3 id="choose-how-load-loads-a-relationship">Choose how <code>load=</code> loads a relationship</h3>
+<p>An eager mapping loads the relationship in every query. To load it only when <code>load=</code> names it, and still choose how,
+keep the default mapping and set <code>"bind_manager.load_strategy"</code> in the <code>info</code> of the relationship:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ProfileModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
+    <span class="n">__tablename__</span> <span class="o">=</span> <span class="s2">"profiles"</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">mapped_column</span><span class="p">(</span><span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">user_id</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">mapped_column</span><span class="p">(</span><span class="n">ForeignKey</span><span class="p">(</span><span class="s2">"users.id"</span><span class="p">),</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">UserModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span>
+    <span class="n">__tablename__</span> <span class="o">=</span> <span class="s2">"users"</span>
+
+    <span class="nb">id</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">mapped_column</span><span class="p">(</span><span class="n">primary_key</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="n">Mapped</span><span class="p">[</span><span class="n">ProfileModel</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="n">relationship</span><span class="p">(</span>
+        <span class="n">info</span><span class="o">=</span><span class="p">{</span><span class="s2">"bind_manager.load_strategy"</span><span class="p">:</span> <span class="s2">"joined"</span><span class="p">}</span>
+    <span class="p">)</span>
+</code></pre></div>
 <table>
 <thead>
 <tr>
-<th>Relationship without an eager mapping</th>
+<th>Mapping of <code>profile</code></th>
+<th>Query without <code>load=</code></th>
+<th>With <code>load=["profile"]</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>relationship()</code></td>
+<td>not loaded</td>
+<td>one more query</td>
+</tr>
+<tr>
+<td><code>relationship(lazy="joined")</code></td>
+<td>joined</td>
+<td>joined</td>
+</tr>
+<tr>
+<td><code>relationship(info={"bind_manager.load_strategy": "joined"})</code></td>
+<td>not loaded</td>
+<td>joined</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>What <code>load=</code> does</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"joined"</code></td>
+<td>joins it to the query</td>
+<td>a one-to-one whose foreign key is unique in the other model, or <a href="#the-latest-one-of-many">the latest one of many</a></td>
+</tr>
+<tr>
+<td><code>"selectin"</code></td>
+<td>runs one more query</td>
+<td>a large object shared by many rows</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Use <code>"joined"</code> only if one row matches at most.</strong> <code>load=</code> can't check it. If several rows match a single object,
+  pages miss models, and <code>stream_find()</code> returns the same model several times. For a collection, the join
+  repeats the model for each item, and <code>stream_find()</code> refuses it.</li>
+<li><strong>Check the spelling of the key.</strong> SQLAlchemy accepts anything in <code>info</code>, so a misspelled key is ignored, and <code>load=</code>
+  makes its best effort decision. A wrong value raises <code>InvalidConfigError</code> when <code>load=</code> names the relationship.</li>
+<li>If the mapping is eager too, <code>load=</code> follows <code>"bind_manager.load_strategy"</code>, and the other queries follow the mapping.</li>
+</ul>
+<h3 id="how-load-chooses">How <code>load=</code> chooses</h3>
+<p>For each relationship, <code>load=</code> follows the first of these that is set:</p>
+<ol>
+<li><code>"bind_manager.load_strategy"</code>, in the <code>info</code> of the relationship</li>
+<li>the mapping, if it is eager</li>
+<li>a best effort decision:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Relationship with neither</th>
 <th>What <code>load=</code> does</th>
 </tr>
 </thead>
@@ -1661,10 +1760,10 @@ sends it again with each book. Map it with <code>lazy="selectin"</code>.</p>
 </tr>
 </tbody>
 </table>
-<p>The data is right, but the queries may not be the best ones. <code>load=</code> only sees which side has the foreign key: it can't
-know that a one-to-one is safe to join, or that an author has a long biography that a join sends with each book. If you
-know better, define it in the relationship. To choose for a single query, write a
-<a href="#what-needs-a-custom-method">custom method</a>.</p>
+<p>The best effort loads the right data, but its queries may not be the best ones. It only sees which side has the foreign
+key: it can't know that a one-to-one is safe to join, or that an author has a long biography that a join sends with each
+book. If you know better, <a href="#choose-how-load-loads-a-relationship">say it in the relationship</a>. To choose for a
+single query, write a <a href="#what-needs-a-custom-method">custom method</a>.</p>
 <h3 id="relationships-that-lead-back">Relationships that lead back</h3>
 <p>SQLAlchemy ignores an eager mapping when it leads back to a class it is already loading, or it could load for ever:</p>
 <ul>
@@ -1761,9 +1860,14 @@ where lazy loading works. <code>load=</code> still loads them.</p>
 <td><a href="#collections-too-large-to-load">query the collection</a></td>
 </tr>
 <tr>
-<td>stream a model with a collection mapped as <code>"joined"</code>, or any relationship mapped as <code>"subquery"</code></td>
+<td>set <code>"bind_manager.load_strategy"</code> to anything but <code>"joined"</code> or <code>"selectin"</code>, and name the relationship in <code>load=</code></td>
+<td><code>InvalidConfigError</code></td>
+<td><a href="#choose-how-load-loads-a-relationship">use one of them</a></td>
+</tr>
+<tr>
+<td>stream a model with a collection mapped as <code>"joined"</code>, or loaded that way by <code>"bind_manager.load_strategy"</code>, or any relationship mapped as <code>"subquery"</code></td>
 <td><code>InvalidRequestError</code></td>
-<td>map it as <code>"selectin"</code>, or use the default and <code>load=</code></td>
+<td>map it as <code>"selectin"</code>, or use the default and <code>load=</code>, without a <code>"joined"</code> hint</td>
 </tr>
 <tr>
 <td>map several collections of a model as <code>"joined"</code></td>
