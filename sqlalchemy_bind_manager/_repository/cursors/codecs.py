@@ -114,7 +114,10 @@ def to_text(value: object) -> tuple[str, str] | None:
         None if its type is not supported
     """
     if isinstance(value, Enum):
-        # Some are also a `str` or an `int`, and would be decoded as such
+        # Enum columns are supported, but their members don't get here:
+        # `CursorPagination` first converts them to the text that the database
+        # stores, because only the column knows it. The others are refused: they
+        # would be decoded as their value, and not as the member
         return None
     for value_type, kind, convert in _KINDS:
         if isinstance(value, value_type):
