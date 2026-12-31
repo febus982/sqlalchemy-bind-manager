@@ -1,4 +1,4 @@
-#  Copyright (c) 2025 Federico Busetti <729029+febus982@users.noreply.github.com>
+#  Copyright (c) 2022 Federico Busetti <729029+febus982@users.noreply.github.com>
 #
 #  Permission is hereby granted, free of charge, to any person obtaining a
 #  copy of this software and associated documentation files (the "Software"),
