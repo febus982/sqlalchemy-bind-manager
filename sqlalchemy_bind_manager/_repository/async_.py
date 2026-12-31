@@ -532,7 +532,7 @@ class SQLAlchemyAsyncRepository(
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
             invalid `"bind_manager.load_strategy"`. Also if the codec of the
             repository doesn't support the type of an ordering column, or if it is
-            an `ENUM` or a `SET` of MySQL or MariaDB
+            a `SET` of MySQL or MariaDB
         """
         options = loader_options(self._model, load)
         # Read twice, and it can be a generator

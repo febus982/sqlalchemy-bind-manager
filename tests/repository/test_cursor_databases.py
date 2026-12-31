@@ -111,11 +111,27 @@ class Issue(Base):
     __tablename__ = "issues"
     id: Mapped[int] = mapped_column(primary_key=True)
     native: Mapped[Status] = mapped_column(Enum(Status, name="status"))
+    nullable_native: Mapped[Status | None] = mapped_column(Enum(Status, name="status"))
     name: Mapped[Status] = mapped_column(Enum(Status, native_enum=False))
     value: Mapped[Status] = mapped_column(
         Enum(Status, native_enum=False, values_callable=lambda e: [x.value for x in e])
     )
     text: Mapped[TextStatus | None] = mapped_column(Enum(TextStatus, native_enum=False))
+
+
+class MySQLOnly(DeclarativeBase):
+    pass
+
+
+class Labelled(MySQLOnly):
+    __tablename__ = "labelled"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    level: Mapped[str] = mapped_column(Enum("low", "high"))
+    labels: Mapped[set[str]] = mapped_column(mysql.SET("a", "b"))
+    # Its SQL type can be text, which has no position
+    any_level: Mapped[str] = column_property(
+        func.coalesce(level, "low", type_=Enum("low", "high"))
+    )
 
 
 class Task(Base):
@@ -288,14 +304,10 @@ async def test_types_that_depend_on_the_database(tasks, sync_async_wrapper, colu
     assert len(models) == 6
 
 
-async def test_enum(tasks, databases, sync_async_wrapper):
-    """MySQL sorts them by position, but compares them as text: rows would be lost."""
+async def test_enum_of_strings(tasks, sync_async_wrapper):
     call = sync_async_wrapper
-    if databases.engine == "mysql":
-        with pytest.raises(InvalidConfigError, match="level"):
-            await call(tasks.cursor_paginated_find(2, order_by=["level"]))
-        return
     expected = await call(tasks.find(order_by=["level", "id"]))
+    assert len(expected) == 6
     models = await read_pages(call, tasks, 2, order_by=["level"])
     assert keys(models) == keys(expected)
 
@@ -308,6 +320,7 @@ async def issues(make_repo, sync_async_wrapper):
         Issue(
             id=i,
             native=Status[name],
+            nullable_native=Status[name] if i % 3 else None,
             name=Status[name],
             value=Status[name],
             text=TextStatus[name] if i % 3 else None,
@@ -319,11 +332,11 @@ async def issues(make_repo, sync_async_wrapper):
 
 
 @pytest.mark.parametrize("direction", ["asc", "desc"])
-@pytest.mark.parametrize("column", ["native", "name", "value", "text"])
-async def test_enum_class(issues, databases, sync_async_wrapper, column, direction):
+@pytest.mark.parametrize(
+    "column", ["native", "nullable_native", "name", "value", "text"]
+)
+async def test_enum_class(issues, sync_async_wrapper, column, direction):
     """The database sorts by the text it stores, which is not always the value."""
-    if databases.engine == "mysql" and column == "native":
-        pytest.skip("Refused, see test_enum")
     call, order_by = sync_async_wrapper, [(column, direction)]
     expected = await call(issues.find(order_by=[*order_by, ("id", direction)]))
     assert len(expected) == 7
@@ -337,6 +350,45 @@ async def test_enum_class(issues, databases, sync_async_wrapper, column, directi
         )
     )
     assert keys(page.items) == keys(expected[3:6])
+
+
+async def test_enum_sorted_in_another_way_than_the_model(
+    issues, databases, sync_async_wrapper, sync_async_cm_wrapper
+):
+    """Such as after a migration that added a value at the end."""
+    if databases.engine != "mysql":
+        pytest.skip("Only MySQL changes the values of a column")
+    call = sync_async_wrapper
+    async with sync_async_cm_wrapper(issues._use_session()) as session:
+        ddl = "ALTER TABLE issues MODIFY native ENUM('LATE', 'NEW', 'ACTIVE') NOT NULL"
+        await call(session.execute(text(ddl)))
+    expected = await call(issues.find(order_by=["native", "id"]))
+    assert expected[0].native is Status.LATE
+    models = await read_pages(call, issues, 2, order_by=["native"])
+    assert keys(models) == keys(expected)
+
+
+@pytest.mark.parametrize("position", ["NEW", True, -1, 70_000])
+async def test_enum_refuses_a_wrong_position(
+    issues, databases, sync_async_wrapper, position
+):
+    if databases.engine != "mysql":
+        pytest.skip("Only the cursors of MySQL contain positions")
+    cursor = cursor_at(issues, position, 1, order_by=["native"])
+    with pytest.raises(InvalidCursorError, match="values"):
+        await sync_async_wrapper(
+            issues.cursor_paginated_find(2, cursor, order_by=["native"])
+        )
+
+
+@pytest.mark.parametrize("column", ["labels", "any_level"])
+async def test_refused_on_mysql(make_repo, databases, sync_async_wrapper, column):
+    if databases.engine != "mysql":
+        pytest.skip("Only MySQL sorts them in another way than it compares them")
+    with pytest.raises(InvalidConfigError, match=column):
+        await sync_async_wrapper(
+            make_repo(Labelled).cursor_paginated_find(2, order_by=[column])
+        )
 
 
 async def test_enum_refuses_an_unknown_text(issues, sync_async_wrapper):

@@ -39,7 +39,8 @@ class CursorPosition:
     """
     The values of the row in the ordering columns, followed by those of the
     primary key columns that are not among them. The value of an `Enum` column is
-    the text that the database stores, not the member.
+    the text that the database stores, not the member, or its position if it is a
+    native `ENUM` of MySQL or MariaDB.
     """
     query: str | None
     """
@@ -116,8 +117,9 @@ def to_text(value: object) -> tuple[str, str] | None:
     if isinstance(value, Enum):
         # Enum columns are supported, but their members don't get here:
         # `CursorPagination` first converts them to the text that the database
-        # stores, because only the column knows it. The others are refused: they
-        # would be decoded as their value, and not as the member
+        # stores, or to their position, because only the column knows them. The
+        # others are refused: they would be decoded as their value, and not as the
+        # member
         return None
     for value_type, kind, convert in _KINDS:
         if isinstance(value, value_type):

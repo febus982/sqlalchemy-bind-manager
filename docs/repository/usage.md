@@ -119,9 +119,11 @@ signed cursors prevent it. To sign or encrypt
 them, to change the filters between pages, or to order by a type they don't support, such as `float`, see
 [Change how cursors are encoded](custom.md#change-how-cursors-are-encoded).
 
-**On MySQL and MariaDB, `ENUM` and `SET` columns are refused** with `InvalidConfigError`, because the database sorts them by
-position but compares them as text, and rows would be lost. Use `Enum(..., native_enum=False)` in the model, or
-`paginated_find()`.
+**On MySQL and MariaDB, native `ENUM` columns are sorted by position**, the order of the values in the definition of the
+column. Pages follow it, but get slower the further they are, because the database reads the index from its start.
+If the values of the column are reordered, or one is added before others, the cursors issued before mark another position.
+`Enum(..., native_enum=False)` in the model avoids both, and sorts by text. `SET` columns are refused with
+`InvalidConfigError`.
 
 **Order cursor pages by columns that can't be `NULL`.** Nullable columns work, and no rows are skipped, but:
 

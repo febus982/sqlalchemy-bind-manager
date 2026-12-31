@@ -571,8 +571,8 @@ page = await active_uow.books.cursor_paginated_find(50, end, order_by=["created_
   noticed, but a valid cursor is never refused.
 - The values come from the database, as columns of the query, and not from the models. A model already in the session
   keeps the value it was given, which can be rounded when stored: the cursor would mark another position.
-- MySQL and MariaDB sort `ENUM` and `SET` by position, but compare them as text. Ordering by them raises `InvalidConfigError`,
-  because pages would lose rows.
+- MySQL and MariaDB sort `ENUM` by position, but compare it as text, so `level > 'low'` would lose rows. There the cursor
+  contains the position, read from the database, and the query compares it. `SET` has the same problem, and is refused.
 - A cursor contains the text that the database stores for an enum, not the member. The repository converts it, because it
   knows the column: a codec would need the class of the enum, and its value is often not what is stored and sorted.
 - The database says on which side of the cursor each row is, with a second column in the query. Comparing the values in
@@ -598,7 +598,7 @@ PostgreSQL and Oracle. The conditions follow the dialect. On an unknown one, the
 | A hash of the SQL | A new column in the model, or a new version of SQLAlchemy, would refuse the cursors clients hold |
 | `(a, b) > (1, 2)` | MySQL reads the index from its start, and it can't mix directions |
 | `NULL` always last | The database has to sort the rows on every page |
-| Comparing the positions of `ENUM` values on MySQL | It can't use an index, and depends on the definition of the type |
+| `level IN (<the next values>)` for `ENUM` on MySQL | Faster, but the order would come from the model: if the column has another one, such as after a migration, rows are lost with no error |
 | Refusing nullable columns | In models mapped to a view, every column can be `NULL` |
 ///
 

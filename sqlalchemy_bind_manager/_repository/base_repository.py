@@ -326,8 +326,8 @@ class BaseRepository(Generic[MODEL], ABC):
             values of its position. `_build_cursor_page()` reads its rows
         :raises InvalidCursorError: if the cursor is malformed, or was made for
             another query
-        :raises InvalidConfigError: if the database sorts a column of the order in
-            another way than it compares it
+        :raises InvalidConfigError: if a column of the order is a `SET` of MySQL or
+            MariaDB, or an SQL expression that returns an `ENUM`
         :raises UnmappedPropertyError: if a column of the order is not mapped
         """
         return self._cursor_pagination(order_by, search_params).page_query(

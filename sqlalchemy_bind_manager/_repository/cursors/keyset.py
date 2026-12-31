@@ -59,6 +59,16 @@ class OrderColumn:
     column: ColumnElement[Any]
     descending: bool
     nullable: bool
+    position: ColumnElement[Any] | None = None
+    """
+    What to compare instead of the column, if the database sorts the column in
+    another way than it compares it.
+    """
+
+    @property
+    def compared(self) -> ColumnElement[Any]:
+        """The expression to compare with the value of a cursor."""
+        return self.column if self.position is None else self.position
 
 
 def reverse(order: Sequence[OrderColumn]) -> list[OrderColumn]:
@@ -124,7 +134,7 @@ def rows_after(
         # Redundant, but without it SQLite and PostgreSQL read the index from the
         # start instead of from the position
         limit = _parameter(first, value)
-        bound = first.column <= limit if first.descending else first.column >= limit
+        bound = first.compared <= limit if first.descending else first.compared >= limit
         condition = and_(bound, condition)
     return condition
 
@@ -148,7 +158,7 @@ def _beyond(
     :return: the conditions of the rows whose value comes after it, any of which
         is enough
     """
-    column = item.column
+    column = item.compared
     if value is None:
         return [] if _nulls_follow(item, nulls) else [column.is_not(None)]
     limit = _parameter(item, value)
@@ -163,8 +173,8 @@ def _same(item: OrderColumn, value: Any) -> ColumnElement[bool]:
     :return: the condition of the rows with the same value
     """
     if value is None:
-        return item.column.is_(None)
-    return item.column == _parameter(item, value)
+        return item.compared.is_(None)
+    return item.compared == _parameter(item, value)
 
 
 def _parameter(item: OrderColumn, value: Any) -> ColumnElement[Any]:
@@ -174,4 +184,4 @@ def _parameter(item: OrderColumn, value: Any) -> ColumnElement[Any]:
     :return: the value as a parameter: SQLAlchemy refuses to compare a column with
         a plain True or False by `<` and `>`
     """
-    return literal(value, item.column.type)
+    return literal(value, item.compared.type)

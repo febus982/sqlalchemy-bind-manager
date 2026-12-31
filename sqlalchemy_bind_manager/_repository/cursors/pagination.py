@@ -27,10 +27,12 @@ from sqlalchemy import (
     ColumnElement,
     Dialect,
     Enum,
+    Integer,
     Join,
     Table,
     TypeDecorator,
     and_,
+    cast,
     literal,
     or_,
     select,
@@ -144,23 +146,23 @@ class CursorPagination(Generic[MODEL]):
             position
         :raises InvalidCursorError: if the cursor is malformed, or was made for
             another query
-        :raises InvalidConfigError: if the database sorts a column of the order in
-            another way than it compares it
+        :raises InvalidConfigError: if a column of the order is a `SET` of MySQL or
+            MariaDB, or an SQL expression that returns an `ENUM`
         """
         columns = [
             OrderColumn(
                 getattr(self._model, name),
                 descending=direction == "desc",
                 nullable=self._is_nullable(name),
+                position=self._enum_position(name),
             )
             for name, direction in self._order
         ]
         nulls = null_order(self._dialect.name)
-        self._check_sortable()
         # Read from the database, and not from the models: those already in the
         # session keep the values they were given, before any rounding
         values_columns = [
-            item.column.label(f"cursor_value_{i}") for i, item in enumerate(columns)
+            item.compared.label(f"cursor_value_{i}") for i, item in enumerate(columns)
         ]
         limit = items_per_page + 1  # One more tells if there is another page
 
@@ -291,37 +293,44 @@ class CursorPagination(Generic[MODEL]):
 
         :param name: the name of a column attribute
         :return: what converts the members of its enum to the stored text, or None
-            if the column is not an enum
+            if the column is not an enum, or is sorted by `_enum_position()`
         """
         column = class_mapper(self._model).column_attrs[name].columns[0]
         column_type = self._database_type(column)
-        if not isinstance(column_type, Enum):
+        if not isinstance(column_type, Enum) or self._enum_position(name) is not None:
             return None
         return column_type.bind_processor(self._dialect)
 
-    def _check_sortable(self) -> None:
+    def _enum_position(self, name: str) -> ColumnElement[Any] | None:
         """
-        :raises InvalidConfigError: if a column is an `ENUM` or a `SET` of MySQL or
-            MariaDB. They are sorted by position, but compared as text, so pages
-            would miss rows
+        MySQL and MariaDB sort `ENUM` and `SET` columns by position, but compare them
+        as text: `level > 'low'` would miss rows. Reading the position from the
+        database is right also if the model has the values in another order.
+
+        :param name: the name of a column attribute
+        :return: the position of the value of an `ENUM`, or None if the column is
+            sorted and compared in the same way
+        :raises InvalidConfigError: if it is a `SET`, or an SQL expression, whose
+            values can be text without a position
         """
-        dialect = self._dialect
-        if dialect.name not in ("mysql", "mariadb"):
-            return
-        attrs = class_mapper(self._model).column_attrs
-        for name, _ in self._order:
-            column_type = self._database_type(attrs[name].columns[0])
-            try:
-                sql_type = column_type.compile(dialect=dialect).upper()
-            except CompileError:
-                continue  # An SQL expression whose type is unknown
-            if sql_type.startswith(("ENUM", "SET")):
-                raise InvalidConfigError(
-                    f"Cursor pages can't be ordered by `{name}`: MySQL and MariaDB"
-                    " sort ENUM and SET columns by position, but compare them as"
-                    " text, so rows would be lost. Use `Enum(..., native_enum=False)`,"
-                    " or `paginated_find()`."
-                )
+        if self._dialect.name not in ("mysql", "mariadb"):
+            return None
+        column = class_mapper(self._model).column_attrs[name].columns[0]
+        try:
+            sql_type = self._database_type(column).compile(dialect=self._dialect)
+        except CompileError:
+            return None  # An SQL expression whose type is unknown
+        if not sql_type.upper().startswith(("ENUM", "SET")):
+            return None
+        is_table_column = isinstance(getattr(column, "table", None), Table)
+        if is_table_column and sql_type.upper().startswith("ENUM"):
+            return cast(getattr(self._model, name), Integer)
+        raise InvalidConfigError(
+            f"Cursor pages can't be ordered by `{name}`: MySQL and MariaDB sort SET"
+            " columns by position, but compare them as text, so rows would be lost."
+            " ENUM is only supported for the columns of a table. Order by other"
+            " columns, or use `paginated_find()`."
+        )
 
     def _accepts_value(self, name: str, value: Any) -> bool:
         """
@@ -333,6 +342,9 @@ class CursorPagination(Generic[MODEL]):
             return self._is_nullable(name)
         column = class_mapper(self._model).column_attrs[name].columns[0]
         column_type = self._database_type(column)
+        if self._enum_position(name) is not None:
+            # An `ENUM` has up to 65,535 values. A bool is also an int
+            return type(value) is int and 0 <= value <= 65_535
         if isinstance(column_type, Enum):
             # The text that the database stores, see `_enum_converter()`
             return isinstance(value, str) and value in column_type.enums

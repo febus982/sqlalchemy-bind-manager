@@ -150,7 +150,8 @@ The codecs of the library support `None`, `bool`, `int`, `str`, `UUID`, `date`, 
 of another type raises `InvalidConfigError`.
 
 Every codec supports `Enum` columns: the repository passes the text that the database stores to `encode()`, which is the name
-of the member unless the column has `values_callable`, and expects it from `decode()`.
+of the member unless the column has `values_callable`, and expects it from `decode()`. For native `ENUM` columns on MySQL and MariaDB, it
+passes and expects the position of the value, an `int`.
 
 ## Add cursor pages to a query
 
