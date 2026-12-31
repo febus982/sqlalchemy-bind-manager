@@ -52,7 +52,7 @@ class Item(Base):
     other_id: Mapped[UUID]
     day: Mapped[date]
     day_time: Mapped[datetime] = mapped_column(Microseconds)
-    time: Mapped[time] = mapped_column(TimeMicroseconds)
+    hour: Mapped[time] = mapped_column(TimeMicroseconds)
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     active: Mapped[bool]
 
@@ -74,7 +74,7 @@ def make_items(names) -> list[Item]:
             other_id=UUID(int=i % 3),
             day=date(2026, 5, 1 + i % 3),
             day_time=start + timedelta(microseconds=i % 3),
-            time=time(10, 0, 0, i % 3),
+            hour=time(10, 0, 0, i % 3),
             price=Decimal(i % 3) / 100,
             active=bool(i % 2),
         )
@@ -172,7 +172,7 @@ async def test_pages_equal_find(make_repo, sync_async_wrapper):
 
 @pytest.mark.parametrize(
     "column",
-    ["number", "other_id", "day", "day_time", "time", "price", "active"],
+    ["number", "other_id", "day", "day_time", "hour", "price", "active"],
 )
 async def test_column_types(make_repo, sync_async_wrapper, column):
     """The values survive the round trip through the cursor."""
