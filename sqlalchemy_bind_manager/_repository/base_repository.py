@@ -462,8 +462,8 @@ class BaseRepository(Generic[MODEL], ABC):
             another query
         """
         position = self._cursor_codec.decode(cursor)
-        if position.query is not None and position.query != query_hash(
-            self._model, search_params, order
+        if position.query is not None and position.query != self._query_hash(
+            search_params, order
         ):
             raise InvalidCursorError(
                 "The cursor was made for another query: the model, `search_params`"
@@ -478,6 +478,18 @@ class BaseRepository(Generic[MODEL], ABC):
                 " `order_by` must be that of the call that returned it."
             )
         return position.values
+
+    def _query_hash(
+        self, search_params: Mapping[str, Any] | None, order: Order
+    ) -> str | None:
+        """
+        :param search_params: the filters of a query
+        :param order: its full order
+        :return: the hash of the query, or None if the codec doesn't use it
+        """
+        if not getattr(self._cursor_codec, "uses_query_hash", True):
+            return None
+        return query_hash(self._model, search_params, order)
 
     def _database_type(self, column: ColumnElement[Any]) -> TypeEngine[Any]:
         """
@@ -562,7 +574,7 @@ class BaseRepository(Generic[MODEL], ABC):
         :raises InvalidConfigError: if the codec doesn't support the type of an
             ordering column
         """
-        query = query_hash(self._model, search_params, self._full_order(order_by))
+        query = self._query_hash(search_params, self._full_order(order_by))
         return CursorPaginatedResultPresenter.build_result(
             rows=[(model, side, tuple(values)) for model, side, *values in rows],
             total_items_count=total_items_count,

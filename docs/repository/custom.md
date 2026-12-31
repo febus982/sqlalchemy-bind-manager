@@ -103,7 +103,8 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
 
 With `LooseCursorCodec`, **a cursor used with another order returns wrong pages with no error**, if the columns have the
 same types: for example, when a client changes the sorting of a table and sends the old cursor. It also accepts the
-cursors of `StrictCursorCodec`, so you can change to it without refusing those that clients hold.
+cursors of `StrictCursorCodec`, so you can change to it without refusing those that clients hold. The opposite is not true:
+`StrictCursorCodec` refuses the cursors of `LooseCursorCodec`, because they have no hash.
 
 To sign the cursors, so that clients can't change them, write your own codec:
 
@@ -138,6 +139,9 @@ A codec has two static or class methods, and is never instantiated:
 * `encode(position)` returns the cursor of a `CursorPosition`, which has the `values` of the row and the `query` hash.
 * `decode(cursor)` returns the position, or raises `InvalidCursorError` if the cursor is malformed. If its `query` is
   `None`, the repository doesn't check the query.
+
+A codec that doesn't use the hash can set `uses_query_hash = False`, as `LooseCursorCodec` does. The repository then never
+computes it, and `position.query` is `None`. A class that extends `LooseCursorCodec` inherits it.
 
 They must not do I/O. The repository always checks the number and the types of the values, and never takes column names or
 filters from a cursor.

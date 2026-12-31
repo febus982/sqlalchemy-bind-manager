@@ -25,7 +25,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 from decimal import Decimal
 from enum import Enum
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 from uuid import UUID
 
 from sqlalchemy_bind_manager.exceptions import InvalidConfigError, InvalidCursorError
@@ -44,7 +44,8 @@ class CursorPosition:
     """
     A hash of the query the position belongs to: its model, filters and order.
     Only compared with the one of the call, never used to build the query. A
-    codec that decodes it to None disables the comparison.
+    codec that decodes it to None disables the comparison. It is None when
+    encoding with a codec that has `uses_query_hash = False`.
     """
 
 
@@ -54,6 +55,10 @@ class CursorCodec(Protocol):
 
     Set the class, not an instance, as `_cursor_codec` of a repository. Its
     methods must not do I/O, so that it works in sync and async repositories.
+
+    A codec that doesn't use the hash of the query can set the class attribute
+    `uses_query_hash = False`: the repository then never computes it, and
+    `CursorPosition.query` is None. Without the attribute, it is computed.
     """
 
     @classmethod
@@ -127,6 +132,8 @@ class LooseCursorCodec:
 
     Cursors are not secret, nor protected from changes: anyone can decode them.
     """
+
+    uses_query_hash: ClassVar[bool] = False
 
     @classmethod
     def encode(cls, position: CursorPosition) -> str:
@@ -206,6 +213,8 @@ class StrictCursorCodec(LooseCursorCodec):
 
     Cursors are not secret, nor protected from changes: anyone can decode them.
     """
+
+    uses_query_hash: ClassVar[bool] = True
 
     @classmethod
     def _to_content(cls, position: CursorPosition) -> dict[str, Any]:

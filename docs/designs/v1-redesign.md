@@ -576,8 +576,9 @@ page = await active_uow.books.cursor_paginated_find(50, end, order_by=["created_
 - The database says on which side of the cursor each row is, with a second column in the query. Comparing the values in
   Python was wrong when the database compares text in another way, such as MySQL, which ignores the case.
 - The codec that translates a position to a string is a class in `_cursor_codec`, with no instances.
-  `StrictCursorCodec` is the default. `LooseCursorCodec` has no hash, to change the filters between pages. An
-  application can write its own, to sign cursors or support other types.
+  `StrictCursorCodec` is the default. `LooseCursorCodec` has no hash, to change the filters between pages, and the
+  repository doesn't compute it (`uses_query_hash = False`). An application can write its own, to sign cursors or support
+  other types.
 
 The rows after `(1, 2)` are `a >= 1 AND (a > 1 OR a = 1 AND b > 2)`. The first condition is redundant, but without it SQLite
 and PostgreSQL read the index from its start.

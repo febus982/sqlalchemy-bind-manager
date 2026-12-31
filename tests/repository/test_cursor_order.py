@@ -11,6 +11,7 @@ from sqlalchemy import ForeignKey, String, TypeDecorator, event, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import UserDefinedType
 
+from sqlalchemy_bind_manager._repository import base_repository
 from sqlalchemy_bind_manager._repository.keyset import NullOrder
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
@@ -371,6 +372,28 @@ async def test_loose_codec(make_repo, sync_async_wrapper):
     # Accepted, although it is the position of an `id`
     page = await call(repo.cursor_paginated_find(3, end, order_by=[("id", "desc")]))
     assert ids(page.items) == [2, 1]
+
+
+async def test_loose_codec_never_computes_the_hash(
+    make_repo, sync_async_wrapper, monkeypatch
+):
+    """So it can replace the default codec if the hash has a bug."""
+    order_by = ["name"]
+    page = await sync_async_wrapper(
+        make_repo().cursor_paginated_find(3, order_by=order_by)
+    )
+    strict_cursor = page.page_info.end_cursor
+
+    def broken_hash(*args):
+        raise RuntimeError("The hash was computed")
+
+    monkeypatch.setattr(base_repository, "query_hash", broken_hash)
+    repo, call = make_repo(codec=LooseCursorCodec), sync_async_wrapper
+    assert len(await read_pages(call, repo, 2, order_by=order_by)) == 7
+    next_page = await call(
+        repo.cursor_paginated_find(4, strict_cursor, order_by=order_by)
+    )
+    assert len({*ids(page.items), *ids(next_page.items)}) == 7
 
 
 async def test_replaced_codec(make_repo, refused, sync_async_wrapper):
