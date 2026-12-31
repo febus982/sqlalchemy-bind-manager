@@ -81,6 +81,16 @@ class UnmappedPropertyError(Exception):
     pass
 
 
+class InvalidCursorError(Exception):
+    """
+    Raised when the cursor of `cursor_paginated_find()` is malformed, or was made
+    for another query: another model, other filters or another order. No query
+    runs. When cursors come from clients, it is an error of the client.
+    """
+
+    pass
+
+
 class NoActiveTransactionError(Exception):
     """
     Raised when the session, a repository, a savepoint or `after_commit()` of a
