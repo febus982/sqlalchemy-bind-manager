@@ -258,8 +258,6 @@ async def _run_online(
         return connection.begin_twophase() if use_twophase else connection.begin()
 
     opened: list[_OpenBind] = []
-    # With two-phase transactions, once all are prepared the decision is to
-    # commit: a failure must leave the others prepared, not roll them back
     commit_decided = False
     try:
         for name, engine in engines.items():
@@ -291,28 +289,38 @@ async def _run_online(
             await bind.connection.call(lambda _: transaction.commit())
             bind.committed = True
     except BaseException:
-        if commit_decided:
-            _log_prepared_transactions(opened)
-        else:
-            for bind in opened:
-                await _rollback(bind)
+        await _abort(opened, commit_decided=commit_decided)
         raise
     finally:
-        for bind in opened:
+        await _close(opened, owned_engines)
+
+
+async def _close(
+    opened: Sequence[_OpenBind], owned_engines: Sequence[Engine | AsyncEngine]
+) -> None:
+    for bind in opened:
+        await _cleanup(
+            f"closing the connection of bind {bind.name}", bind.connection.close()
+        )
+    # Close the pooled connections in the event loop that opened them:
+    # closing async connections at exit, outside the loop, fails.
+    for engine in owned_engines:
+        if isinstance(engine, AsyncEngine):
+            await _cleanup(f"disposing the engine of {engine.url}", engine.dispose())
+        else:
             await _cleanup(
-                f"closing the connection of bind {bind.name}", bind.connection.close()
+                f"disposing the engine of {engine.url}", _call(engine.dispose)
             )
-        # Close the pooled connections in the event loop that opened them:
-        # closing async connections at exit, outside the loop, fails.
-        for engine in owned_engines:
-            if isinstance(engine, AsyncEngine):
-                await _cleanup(
-                    f"disposing the engine of {engine.url}", engine.dispose()
-                )
-            else:
-                await _cleanup(
-                    f"disposing the engine of {engine.url}", _call(engine.dispose)
-                )
+
+
+async def _abort(opened: Sequence[_OpenBind], *, commit_decided: bool) -> None:
+    # With two-phase transactions, once all are prepared the decision is to
+    # commit: a failure must leave the others prepared, not roll them back
+    if commit_decided:
+        _log_prepared_transactions(opened)
+        return
+    for bind in opened:
+        await _rollback(bind)
 
 
 async def _rollback(bind: _OpenBind) -> None:
