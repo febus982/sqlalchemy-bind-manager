@@ -105,7 +105,16 @@ def rows_after(
     inclusive: bool = False,
 ) -> ColumnElement[bool]:
     """
-    Selects the rows after a position, e.g. `a >= 1 AND (a > 1 OR a = 1 AND b > 2)`.
+    Selects the rows after a position. After `(1, 2)`, in the order `a, b`:
+
+    `a >= 1 AND (a > 1 OR a = 1 AND b > 2)`
+
+    - `a > 1 OR a = 1 AND b > 2` selects the right rows: those with a larger `a`,
+      whatever their `b`, and those with the same `a` and a larger `b`. A shorter
+      `a >= 1 AND b > 2` would lose `(2, 1)`.
+    - `a >= 1` doesn't change the result, but makes the database use the index to
+      start from the position. From the `OR` alone, SQLite and PostgreSQL read the
+      index from its start.
 
     :param order: every ordering column. Together they must identify a row, or
         those with the same values are skipped
@@ -131,8 +140,7 @@ def rows_after(
     if (len(order) > 1 or inclusive) and not (
         value is None or _nulls_follow(first, nulls)
     ):
-        # Redundant, but without it SQLite and PostgreSQL read the index from the
-        # start instead of from the position
+        # The `a >= 1` of the docstring, for the index
         limit = _parameter(first, value)
         bound = first.compared <= limit if first.descending else first.compared >= limit
         condition = and_(bound, condition)
