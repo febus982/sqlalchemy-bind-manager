@@ -5,7 +5,7 @@
 > [design document](https://github.com/febus982/sqlalchemy-bind-manager/blob/main/docs/designs/v1-redesign.md)
 > or follow the [progress](https://github.com/febus982/sqlalchemy-bind-manager/issues?q=label%3Av1-redesign). Stay tuned!
 
-![Static Badge](https://img.shields.io/badge/Python-3.11_%7C_3.12_%7C_3.13_%7C_3.14-blue?logo=python&logoColor=white)
+![Static Badge](https://img.shields.io/badge/Python-3.11_%7C_3.12_%7C_3.13_%7C_3.14_%7C_3.15-blue?logo=python&logoColor=white)
 [![Stable Version](https://img.shields.io/pypi/v/sqlalchemy-bind-manager?color=blue)](https://pypi.org/project/sqlalchemy-bind-manager/)
 [![stability-beta](https://img.shields.io/badge/stability-beta-33bbff.svg)](https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta)
 

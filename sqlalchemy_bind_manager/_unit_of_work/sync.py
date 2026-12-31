@@ -18,7 +18,7 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import ExitStack, contextmanager
 from typing import Self
 
@@ -40,7 +40,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
     _is_async = False
 
     @contextmanager
-    def transaction(self, *, read_only: bool = False) -> Iterator[Self]:
+    def transaction(self, *, read_only: bool = False) -> Generator[Self, None, None]:
         """
         Runs a transaction with its own session.
 
@@ -84,7 +84,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
                 hook()
 
     @contextmanager
-    def use_session(self) -> Iterator[Session]:
+    def use_session(self) -> Generator[Session, None, None]:
         """
         Yields the session of the active transaction for one operation, under
         the concurrency guard: repositories use it, and so does raw SQL. The
@@ -106,7 +106,7 @@ class UnitOfWork(BaseUnitOfWork[SQLAlchemyBind, Session, Callable[[], None]]):
             yield session
 
     @contextmanager
-    def savepoint(self) -> Iterator[None]:
+    def savepoint(self) -> Generator[None, None, None]:
         """
         Runs a block in a savepoint, so a failure undoes only its changes.
 

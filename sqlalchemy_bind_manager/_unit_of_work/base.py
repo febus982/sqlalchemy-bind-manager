@@ -21,7 +21,7 @@
 import copy
 import inspect
 from abc import ABC
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -162,7 +162,7 @@ def _exit_marker(marker: _Marker) -> None:
 
 
 @contextmanager
-def hook_errors() -> Iterator[None]:
+def hook_errors() -> Generator[None, None, None]:
     """
     Turns the errors of an after-commit hook into `AfterCommitHookError`.
     Only `Exception` is caught: cancellation and interrupts go through.
@@ -177,7 +177,7 @@ def hook_errors() -> Iterator[None]:
 
 
 @contextmanager
-def cleanup_errors_as_notes(error: BaseException) -> Iterator[None]:
+def cleanup_errors_as_notes(error: BaseException) -> Generator[None, None, None]:
     """
     Adds an error of the cleanup to `error` as a note, so it can't replace it.
     Only `Exception` is caught: cancellation and interrupts go through.
@@ -189,7 +189,9 @@ def cleanup_errors_as_notes(error: BaseException) -> Iterator[None]:
 
 
 @contextmanager
-def closing(is_last: Callable[[], bool], close: Callable[[], None]) -> Iterator[None]:
+def closing(
+    is_last: Callable[[], bool], close: Callable[[], None]
+) -> Generator[None, None, None]:
     """
     Calls `close()` when the block ends, if `is_last()`. A close error is
     added to the error of the block as a note, so it can't replace it.
@@ -371,7 +373,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
         self._hooks.append(hook)
 
     @contextmanager
-    def _discard_hooks_on_failure(self) -> Iterator[None]:
+    def _discard_hooks_on_failure(self) -> Generator[None, None, None]:
         """
         Deletes the hooks registered inside the block if it raises, those of
         nested blocks included, even if they succeeded.
@@ -386,7 +388,7 @@ class BaseUnitOfWork(Generic[BIND, SESSION, HOOK], ABC):
     @contextmanager
     def _activate(
         self, session: SESSION, guard: OperationGuard, *, read_only: bool
-    ) -> Iterator[Self]:
+    ) -> Generator[Self, None, None]:
         """
         Yields a shallow copy holding the session, so the caller's object
         is never mutated and the copy is inactive again after the block.
