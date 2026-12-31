@@ -60,6 +60,7 @@ These members are the supported API for subclasses. Everything else is internal,
 | `self._find_query(search_params, order_by)` | build a filtered and ordered `Select` |
 | `self._paginate_query_by_page(stmt, page, items_per_page)` | add offset pagination to a query |
 | `self._cursor_paginated_query(stmt, cursor, find_before_cursor, items_per_page, order_by, search_params)` | add [cursor pagination](#add-cursor-pages-to-a-query) to a query |
+| `self._build_cursor_page(rows, total_items_count, cursor, find_before_cursor, items_per_page, order_by, search_params)` | make the page, with its cursors, from the rows of that query |
 | `self._cursor_codec` | the class that [encodes the cursors](#change-how-cursors-are-encoded), which you can override |
 | `self._count_query(stmt)` | wrap a query in a count |
 | `self._model_pk()` | the name of the primary key attribute of the model, or `NotImplementedError` if the key is composite |
@@ -146,19 +147,39 @@ of another type raises `InvalidConfigError`.
 
 ## Add cursor pages to a query
 
-`self._cursor_paginated_query()` adds the page to a query without an order. The result has up to two models more than the
-page: one on the other side of the cursor, and one after the page, which tell if there are other pages. Its second column is
-true for the model on the other side:
+`self._cursor_paginated_query()` adds a cursor page to a query, and `self._build_cursor_page()` makes the result from its
+rows, with the cursors of the page:
 
 ```python
-stmt = self._cursor_paginated_query(select(BookModel), cursor, order_by=["title"])
-async with self._use_session() as session:
-    rows = (await session.execute(stmt)).unique()
-    books = [book for book, is_other_side in rows if not is_other_side]
+class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+
+    async def find_by_author(
+        self, author_id: int, cursor: str | None = None
+    ) -> "CursorPaginatedResult[BookModel]":
+        stmt = self._find_query().where(BookModel.author_id == author_id)
+        # Repeated below: a cursor belongs to these filters and this order
+        search_params, order_by = {"author_id": author_id}, ["title"]
+        page_stmt = self._cursor_paginated_query(
+            stmt, cursor, order_by=order_by, search_params=search_params
+        )
+        async with self._use_session() as session:
+            total = (await session.execute(self._count_query(stmt))).scalar_one()
+            rows = (await session.execute(page_stmt)).unique().all()
+        return self._build_cursor_page(
+            rows, total, cursor, order_by=order_by, search_params=search_params
+        )
 ```
 
-The method can't see the filters of the query. Pass them as `search_params` too, or a cursor made with other filters is
-not refused.
+* Keep the quotes of `"CursorPaginatedResult[BookModel]"`: it is a pydantic class, which raises an error for a model
+  outside of an annotation in quotes.
+* The query must have no order and no limit, and return each model only once: add `distinct()` if a join repeats them.
+* Pass the same `cursor`, `find_before_cursor`, `items_per_page`, `order_by` and `search_params` to both methods.
+* The methods can't see the filters of the query. Describe them in `search_params`, or a cursor made with other filters is
+  not refused. It can have any names and values, and doesn't filter the query.
+
+The first column of the query is the model. It can return two models more than the page, which tell if there are other
+pages, so don't use its rows as the page.
 
 ## Methods share the transaction
 

@@ -110,11 +110,18 @@ always added to the order, in the direction of the last column.
 
 A cursor belongs to its query. Repeat the same `search_params` and `order_by` in each call: the page size, the direction
 and `load` can change. Otherwise the call raises `InvalidCursorError` before any query runs, as it does for a malformed
-cursor. If the cursors come from the clients of an API, answer with a client error, such as HTTP 400.
+cursor. A changed filter is noticed if its value is a `None`, `bool`, `int`, `float`, `str`, `UUID`, `date`, `datetime`, `time`,
+`Decimal` or enum. For other types, only a changed name is. If the cursors come from the clients of an API, answer with a client error, such as HTTP 400.
 
-**Cursors are not secret.** Anyone can decode the values of the row they contain, and change them. To sign or encrypt
+**Cursors are not secret.** Anyone can decode the values of the row they contain, and change them. A changed value can also
+be refused by the database, such as a number too large for the column, which raises an error of SQLAlchemy or of the driver:
+signed cursors prevent it. To sign or encrypt
 them, to change the filters between pages, or to order by a type they don't support, such as an enum, see
 [Change how cursors are encoded](custom.md#change-how-cursors-are-encoded).
+
+**On MySQL and MariaDB, `ENUM` and `SET` columns are refused** with `InvalidConfigError`, because the database sorts them by
+position but compares them as text, and rows would be lost. Use `Enum(..., native_enum=False)` in the model, or
+`paginated_find()`.
 
 **Order cursor pages by columns that can't be `NULL`.** Nullable columns work, and no rows are skipped, but:
 

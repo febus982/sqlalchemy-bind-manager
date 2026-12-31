@@ -569,6 +569,10 @@ page = await active_uow.books.cursor_paginated_find(50, end, order_by=["created_
   come from the call: a cursor can come from a client, who could otherwise sort by any column.
 - Filters whose type has no text that is the same in every process are hashed by name only. A changed value is not
   noticed, but a valid cursor is never refused.
+- The values come from the database, as columns of the query, and not from the models. A model already in the session
+  keeps the value it was given, which can be rounded when stored: the cursor would mark another position.
+- MySQL and MariaDB sort `ENUM` and `SET` by position, but compare them as text. Ordering by them raises `InvalidConfigError`,
+  because pages would lose rows.
 - The database says on which side of the cursor each row is, with a second column in the query. Comparing the values in
   Python was wrong when the database compares text in another way, such as MySQL, which ignores the case.
 - The codec that translates a position to a string is a class in `_cursor_codec`, with no instances.
@@ -591,6 +595,7 @@ PostgreSQL and Oracle. The conditions follow the dialect. On an unknown one, the
 | A hash of the SQL | A new column in the model, or a new version of SQLAlchemy, would refuse the cursors clients hold |
 | `(a, b) > (1, 2)` | MySQL reads the index from its start, and it can't mix directions |
 | `NULL` always last | The database has to sort the rows on every page |
+| Comparing the positions of `ENUM` values on MySQL | It can't use an index, and depends on the definition of the type |
 | Refusing nullable columns | In models mapped to a view, every column can be `NULL` |
 ///
 

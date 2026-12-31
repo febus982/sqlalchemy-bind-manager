@@ -20,7 +20,7 @@
 
 import inspect
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from typing import (
     Any,
@@ -45,10 +45,11 @@ from sqlalchemy import (
     select,
     tuple_,
 )
-from sqlalchemy.exc import InvalidRequestError
-from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload, undefer
+from sqlalchemy.exc import CompileError, InvalidRequestError
+from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
+from sqlalchemy.types import TypeEngine
 
 from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork
 from sqlalchemy_bind_manager.exceptions import (
@@ -376,10 +377,13 @@ class BaseRepository(Generic[MODEL], ABC):
         :param order_by: a list of columns, or tuples (column, direction)
         :param search_params: The filters already applied to the statement. Only
             used to refuse cursors made with others
-        :return: The query. Its first column is the model, and the second is True
-            if the model is on the other side of the cursor
+        :return: The query. Its first column is the model, the second is True if
+            the model is on the other side of the cursor, and the others are the
+            values of its position. `_build_cursor_page()` reads its rows
         :raises InvalidCursorError: if the cursor is malformed, or was made for
             another query
+        :raises InvalidConfigError: if the database sorts a column of the order in
+            another way than it compares it
         :raises UnmappedPropertyError: if a column of the order is not mapped
         """
         order = self._full_order(order_by)
@@ -392,12 +396,11 @@ class BaseRepository(Generic[MODEL], ABC):
             for name, direction in order
         ]
         nulls = null_order(self._uow._bind.engine.dialect.name)
-        # The cursors of the page need their values
-        attrs = class_mapper(self._model).column_attrs
-        options = [
-            undefer(getattr(self._model, name))
-            for name, _ in order
-            if attrs[name].deferred
+        self._check_sortable(order)
+        # Read from the database, and not from the models: those already in the
+        # session keep the values they were given, before any rounding
+        values_columns = [
+            item.column.label(f"cursor_value_{i}") for i, item in enumerate(columns)
         ]
         limit = self._sanitised_query_limit(items_per_page) + 1
 
@@ -410,10 +413,9 @@ class BaseRepository(Generic[MODEL], ABC):
 
         if cursor is None:
             return (
-                stmt.add_columns(literal(False).label(OTHER_SIDE))
+                stmt.add_columns(literal(False).label(OTHER_SIDE), *values_columns)
                 .order_by(*order_clauses(columns, nulls))
                 .limit(limit)
-                .options(*options)
             )
 
         values = self._decode_cursor(cursor, order, search_params)
@@ -442,11 +444,10 @@ class BaseRepository(Generic[MODEL], ABC):
         page = aliased(self._model, rows)
         # Selects the model, not the alias, so that loader options apply to it
         return (
-            select(self._model, rows.c[OTHER_SIDE])
+            select(self._model, rows.c[OTHER_SIDE], *values_columns)
             .select_from(self._model)
             .join(page, self._pk_join_condition(page))
             .order_by(*order_clauses(columns, nulls))
-            .options(*options)
         )
 
     def _decode_cursor(
@@ -478,6 +479,39 @@ class BaseRepository(Generic[MODEL], ABC):
             )
         return position.values
 
+    def _database_type(self, column: ColumnElement[Any]) -> TypeEngine[Any]:
+        """
+        :param column: a column
+        :return: its type in the database of the repository: `with_variant()` can
+            choose another one
+        """
+        return column.type.dialect_impl(self._uow._bind.engine.dialect)
+
+    def _check_sortable(self, order: Order) -> None:
+        """
+        :param order: the full order of a query
+        :raises InvalidConfigError: if a column is an `ENUM` or a `SET` of MySQL or
+            MariaDB. They are sorted by position, but compared as text, so pages
+            would miss rows
+        """
+        dialect = self._uow._bind.engine.dialect
+        if dialect.name not in ("mysql", "mariadb"):
+            return
+        attrs = class_mapper(self._model).column_attrs
+        for name, _ in order:
+            column_type = self._database_type(attrs[name].columns[0])
+            try:
+                sql_type = column_type.compile(dialect=dialect).upper()
+            except CompileError:
+                continue  # An SQL expression whose type is unknown
+            if sql_type.startswith(("ENUM", "SET")):
+                raise InvalidConfigError(
+                    f"Cursor pages can't be ordered by `{name}`: MySQL and MariaDB"
+                    " sort ENUM and SET columns by position, but compare them as"
+                    " text, so rows would be lost. Use `Enum(..., native_enum=False)`,"
+                    " or `paginated_find()`."
+                )
+
     def _accepts_value(self, name: str, value: Any) -> bool:
         """
         :param name: the name of a column attribute
@@ -486,7 +520,11 @@ class BaseRepository(Generic[MODEL], ABC):
         """
         if value is None:
             return self._is_nullable(name)
-        column_type = class_mapper(self._model).column_attrs[name].columns[0].type
+        column = class_mapper(self._model).column_attrs[name].columns[0]
+        if not isinstance(column, Column):
+            # The driver can return another type for an SQL expression
+            return True
+        column_type = self._database_type(column)
         try:
             python_type = column_type.python_type
         except NotImplementedError:
@@ -501,37 +539,38 @@ class BaseRepository(Generic[MODEL], ABC):
 
     def _build_cursor_page(
         self,
-        rows: Sequence[tuple[MODEL, bool]],
+        rows: Iterable[Any],
         total_items_count: int,
-        items_per_page: int,
-        find_before_cursor: bool,
-        order_by: ORDER_BY | None,
-        search_params: Mapping[str, Any] | None,
+        cursor: str | None,
+        find_before_cursor: bool = False,
+        items_per_page: int = _max_query_limit,
+        order_by: ORDER_BY | None = None,
+        search_params: Mapping[str, Any] | None = None,
     ) -> CursorPaginatedResult[MODEL]:
         """
-        :param rows: the result of `_cursor_paginated_query()`
+        Makes a page from the rows of `_cursor_paginated_query()`. Pass the other
+        parameters as they were passed to it.
+
+        :param rows: every row of the query, each model only once
         :param total_items_count: the number of models in all the pages
+        :param cursor: The cursor of a row, or None for the first page
+        :param find_before_cursor: If True the page is before the cursor
         :param items_per_page: Number of models to retrieve
-        :param find_before_cursor: True if the page is before a cursor
-        :param order_by: the order of the query
-        :param search_params: the filters of the query
+        :param order_by: a list of columns, or tuples (column, direction)
+        :param search_params: The filters of the query
         :return: the page, with its cursors
         :raises InvalidConfigError: if the codec doesn't support the type of an
             ordering column
         """
-        order = self._full_order(order_by)
-        query = query_hash(self._model, search_params, order)
-
-        def encode_cursor(model: MODEL) -> str:
-            values = tuple(getattr(model, name) for name, _ in order)
-            return self._cursor_codec.encode(CursorPosition(values, query))
-
+        query = query_hash(self._model, search_params, self._full_order(order_by))
         return CursorPaginatedResultPresenter.build_result(
-            rows=rows,
+            rows=[(model, side, tuple(values)) for model, side, *values in rows],
             total_items_count=total_items_count,
             items_per_page=self._sanitised_query_limit(items_per_page),
-            find_before_cursor=find_before_cursor,
-            encode_cursor=encode_cursor,
+            find_before_cursor=find_before_cursor and cursor is not None,
+            encode_cursor=lambda values: self._cursor_codec.encode(
+                CursorPosition(values, query)
+            ),
         )
 
     def _is_nullable(self, name: str) -> bool:

@@ -4,10 +4,11 @@ import hashlib
 import hmac
 from datetime import datetime
 from enum import Enum
+from typing import ClassVar
 
 import pytest
-from sqlalchemy import String, TypeDecorator, event, select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import ForeignKey, String, TypeDecorator, event, select, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import UserDefinedType
 
 from sqlalchemy_bind_manager._repository.keyset import NullOrder
@@ -32,6 +33,12 @@ class Code:
     def __init__(self, text: str) -> None:
         self.text = text
 
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Code) and self.text == other.text
+
+    def __hash__(self) -> int:
+        return hash(self.text)
+
 
 class CodeType(TypeDecorator):
     impl = String
@@ -42,6 +49,19 @@ class CodeType(TypeDecorator):
 
     def process_result_value(self, value, dialect):
         return Code(value)
+
+
+class LabelsType(TypeDecorator):
+    """Its values are lists, which can't be hashed."""
+
+    impl = String
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return ",".join(value)
+
+    def process_result_value(self, value, dialect):
+        return value.split(",")
 
 
 class RawType(UserDefinedType):
@@ -87,18 +107,29 @@ class Visit(Base):
 class Ticket(Base):
     __tablename__ = "tickets"
     code: Mapped[Code] = mapped_column(CodeType, primary_key=True)
+    labels: Mapped[list[str]] = mapped_column(LabelsType)
+    notes: Mapped[list["Note"]] = relationship(lazy="joined")
 
 
-class CodeCodec:
-    @staticmethod
-    def encode(position):
-        [code] = position.values
-        return f"{position.query}.{code.text}"
+class Note(Base):
+    __tablename__ = "notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_code: Mapped[Code] = mapped_column(CodeType, ForeignKey("tickets.code"))
 
-    @staticmethod
-    def decode(cursor):
-        query, text = cursor.split(".")
-        return CursorPosition(values=(Code(text),), query=query)
+
+class MemoryCodec:
+    """Supports any type, because it keeps the positions."""
+
+    positions: ClassVar[list[CursorPosition]] = []
+
+    @classmethod
+    def encode(cls, position):
+        cls.positions.append(position)
+        return str(len(cls.positions) - 1)
+
+    @classmethod
+    def decode(cls, cursor):
+        return cls.positions[int(cursor)]
 
 
 class SignedCursorCodec:
@@ -397,14 +428,18 @@ async def test_before_without_a_cursor(make_repo, sync_async_wrapper):
     assert not page.page_info.has_previous_page
 
 
-async def test_custom_type(make_repo, sync_async_wrapper):
+@pytest.mark.parametrize("order_by", [None, ["labels"]])
+async def test_custom_type(make_repo, sync_async_wrapper, order_by):
     """SQLAlchemy doesn't know its Python type, so it is not checked."""
-    repo, call = make_repo(Ticket, CodeCodec), sync_async_wrapper
-    await call(repo.save_many([Ticket(code=Code(text)) for text in "abc"]))
-    page = await call(repo.cursor_paginated_find(2))
-    assert [ticket.code.text for ticket in page.items] == ["a", "b"]
-    page = await call(repo.cursor_paginated_find(2, page.page_info.end_cursor))
-    assert [ticket.code.text for ticket in page.items] == ["c"]
+    repo, call = make_repo(Ticket, MemoryCodec), sync_async_wrapper
+    tickets = [
+        Ticket(code=Code(text), labels=["x", text], notes=[Note(), Note()])
+        for text in "abc"
+    ]
+    await call(repo.save_many(tickets))
+    models = await read_pages(call, repo, 2, order_by=order_by)
+    assert [ticket.code.text for ticket in models] == ["a", "b", "c"]
+    assert [len(ticket.notes) for ticket in models] == [2, 2, 2]
 
 
 async def test_unsupported_type(make_repo, sync_async_wrapper):
@@ -419,6 +454,21 @@ async def test_deferred_column(make_repo, queries, sync_async_wrapper):
     repo = make_repo()
     await sync_async_wrapper(repo.cursor_paginated_find(2, order_by=["level"]))
     assert len(queries) == 2
+
+
+async def test_values_changed_since_the_model_was_read(
+    make_repo, sync_async_wrapper, transaction, sync_async_cm_wrapper
+):
+    """The model keeps the old value, but the database sorts by the new one."""
+    call = sync_async_wrapper
+    async with transaction() as active_uow:
+        repo = type(make_repo())(uow=active_uow)
+        kept = await call(repo.find())  # or the session forgets them
+        async with sync_async_cm_wrapper(repo._use_session()) as session:
+            await call(session.execute(text("UPDATE events SET rank = 10 - id")))
+        models = await read_pages(call, repo, 2, order_by=["rank"])
+    assert ids(models) == [7, 6, 5, 4, 3, 2, 1]
+    assert set(models) == set(kept)
 
 
 async def test_query_of_a_custom_method(

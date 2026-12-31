@@ -12,7 +12,7 @@ from contextlib import aclosing
 from datetime import datetime
 from typing import Protocol
 
-from sqlalchemy import ForeignKey, func, select, update
+from sqlalchemy import ForeignKey, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -25,6 +25,7 @@ from sqlalchemy.orm import (
 from sqlalchemy_bind_manager import SQLAlchemyBindManager
 from sqlalchemy_bind_manager.exceptions import InvalidCursorError
 from sqlalchemy_bind_manager.repository import (
+    CursorPaginatedResult,
     CursorPosition,
     LooseCursorCodec,
     SQLAlchemyAsyncRepository,
@@ -160,14 +161,21 @@ class LooseBookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _model = BookModel
     _cursor_codec = LooseCursorCodec
 
-    async def titles_after(self, cursor: str | None) -> list[str]:
-        stmt = self._cursor_paginated_query(
-            select(BookModel), cursor, order_by=["title"]
+    async def find_by_author(
+        self, author_id: int, cursor: str | None = None
+    ) -> "CursorPaginatedResult[BookModel]":
+        stmt = self._find_query().where(BookModel.author_id == author_id)
+        # Repeated below: a cursor belongs to these filters and this order
+        search_params, order_by = {"author_id": author_id}, ["title"]
+        page_stmt = self._cursor_paginated_query(
+            stmt, cursor, order_by=order_by, search_params=search_params
         )
         async with self._use_session() as session:
-            rows = (await session.execute(stmt)).unique()
-            books = [book for book, is_other_side in rows if not is_other_side]
-        return [book.title for book in books]
+            total = (await session.execute(self._count_query(stmt))).scalar_one()
+            rows = (await session.execute(page_stmt)).unique().all()
+        return self._build_cursor_page(
+            rows, total, cursor, order_by=order_by, search_params=search_params
+        )
 
 
 # docs/repository/usage.md
@@ -175,7 +183,12 @@ async def read_cursor_pages(sa_manager: SQLAlchemyBindManager) -> list[list[str]
     """Runs the examples of cursor pages, and returns the titles of each one."""
     bind = sa_manager.get_async_bind()
     books = LooseBookRepository(bind=bind)
-    await books.save_many([BookModel(title=title) for title in ("b", "a", "b")])
+    await SQLAlchemyAsyncRepository(bind=bind, model_class=AuthorModel).save(
+        AuthorModel(id=1)
+    )
+    await books.save_many(
+        [BookModel(title=title, author_id=1) for title in ("b", "a", "b")]
+    )
     pages = []
     page = await books.cursor_paginated_find(2, order_by=["title"])
     pages.append([book.title for book in page.items])
@@ -187,7 +200,11 @@ async def read_cursor_pages(sa_manager: SQLAlchemyBindManager) -> list[list[str]
         2, start, find_before_cursor=True, order_by=["title"]
     )
     pages.append([book.title for book in page.items])
-    pages.append(await books.titles_after(end))
+    page = await books.find_by_author(1)
+    pages.append([book.title for book in page.items])
+    page = await books.find_by_author(1, page.page_info.start_cursor)
+    pages.append([book.title for book in page.items])
+    assert page.page_info.has_previous_page
 
     orders = SignedOrderRepository(bind=bind)
     await orders.save_many([OrderModel(book_id=1), OrderModel(book_id=2)])

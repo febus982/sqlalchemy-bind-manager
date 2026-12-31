@@ -531,7 +531,8 @@ class SQLAlchemyAsyncRepository(
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
             invalid `"bind_manager.load_strategy"`. Also if the codec of the
-            repository doesn't support the type of an ordering column
+            repository doesn't support the type of an ordering column, or if it is
+            an `ENUM` or a `SET` of MySQL or MariaDB
         """
         options = loader_options(self._model, load)
         # Read twice, and it can be a generator
@@ -550,13 +551,15 @@ class SQLAlchemyAsyncRepository(
         async with self._use_session() as session:
             total_items_count = (await session.execute(count_stmt)).scalar() or 0
             result = await session.execute(paginated_stmt.options(*options))
-            rows = [(model, other_side) for model, other_side in result.unique()]
+            # By model: the other columns can have values that can't be hashed
+            rows = result.unique(lambda row: id(row[0])).all()
 
         return self._build_cursor_page(
             rows,
             total_items_count,
-            items_per_page,
-            find_before_cursor=find_before_cursor and cursor is not None,
+            cursor=cursor,
+            find_before_cursor=find_before_cursor,
+            items_per_page=items_per_page,
             order_by=order_by,
             search_params=search_params,
         )

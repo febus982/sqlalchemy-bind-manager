@@ -5,18 +5,32 @@ of the cursors, NULL included.
 
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import DateTime, Index, Numeric, String, Time, select, text
-from sqlalchemy.dialects import mysql
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import (
+    DateTime,
+    Enum,
+    Index,
+    Numeric,
+    String,
+    Time,
+    func,
+    select,
+    text,
+)
+from sqlalchemy.dialects import mysql, postgresql
+from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
+from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
+from sqlalchemy_bind_manager.exceptions import InvalidConfigError
 from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyRepository,
 )
+from sqlalchemy_bind_manager.uow import AsyncUnitOfWork, UnitOfWork
 
 from .cursor_helpers import cursor_at, key, read_pages
 
@@ -68,9 +82,39 @@ def make_items(names) -> list[Item]:
     ]
 
 
+class Rough(Base):
+    """Its values can change when they are stored."""
+
+    __tablename__ = "rough"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime]
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    day: Mapped[date]
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    level: Mapped[str] = mapped_column(Enum("low", "medium", "high", name="level"))
+    text_level: Mapped[str] = mapped_column(
+        Enum("low", "medium", "high", native_enum=False)
+    )
+    # A `UUID` on PostgreSQL, and a `str` elsewhere
+    token: Mapped[Any] = mapped_column(
+        String(36).with_variant(postgresql.UUID(as_uuid=True), "postgresql")
+    )
+    # MySQL returns a `Decimal`, although the type is an integer
+    total: Mapped[int] = column_property(
+        select(func.sum(Line.number)).where(Line.row == id).scalar_subquery()
+    )
+
+    # SQLAlchemy doesn't know the type of this function
+    size: Mapped[int] = column_property(func.length(text_level))
+
+
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
-async def make_repo(request, databases):
-    """Builds repositories on empty tables of each database engine."""
+async def bind(request, databases):
+    """A bind of each database engine, with empty tables."""
     config = SQLAlchemyConfig(
         engine_url=databases.url("main", is_async=request.param),
         async_engine=request.param,
@@ -80,11 +124,26 @@ async def make_repo(request, databases):
             bind = manager.get_async_bind()
             async with bind.engine.begin() as connection:
                 await connection.run_sync(Base.metadata.create_all)
-            yield lambda model: SQLAlchemyAsyncRepository(bind=bind, model_class=model)
         else:
             bind = manager.get_sync_bind()
             Base.metadata.create_all(bind.engine)
-            yield lambda model: SQLAlchemyRepository(bind=bind, model_class=model)
+        yield bind
+
+
+@pytest.fixture
+def make_repo(bind):
+    """Builds repositories where each call is a transaction."""
+    is_async = isinstance(bind, SQLAlchemyAsyncBind)
+    repository = SQLAlchemyAsyncRepository if is_async else SQLAlchemyRepository
+    return lambda model: repository(bind=bind, model_class=model)
+
+
+@pytest.fixture
+def transaction(bind, sync_async_cm_wrapper):
+    """Opens a transaction shared by several calls."""
+    is_async = isinstance(bind, SQLAlchemyAsyncBind)
+    uow = (AsyncUnitOfWork if is_async else UnitOfWork)([bind])
+    return lambda: sync_async_cm_wrapper(uow.transaction())
 
 
 def keys(models) -> list[tuple]:
@@ -139,6 +198,80 @@ async def test_composite_key(make_repo, sync_async_wrapper):
     models = [Line(row=row, number=number) for row, number in lines]
     await call(repo.save_many(models))
     assert keys(await read_pages(call, repo, 2)) == lines
+
+
+@pytest.mark.parametrize(
+    ("column", "values"),
+    [
+        # MySQL drops the microseconds
+        ("at", [datetime(2026, 5, 1, 12, 0, 0, 400_000)] * 4),
+        # The scale is 2. SQLite stores every decimal, but not these types
+        ("price", [Decimal("1.234"), Decimal("1.234"), Decimal("1.226"), Decimal(1)]),
+        ("price", [10, 9, 9, 8]),
+        ("day", [datetime(2026, 5, 1, 12)] * 4),
+    ],
+    ids=["microseconds", "scale", "int", "datetime"],
+)
+async def test_values_changed_by_the_database(
+    databases, make_repo, transaction, sync_async_wrapper, column, values
+):
+    """The models saved in the same transaction keep the values they were given."""
+    if databases.engine == "sqlite" and values[0] == Decimal("1.234"):
+        pytest.skip("SQLite stores more decimals than it returns")
+    repository, call = type(make_repo(Rough)), sync_async_wrapper
+    defaults = {"at": datetime(2026, 5, 1), "price": Decimal(1), "day": date.today()}
+    models = [
+        Rough(**{**defaults, "id": i, column: value})
+        for i, value in enumerate(values, start=1)
+    ]
+    async with transaction() as active_uow:
+        repo = repository(uow=active_uow, model_class=Rough)
+        await call(repo.save_many(models))
+        expected = await call(repo.find(order_by=[column, "id"]))
+        pages = await read_pages(call, repo, 1, order_by=[column])
+        assert keys(pages) == keys(expected)
+
+
+@pytest.fixture
+async def tasks(make_repo, sync_async_wrapper):
+    levels = ["low", "high", "medium", "low", "high", "medium"]
+    lines = [Line(row=i % 3, number=i) for i in range(1, 7)]
+    await sync_async_wrapper(make_repo(Line).save_many(lines))
+    repo = make_repo(Task)
+    is_postgresql = repo._uow._bind.engine.dialect.name == "postgresql"
+    tokens = [UUID(int=i % 2) for i in range(6)]
+    models = [
+        Task(
+            id=i,
+            level=level,
+            text_level=level,
+            token=token if is_postgresql else str(token),
+        )
+        for i, (level, token) in enumerate(zip(levels, tokens), start=1)
+    ]
+    await sync_async_wrapper(repo.save_many(models))
+    return repo
+
+
+@pytest.mark.parametrize("column", ["text_level", "token", "total", "size"])
+async def test_types_that_depend_on_the_database(tasks, sync_async_wrapper, column):
+    call = sync_async_wrapper
+    expected = await call(tasks.find(order_by=[column, "id"]))
+    models = await read_pages(call, tasks, 2, order_by=[column])
+    assert keys(models) == keys(expected)
+    assert len(models) == 6
+
+
+async def test_enum(tasks, databases, sync_async_wrapper):
+    """MySQL sorts them by position, but compares them as text: rows would be lost."""
+    call = sync_async_wrapper
+    if databases.engine == "mysql":
+        with pytest.raises(InvalidConfigError, match="level"):
+            await call(tasks.cursor_paginated_find(2, order_by=["level"]))
+        return
+    expected = await call(tasks.find(order_by=["level", "id"]))
+    models = await read_pages(call, tasks, 2, order_by=["level"])
+    assert keys(models) == keys(expected)
 
 
 @pytest.mark.parametrize("find_before_cursor", [False, True])

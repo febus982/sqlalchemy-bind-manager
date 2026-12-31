@@ -85,4 +85,4 @@ async def test_cursor_page_examples(tmp_path):
         async with sa_manager.get_async_bind().engine.begin() as connection:
             await connection.run_sync(user_guide_docs.Base.metadata.create_all)
         pages = await user_guide_docs.read_cursor_pages(sa_manager)
-    assert pages == [["a", "b"], ["b"], ["a", "b"], ["b"]]
+    assert pages == [["a", "b"], ["b"], ["a", "b"], ["a", "b", "b"], ["b", "b"]]

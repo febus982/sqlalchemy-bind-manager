@@ -20,6 +20,7 @@
 
 from collections.abc import Callable, Sequence
 from math import ceil
+from typing import Any
 
 from .common import (
     MODEL,
@@ -33,26 +34,27 @@ from .common import (
 class CursorPaginatedResultPresenter:
     @staticmethod
     def build_result(
-        rows: Sequence[tuple[MODEL, bool]],
+        rows: Sequence[tuple[MODEL, bool, tuple[Any, ...]]],
         total_items_count: int,
         items_per_page: int,
         find_before_cursor: bool,
-        encode_cursor: Callable[[MODEL], str],
+        encode_cursor: Callable[[tuple[Any, ...]], str],
     ) -> CursorPaginatedResult[MODEL]:
         """
         Produces a structured paginated result identifying previous/next pages
         and slicing results accordingly.
 
         :param rows: the models, in order, each with True if it is on the other
-            side of the cursor, so not in the page. There can be a model more
-            than the page needs, which tells that there is another page
+            side of the cursor, so not in the page, and the values of its position.
+            There can be a model more than the page needs, which tells that there
+            is another page
         :param total_items_count: the number of models in all the pages
         :param items_per_page: the maximum number of models in the page
         :param find_before_cursor: True if the page is before a cursor
-        :param encode_cursor: returns the cursor of a model
+        :param encode_cursor: returns the cursor of a position
         :return: the page
         """
-        items = [model for model, is_other_side in rows if not is_other_side]
+        items = [(model, values) for model, is_other, values in rows if not is_other]
         has_other_side = len(items) < len(rows)
         has_more = len(items) > items_per_page
         if find_before_cursor:
@@ -64,14 +66,14 @@ class CursorPaginatedResultPresenter:
             has_previous_page, has_next_page = has_other_side, has_more
 
         return CursorPaginatedResult(
-            items=items,
+            items=[model for model, _ in items],
             page_info=CursorPageInfo(
                 items_per_page=items_per_page,
                 total_items=total_items_count,
                 has_previous_page=has_previous_page,
                 has_next_page=has_next_page,
-                start_cursor=encode_cursor(items[0]) if items else None,
-                end_cursor=encode_cursor(items[-1]) if items else None,
+                start_cursor=encode_cursor(items[0][1]) if items else None,
+                end_cursor=encode_cursor(items[-1][1]) if items else None,
             ),
         )
 

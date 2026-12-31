@@ -535,7 +535,7 @@ previous = active_uow.books.cursor_paginated_find(
 * **Pages can't start from a value of your choice**, such as `CursorReference(column="id", value=123)`. Write a
   [custom method](repository/custom.md) with the condition you need, such as `BookModel.id > 123`.
 * **Custom methods:** `_cursor_paginated_query()` takes the cursor string, `find_before_cursor`, and `order_by`. Its result has
-  a second column, so read the models with `scalars()`. See
+  more columns than the model: pass its rows to `_build_cursor_page()`, which returns the page with its cursors. See
   [Add cursor pages to a query](repository/custom.md#add-cursor-pages-to-a-query).
 * **Overrides and implementations of the interfaces** need the new arguments of `cursor_paginated_find()`: `cursor`,
   `find_before_cursor`, `search_params` and `order_by`, in this order.

@@ -266,7 +266,8 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
             invalid `"bind_manager.load_strategy"`. Also if the codec of the
-            repository doesn't support the type of an ordering column
+            repository doesn't support the type of an ordering column, or if it is
+            an `ENUM` or a `SET` of MySQL or MariaDB
         """
         ...
 
@@ -502,6 +503,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
             invalid `"bind_manager.load_strategy"`. Also if the codec of the
-            repository doesn't support the type of an ordering column
+            repository doesn't support the type of an ordering column, or if it is
+            an `ENUM` or a `SET` of MySQL or MariaDB
         """
         ...
