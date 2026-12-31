@@ -3,7 +3,8 @@ from sqlalchemy import Column, String
 from sqlalchemy.orm import DeclarativeBase
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyBind
-from sqlalchemy_bind_manager.repository import CursorReference
+
+from .cursor_helpers import cursor_at
 
 
 @pytest.fixture
@@ -77,12 +78,8 @@ async def test_paginated_find_without_cursor(
     assert results.page_info.total_items == 4
     assert results.page_info.has_next_page is expected_next_page
     assert results.page_info.has_previous_page is False
-    assert results.page_info.start_cursor == CursorReference(
-        value=results.items[0].model_id, column="model_id"
-    )
-    assert results.page_info.end_cursor == CursorReference(
-        value=results.items[-1].model_id, column="model_id"
-    )
+    assert results.page_info.start_cursor == cursor_at(repo, results.items[0].model_id)
+    assert results.page_info.end_cursor == cursor_at(repo, results.items[-1].model_id)
 
 
 async def test_paginated_find_without_query_result(
@@ -111,10 +108,7 @@ async def test_paginated_find_page_length_after(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
-            cursor_reference=CursorReference(
-                column="model_id",
-                value=80,
-            ),
+            cursor=cursor_at(repo, 80),
             items_per_page=2,
         )
     )
@@ -133,11 +127,8 @@ async def test_paginated_find_page_length_before(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
-            cursor_reference=CursorReference(
-                column="model_id",
-                value=110,
-            ),
-            is_before_cursor=True,
+            cursor=cursor_at(repo, 110),
+            find_before_cursor=True,
             items_per_page=2,
         )
     )
@@ -157,10 +148,7 @@ async def test_paginated_find_max_page_length_is_respected(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
-            cursor_reference=CursorReference(
-                column="model_id",
-                value=80,
-            ),
+            cursor=cursor_at(repo, 80),
             items_per_page=50,
         )
     )
@@ -179,10 +167,7 @@ async def test_paginated_find_empty_result(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
-            cursor_reference=CursorReference(
-                column="model_id",
-                value=110,
-            ),
+            cursor=cursor_at(repo, 110),
             items_per_page=2,
         )
     )
@@ -230,23 +215,18 @@ async def test_paginated_find_previous_next_page(
 
     result = await sync_async_wrapper(
         repo.cursor_paginated_find(
-            cursor_reference=CursorReference(
-                column="model_id",
-                value=after or before,
-            ),
-            is_before_cursor=bool(before),
+            cursor=cursor_at(repo, after or before),
+            find_before_cursor=bool(before),
             items_per_page=2,
         )
     )
 
     assert len(returned_ids) == len(result.items)
     if len(returned_ids):
-        assert result.page_info.start_cursor == CursorReference(
-            value=result.items[0].model_id, column="model_id"
+        assert result.page_info.start_cursor == cursor_at(
+            repo, result.items[0].model_id
         )
-        assert result.page_info.end_cursor == CursorReference(
-            value=result.items[-1].model_id, column="model_id"
-        )
+        assert result.page_info.end_cursor == cursor_at(repo, result.items[-1].model_id)
     for k, v in enumerate(returned_ids):
         assert result.items[k].model_id == v
     assert result.page_info.has_next_page == has_next_page
@@ -295,23 +275,18 @@ async def test_paginated_find_string_pk(
 
     result = await sync_async_wrapper(
         repo.cursor_paginated_find(
-            cursor_reference=CursorReference(
-                column="model_id",
-                value=after or before,
-            ),
-            is_before_cursor=bool(before),
+            cursor=cursor_at(repo, after or before),
+            find_before_cursor=bool(before),
             items_per_page=2,
         )
     )
 
     assert len(returned_ids) == len(result.items)
     if len(returned_ids):
-        assert result.page_info.start_cursor == CursorReference(
-            value=result.items[0].model_id, column="model_id"
+        assert result.page_info.start_cursor == cursor_at(
+            repo, result.items[0].model_id
         )
-        assert result.page_info.end_cursor == CursorReference(
-            value=result.items[-1].model_id, column="model_id"
-        )
+        assert result.page_info.end_cursor == cursor_at(repo, result.items[-1].model_id)
     for k, v in enumerate(returned_ids):
         assert result.items[k].model_id == v
     assert result.page_info.has_next_page == has_next_page

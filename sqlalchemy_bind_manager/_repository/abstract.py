@@ -27,9 +27,9 @@ from typing import (
 
 from .common import (
     MODEL,
+    ORDER_BY,
     PRIMARY_KEY,
     CursorPaginatedResult,
-    CursorReference,
     PaginatedResult,
 )
 
@@ -220,41 +220,53 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
     async def cursor_paginated_find(
         self,
         items_per_page: int,
-        cursor_reference: CursorReference | None = None,
-        is_before_cursor: bool = False,
+        cursor: str | None = None,
+        find_before_cursor: bool = False,
         search_params: Mapping[str, Any] | None = None,
+        order_by: ORDER_BY | None = None,
         *,
         load: Iterable[str] | None = None,
     ) -> CursorPaginatedResult[MODEL]:
         """Find models using filters and cursor based pagination. Returned results
         do include pagination metadata.
 
+        Cursors are strings that mark the position of a row. Take them from the
+        `page_info` of a page, and pass them with the same `search_params` and
+        `order_by`. The other parameters can change between pages.
+
         E.g.
 
             # finds first 50 models with name = John
-            cursor_paginated_find(50, search_params={"name":"John"})
+            page = cursor_paginated_find(50, search_params={"name":"John"})
 
-            # finds first 50 models after the one with "id" 123
-            cursor_paginated_find(50, CursorReference(column="id", value=123))
+            # finds the 50 models after them
+            cursor_paginated_find(
+                50, page.page_info.end_cursor, search_params={"name":"John"}
+            )
 
-            # finds last 50 models before the one with "id" 123
-            cursor_paginated_find(50, CursorReference(column="id", value=123), True)
+            # finds last 50 models before a cursor, by creation date
+            cursor_paginated_find(50, cursor, True, order_by=["created_at"])
 
         :param items_per_page: Number of models to retrieve
-        :param cursor_reference: A cursor reference containing ordering column
-            and threshold value
-        :param is_before_cursor: If True it will return items before the cursor,
-            otherwise items after
+        :param cursor: The cursor of a row, or None for the first page
+        :param find_before_cursor: If True it will return items before the cursor,
+            otherwise items after. It has no effect without a cursor
         :param search_params: A mapping containing equality filters
+        :param order_by: A list of columns, or tuples (column, direction). The
+            primary key is always added, so values can repeat. Prefer columns that
+            can't be NULL: the position of the others depends on the database, and
+            some of their pages are slower
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A collection of models
-        :raises NotImplementedError: without a cursor, if the model has a
-            composite primary key
-        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidCursorError: if the cursor is malformed, or was made with
+            another model, `search_params` or `order_by`
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship,
+            or one in `search_params` or `order_by` is not a column
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load_strategy"`
+            invalid `"bind_manager.load_strategy"`. Also if the codec of the
+            repository doesn't support the type of an ordering column
         """
         ...
 
@@ -444,40 +456,52 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
     def cursor_paginated_find(
         self,
         items_per_page: int,
-        cursor_reference: CursorReference | None = None,
-        is_before_cursor: bool = False,
+        cursor: str | None = None,
+        find_before_cursor: bool = False,
         search_params: Mapping[str, Any] | None = None,
+        order_by: ORDER_BY | None = None,
         *,
         load: Iterable[str] | None = None,
     ) -> CursorPaginatedResult[MODEL]:
         """Find models using filters and cursor based pagination. Returned results
         do include pagination metadata.
 
+        Cursors are strings that mark the position of a row. Take them from the
+        `page_info` of a page, and pass them with the same `search_params` and
+        `order_by`. The other parameters can change between pages.
+
         E.g.
 
             # finds first 50 models with name = John
-            cursor_paginated_find(50, search_params={"name":"John"})
+            page = cursor_paginated_find(50, search_params={"name":"John"})
 
-            # finds first 50 models after the one with "id" 123
-            cursor_paginated_find(50, CursorReference(column="id", value=123))
+            # finds the 50 models after them
+            cursor_paginated_find(
+                50, page.page_info.end_cursor, search_params={"name":"John"}
+            )
 
-            # finds last 50 models before the one with "id" 123
-            cursor_paginated_find(50, CursorReference(column="id", value=123), True)
+            # finds last 50 models before a cursor, by creation date
+            cursor_paginated_find(50, cursor, True, order_by=["created_at"])
 
         :param items_per_page: Number of models to retrieve
-        :param cursor_reference: A cursor reference containing ordering column
-            and threshold value
-        :param is_before_cursor: If True it will return items before the cursor,
-            otherwise items after
+        :param cursor: The cursor of a row, or None for the first page
+        :param find_before_cursor: If True it will return items before the cursor,
+            otherwise items after. It has no effect without a cursor
         :param search_params: A mapping containing equality filters
+        :param order_by: A list of columns, or tuples (column, direction). The
+            primary key is always added, so values can repeat. Prefer columns that
+            can't be NULL: the position of the others depends on the database, and
+            some of their pages are slower
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A collection of models
-        :raises NotImplementedError: without a cursor, if the model has a
-            composite primary key
-        :raises UnmappedPropertyError: if a name in `load` is not a relationship
+        :raises InvalidCursorError: if the cursor is malformed, or was made with
+            another model, `search_params` or `order_by`
+        :raises UnmappedPropertyError: if a name in `load` is not a relationship,
+            or one in `search_params` or `order_by` is not a column
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load_strategy"`
+            invalid `"bind_manager.load_strategy"`. Also if the codec of the
+            repository doesn't support the type of an ordering column
         """
         ...

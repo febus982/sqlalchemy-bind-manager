@@ -23,8 +23,13 @@ from .async_ import SQLAlchemyAsyncRepository
 from .common import (
     CursorPageInfo,
     CursorPaginatedResult,
-    CursorReference,
     PageInfo,
     PaginatedResult,
+)
+from .cursors import (
+    CursorCodec,
+    CursorPosition,
+    LooseCursorCodec,
+    StrictCursorCodec,
 )
 from .sync import SQLAlchemyRepository

@@ -20,6 +20,7 @@
 
 """Tests of the fake units of work, which run with no database."""
 
+import inspect
 import subprocess
 import sys
 
@@ -223,6 +224,13 @@ async def test_async_methods_are_awaitable(transaction):
 def test_misspelled_method_raises(make_fake):
     with pytest.raises(AttributeError):
         make_fake().repos.orders.find_opne
+
+
+def test_cursor_pages_have_the_signature_of_the_repository(make_fake):
+    signature = inspect.signature(make_fake().repos.books.cursor_paginated_find)
+    signature.bind(2, "cursor", find_before_cursor=True, order_by=["id"])
+    with pytest.raises(TypeError):
+        signature.bind(2, is_before_cursor=True)
 
 
 def test_wrong_signature_raises(make_fake):

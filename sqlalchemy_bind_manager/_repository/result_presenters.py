@@ -18,196 +18,60 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
+from collections.abc import Callable, Sequence
 from math import ceil
 
 from .common import (
-    CURSOR_VALUE,
     MODEL,
     CursorPageInfo,
     CursorPaginatedResult,
-    CursorReference,
     PageInfo,
     PaginatedResult,
-    get_model_pk_names,
 )
 
 
 class CursorPaginatedResultPresenter:
-    @classmethod
+    @staticmethod
     def build_result(
-        cls,
-        result_items: list[MODEL],
+        rows: Sequence[tuple[MODEL, bool]],
         total_items_count: int,
         items_per_page: int,
-        cursor_reference: CursorReference | None,
-        is_before_cursor: bool,
-    ) -> CursorPaginatedResult:
+        find_before_cursor: bool,
+        encode_cursor: Callable[[MODEL], str],
+    ) -> CursorPaginatedResult[MODEL]:
         """
         Produces a structured paginated result identifying previous/next pages
         and slicing results accordingly.
 
-        :param result_items:
-        :param total_items_count:
-        :param items_per_page:
-        :param cursor_reference:
-        :param is_before_cursor:
-        :return:
+        :param rows: the models, in order, each with True if it is on the other
+            side of the cursor, so not in the page. There can be a model more
+            than the page needs, which tells that there is another page
+        :param total_items_count: the number of models in all the pages
+        :param items_per_page: the maximum number of models in the page
+        :param find_before_cursor: True if the page is before a cursor
+        :param encode_cursor: returns the cursor of a model
+        :return: the page
         """
-        if not result_items:
-            return cls._build_empty_items_result(total_items_count, items_per_page)
-
-        if not cursor_reference:
-            return cls._build_no_cursor_result(
-                result_items, total_items_count, items_per_page
-            )
-
-        if is_before_cursor:
-            return cls._build_before_cursor_result(
-                result_items, total_items_count, items_per_page, cursor_reference
-            )
-
-        return cls._build_after_cursor_result(
-            result_items, total_items_count, items_per_page, cursor_reference
-        )
-
-    @staticmethod
-    def _build_empty_items_result(
-        total_items_count: int,
-        items_per_page: int,
-    ) -> CursorPaginatedResult:
-        return CursorPaginatedResult(
-            items=[],
-            page_info=CursorPageInfo(
-                items_per_page=items_per_page,
-                total_items=total_items_count,
-            ),
-        )
-
-    @staticmethod
-    def _build_no_cursor_result(
-        result_items: list[MODEL],
-        total_items_count: int,
-        items_per_page: int,
-    ) -> CursorPaginatedResult:
-        has_next_page = len(result_items) > items_per_page
-        if has_next_page:
-            result_items = result_items[0:items_per_page]
-        # Without a cursor, the query refuses composite keys
-        [reference_column] = get_model_pk_names(type(result_items[0]))
+        items = [model for model, is_other_side in rows if not is_other_side]
+        has_other_side = len(items) < len(rows)
+        has_more = len(items) > items_per_page
+        if find_before_cursor:
+            # Not `items[-items_per_page:]`, which is every item if it is 0
+            items = items[max(len(items) - items_per_page, 0) :]
+            has_previous_page, has_next_page = has_more, has_other_side
+        else:
+            items = items[:items_per_page]
+            has_previous_page, has_next_page = has_other_side, has_more
 
         return CursorPaginatedResult(
-            items=result_items,
-            page_info=CursorPageInfo(
-                items_per_page=items_per_page,
-                total_items=total_items_count,
-                has_previous_page=False,
-                has_next_page=has_next_page,
-                start_cursor=CursorReference(
-                    column=reference_column,
-                    value=getattr(result_items[0], reference_column),
-                ),
-                end_cursor=CursorReference(
-                    column=reference_column,
-                    value=getattr(result_items[-1], reference_column),
-                ),
-            ),
-        )
-
-    @staticmethod
-    def _build_before_cursor_result(
-        result_items: list[MODEL],
-        total_items_count: int,
-        items_per_page: int,
-        cursor_reference: CursorReference[CURSOR_VALUE],
-    ) -> CursorPaginatedResult:
-        index = -1
-        reference_column = cursor_reference.column
-        last_found_cursor_value: CURSOR_VALUE = getattr(
-            result_items[index], reference_column
-        )
-        if not isinstance(last_found_cursor_value, type(cursor_reference.value)):
-            raise TypeError(
-                "Values from CursorReference and results must be of the same type"
-            )
-        has_next_page = last_found_cursor_value >= cursor_reference.value
-        if has_next_page:
-            result_items.pop(index)
-        has_previous_page = len(result_items) > items_per_page
-        if has_previous_page:
-            result_items = result_items[-items_per_page:]
-
-        return CursorPaginatedResult(
-            items=result_items,
+            items=items,
             page_info=CursorPageInfo(
                 items_per_page=items_per_page,
                 total_items=total_items_count,
                 has_previous_page=has_previous_page,
                 has_next_page=has_next_page,
-                start_cursor=(
-                    CursorReference(
-                        column=reference_column,
-                        value=getattr(result_items[0], reference_column),
-                    )
-                    if result_items
-                    else None
-                ),
-                end_cursor=(
-                    CursorReference(
-                        column=reference_column,
-                        value=getattr(result_items[-1], reference_column),
-                    )
-                    if result_items
-                    else None
-                ),
-            ),
-        )
-
-    @staticmethod
-    def _build_after_cursor_result(
-        result_items: list[MODEL],
-        total_items_count: int,
-        items_per_page: int,
-        cursor_reference: CursorReference[CURSOR_VALUE],
-    ) -> CursorPaginatedResult:
-        index = 0
-        reference_column = cursor_reference.column
-        first_found_cursor_value: CURSOR_VALUE = getattr(
-            result_items[index], reference_column
-        )
-        if not isinstance(first_found_cursor_value, type(cursor_reference.value)):
-            raise TypeError(
-                "Values from CursorReference and results must be of the same type"
-            )
-        has_previous_page = first_found_cursor_value <= cursor_reference.value
-        if has_previous_page:
-            result_items.pop(index)
-        has_next_page = len(result_items) > items_per_page
-        if has_next_page:
-            result_items = result_items[0:items_per_page]
-
-        return CursorPaginatedResult(
-            items=result_items,
-            page_info=CursorPageInfo(
-                items_per_page=items_per_page,
-                total_items=total_items_count,
-                has_previous_page=has_previous_page,
-                has_next_page=has_next_page,
-                start_cursor=(
-                    CursorReference(
-                        column=reference_column,
-                        value=getattr(result_items[0], reference_column),
-                    )
-                    if result_items
-                    else None
-                ),
-                end_cursor=(
-                    CursorReference(
-                        column=reference_column,
-                        value=getattr(result_items[-1], reference_column),
-                    )
-                    if result_items
-                    else None
-                ),
+                start_cursor=encode_cursor(items[0]) if items else None,
+                end_cursor=encode_cursor(items[-1]) if items else None,
             ),
         )
 

@@ -19,25 +19,31 @@
 #  DEALINGS IN THE SOFTWARE.
 
 from ._repository import (
+    CursorCodec,
     CursorPageInfo,
     CursorPaginatedResult,
-    CursorReference,
+    CursorPosition,
+    LooseCursorCodec,
     PageInfo,
     PaginatedResult,
     SQLAlchemyAsyncRepository,
     SQLAlchemyAsyncRepositoryInterface,
     SQLAlchemyRepository,
     SQLAlchemyRepositoryInterface,
+    StrictCursorCodec,
 )
 
 __all__ = [
+    "CursorCodec",
     "CursorPageInfo",
     "CursorPaginatedResult",
-    "CursorReference",
+    "CursorPosition",
+    "LooseCursorCodec",
     "PageInfo",
     "PaginatedResult",
     "SQLAlchemyAsyncRepository",
     "SQLAlchemyAsyncRepositoryInterface",
     "SQLAlchemyRepository",
     "SQLAlchemyRepositoryInterface",
+    "StrictCursorCodec",
 ]

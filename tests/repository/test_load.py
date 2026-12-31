@@ -9,8 +9,8 @@ from sqlalchemy_bind_manager.exceptions import (
     ModelNotFoundError,
     UnmappedPropertyError,
 )
-from sqlalchemy_bind_manager.repository import CursorReference
 
+from .cursor_helpers import cursor_at
 from .relationship_models import (
     Book,
     Customer,
@@ -22,6 +22,9 @@ from .relationship_models import (
     make_customers,
 )
 
+# Stands for the cursor of the model 2, which only its repository can build
+AT_2 = object()
+
 
 @pytest.fixture(params=["uow", "bind"])
 def call(request, store, repository_class, transaction, sync_async_wrapper):
@@ -31,6 +34,7 @@ def call(request, store, repository_class, transaction, sync_async_wrapper):
     """
 
     async def run(repo, method, *args, **kwargs):
+        args = [cursor_at(repo, 2) if arg is AT_2 else arg for arg in args]
         result = getattr(repo, method)(*args, **kwargs)
         if method == "stream_find":
             return await collect(result)
@@ -54,9 +58,6 @@ def models_of(result) -> list:
     return result.items if hasattr(result, "items") else [result]
 
 
-SHELF_CURSOR = CursorReference(column="id", value=2)
-
-
 @pytest.mark.parametrize(
     ("method", "args", "ids"),
     [
@@ -65,8 +66,8 @@ SHELF_CURSOR = CursorReference(column="id", value=2)
         ("find", (), [1, 2, 3, 4, 5]),
         ("paginated_find", (2,), [1, 2]),
         ("cursor_paginated_find", (2,), [1, 2]),
-        ("cursor_paginated_find", (2, SHELF_CURSOR), [3, 4]),
-        ("cursor_paginated_find", (1, SHELF_CURSOR, True), [1]),
+        ("cursor_paginated_find", (2, AT_2), [3, 4]),
+        ("cursor_paginated_find", (1, AT_2, True), [1]),
     ],
 )
 async def test_joined_collections_can_be_read(call, method, args, ids):
@@ -86,13 +87,13 @@ def cursor_page(
     Runs the query of a cursor page with loader options, as a custom method can.
     """
 
-    async def f(model_class, column, value, is_before_cursor, option):
+    async def f(model_class, values, find_before_cursor, option):
         async with transaction() as active_uow:
             repo = repository_class(uow=active_uow, model_class=model_class)
             stmt = repo._cursor_paginated_query(
                 select(model_class),
-                CursorReference(column=column, value=value),
-                is_before_cursor=is_before_cursor,
+                cursor_at(repo, *values),
+                find_before_cursor=find_before_cursor,
                 items_per_page=2,
             ).options(option)
             async with sync_async_cm_wrapper(active_uow.use_session()) as session:
@@ -103,30 +104,27 @@ def cursor_page(
 
 
 @pytest.mark.parametrize(
-    ("is_before_cursor", "ids"), [(False, [2, 3, 4, 5]), (True, [1, 2])]
+    ("find_before_cursor", "ids"), [(False, [2, 3, 4, 5]), (True, [1, 2])]
 )
-async def test_cursor_query_accepts_options(cursor_page, is_before_cursor, ids):
+async def test_cursor_query_accepts_options(cursor_page, find_before_cursor, ids):
     """The page has the model at the cursor, and one more than it needs."""
     option = selectinload(Book.tags)
-    books = await cursor_page(Book, "id", 2, is_before_cursor, option)
+    books = await cursor_page(Book, (2,), find_before_cursor, option)
     assert [book.id for book in books] == ids
     assert all(is_loaded(book, "tags") for book in books)
 
 
 async def test_cursor_query_with_a_renamed_key(cursor_page):
-    editions = await cursor_page(Edition, "number", 2, False, joinedload(Edition.book))
+    editions = await cursor_page(Edition, (2,), False, joinedload(Edition.book))
     assert [edition.number for edition in editions] == [2, 3, 4, 5]
     assert all(is_loaded(edition, "book") for edition in editions)
 
 
 async def test_cursor_query_with_a_composite_key(cursor_page):
-    seats = await cursor_page(Seat, "row", 2, False, joinedload(Seat.book))
+    seats = await cursor_page(Seat, (2, 2), False, joinedload(Seat.book))
     keys = [(seat.row, seat.number) for seat in seats]
-    assert len(set(keys)) == len(keys) == 4
-    assert [row for row, _ in keys] == [2, 3, 3, 4]
+    assert keys == [(2, 2), (3, 1), (3, 2), (4, 1)]
 
-
-BOOK_CURSOR = CursorReference(column="id", value=2)
 
 EVERY_METHOD = pytest.mark.parametrize(
     ("method", "args", "ids"),
@@ -137,8 +135,8 @@ EVERY_METHOD = pytest.mark.parametrize(
         ("stream_find", (None, ["id"], 2), [1, 2, 3, 4, 5]),
         ("paginated_find", (2,), [1, 2]),
         ("cursor_paginated_find", (2,), [1, 2]),
-        ("cursor_paginated_find", (2, BOOK_CURSOR), [3, 4]),
-        ("cursor_paginated_find", (1, BOOK_CURSOR, True), [1]),
+        ("cursor_paginated_find", (2, AT_2), [3, 4]),
+        ("cursor_paginated_find", (1, AT_2, True), [1]),
     ],
 )
 

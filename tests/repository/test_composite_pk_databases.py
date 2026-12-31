@@ -4,11 +4,11 @@ import pytest
 from sqlalchemy import select
 
 from sqlalchemy_bind_manager.repository import (
-    CursorReference,
     SQLAlchemyAsyncRepository,
     SQLAlchemyRepository,
 )
 
+from .cursor_helpers import cursor_at
 from .relationship_models import Seat, is_loaded, make_books, make_seats
 
 
@@ -35,11 +35,10 @@ async def test_composite_keys_on_every_database(seats, sync_async_wrapper, load)
     models = await call(seats.get_many(keys, load=load))
     check(sorted(models, key=lambda seat: seat.position), [12, 31])
 
-    cursor = CursorReference(column="position", value=0)
-    page = await call(seats.cursor_paginated_find(3, cursor, load=load))
+    page = await call(seats.cursor_paginated_find(3, load=load))
     check(page.items, [11, 12, 21])
 
-    cursor = CursorReference(column="position", value=31)
+    cursor = cursor_at(seats, 3, 1)
     page = await call(seats.cursor_paginated_find(3, cursor, True, load=load))
     check(page.items, [12, 21, 22])
 

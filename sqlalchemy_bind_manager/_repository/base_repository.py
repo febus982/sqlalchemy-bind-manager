@@ -20,7 +20,8 @@
 
 import inspect
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import date, datetime
 from typing import (
     Any,
     Generic,
@@ -30,34 +31,47 @@ from typing import (
 )
 
 from sqlalchemy import (
+    Column,
     ColumnElement,
     Join,
     Table,
+    TypeDecorator,
     and_,
     asc,
     desc,
     func,
+    literal,
     or_,
     select,
     tuple_,
 )
 from sqlalchemy.exc import InvalidRequestError
-from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
+from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload, undefer
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
 
+from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
+    InvalidCursorError,
     InvalidModelError,
     UnmappedPropertyError,
 )
 
 from .common import (
     MODEL,
+    ORDER_BY,
     PRIMARY_KEY,
-    CursorReference,
+    CursorPaginatedResult,
     get_model_pk_names,
 )
+from .cursors import CursorCodec, CursorPosition, StrictCursorCodec
+from .keyset import OrderColumn, null_order, order_clauses, reverse, rows_after
+from .query_hash import Order, query_hash
+from .result_presenters import CursorPaginatedResultPresenter
+
+# The column of cursor pages that tells the rows on the other side of the cursor
+OTHER_SIDE = "cursor_other_side"
 
 UOW_REQUIRED_MESSAGE = (
     "Repositories need either uow=, the object yielded by transaction(), "
@@ -107,6 +121,9 @@ def preserves_not_null(selectable: object) -> bool:
 class BaseRepository(Generic[MODEL], ABC):
     _max_query_limit: int = 50
     _model: type[MODEL]
+    _cursor_codec: type[CursorCodec] = StrictCursorCodec
+    """Translates cursors to strings and back. A class, never instantiated."""
+    _uow: BaseUnitOfWork[Any, Any, Any]
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """
@@ -317,32 +334,72 @@ class BaseRepository(Generic[MODEL], ABC):
 
         return stmt
 
+    def _full_order(self, order_by: ORDER_BY | None) -> Order:
+        """
+        :param order_by: a list of columns, or tuples (column, direction)
+        :return: the columns with their directions, followed by the primary key
+            columns that are not among them, in the direction of the last one.
+            Together they identify a row, also when the values repeat
+        :raises UnmappedPropertyError: if a column is not mapped
+        """
+        directions: dict[str, Literal["asc", "desc"]] = {"asc": "asc", "desc": "desc"}
+        order: dict[str, Literal["asc", "desc"]] = {}
+        direction: Literal["asc", "desc"] = "asc"
+        for value in order_by or ():
+            name, text = (value, "asc") if isinstance(value, str) else value
+            self._validate_mapped_property(name)
+            direction = directions[text]
+            # Sorting again by the same column has no effect
+            order.setdefault(name, direction)
+        for name in get_model_pk_names(self._model):
+            order.setdefault(name, direction)
+        return tuple(order.items())
+
     def _cursor_paginated_query(
         self,
         stmt: Select,
-        cursor_reference: CursorReference | None,
-        is_before_cursor: bool = False,
+        cursor: str | None,
+        find_before_cursor: bool = False,
         items_per_page: int = _max_query_limit,
+        order_by: ORDER_BY | None = None,
+        search_params: Mapping[str, Any] | None = None,
     ) -> Select:
         """Adds the clauses to retrieve the requested slice of models, after
-        or before the cursor value, plus a model before the slice and one after
+        or before the cursor, plus a model before the slice and one after
         the slice, to identify if previous or next results are available.
 
-        :param stmt: a Select statement
-        :type stmt: Select
-        :param cursor_reference: A cursor reference containing ordering column
-            and threshold value
-        :type cursor_reference: CursorReference | None
-        :param is_before_cursor: If True it will return items before the cursor,
-            otherwise items after
-        :type is_before_cursor: bool
+        :param stmt: a Select statement, with no order
+        :param cursor: The cursor of a row, or None for the first page
+        :param find_before_cursor: If True it will return items before the cursor,
+            otherwise items after. It has no effect without a cursor
         :param items_per_page: Number of models to retrieve
-        :type items_per_page: int
-        :return: The filtered query
-        :raises NotImplementedError: without a cursor, if the model has a
-            composite primary key
+        :param order_by: a list of columns, or tuples (column, direction)
+        :param search_params: The filters already applied to the statement. Only
+            used to refuse cursors made with others
+        :return: The query. Its first column is the model, and the second is True
+            if the model is on the other side of the cursor
+        :raises InvalidCursorError: if the cursor is malformed, or was made for
+            another query
+        :raises UnmappedPropertyError: if a column of the order is not mapped
         """
-        forward_limit = self._sanitised_query_limit(items_per_page) + 1
+        order = self._full_order(order_by)
+        columns = [
+            OrderColumn(
+                getattr(self._model, name),
+                descending=direction == "desc",
+                nullable=self._is_nullable(name),
+            )
+            for name, direction in order
+        ]
+        nulls = null_order(self._uow._bind.engine.dialect.name)
+        # The cursors of the page need their values
+        attrs = class_mapper(self._model).column_attrs
+        options = [
+            undefer(getattr(self._model, name))
+            for name, _ in order
+            if attrs[name].deferred
+        ]
+        limit = self._sanitised_query_limit(items_per_page) + 1
 
         names = get_model_pk_names(self._model)
         if self._nullable_pk_names() == names:
@@ -351,45 +408,150 @@ class BaseRepository(Generic[MODEL], ABC):
                 or_(*(getattr(self._model, name).is_not(None) for name in names))
             )
 
-        if not cursor_reference:
-            if len(names) > 1:
-                raise NotImplementedError(
-                    f"Model `{self._model}` has a composite primary key:"
-                    f" {', '.join(names)}. Pass a `CursorReference` on a unique"
-                    " column. For the first page, use a value lower than all the"
-                    " values in the column."
-                )
-            return stmt.limit(forward_limit).order_by(  # type: ignore
-                asc(getattr(self._model, self._model_pk()))
+        if cursor is None:
+            return (
+                stmt.add_columns(literal(False).label(OTHER_SIDE))
+                .order_by(*order_clauses(columns, nulls))
+                .limit(limit)
+                .options(*options)
             )
 
-        previous_query = self._cursor_pagination_previous_item_query(
-            stmt, cursor_reference, is_before_cursor
-        ).subquery("previous")
-
-        page_query = self._cursor_pagination_slice_query(
-            stmt, cursor_reference, forward_limit, is_before_cursor
-        ).subquery("slice")
-
-        page = aliased(
-            self._model,
+        values = self._decode_cursor(cursor, order, search_params)
+        ahead, behind = columns, reverse(columns)
+        if find_before_cursor:
+            ahead, behind = behind, ahead
+        previous_query = (
+            stmt.add_columns(literal(True).label(OTHER_SIDE))
+            .where(rows_after(behind, values, nulls, inclusive=True))
+            .order_by(*order_clauses(behind, nulls))
+            .limit(1)
+            .subquery("previous")
+        )
+        page_query = (
+            stmt.add_columns(literal(False).label(OTHER_SIDE))
+            .where(rows_after(ahead, values, nulls))
+            .order_by(*order_clauses(ahead, nulls))
+            .limit(limit)
+            .subquery("slice")
+        )
+        rows = (
             select(previous_query)
             .union_all(select(page_query))
-            .subquery("cursor_pagination"),
+            .subquery("cursor_pagination")
         )
+        page = aliased(self._model, rows)
         # Selects the model, not the alias, so that loader options apply to it
-        page_stmt = select(self._model).join(page, self._pk_join_condition(page))
-        return self._filter_order_by(page_stmt, [(cursor_reference.column, "asc")])
+        return (
+            select(self._model, rows.c[OTHER_SIDE])
+            .select_from(self._model)
+            .join(page, self._pk_join_condition(page))
+            .order_by(*order_clauses(columns, nulls))
+            .options(*options)
+        )
+
+    def _decode_cursor(
+        self, cursor: str, order: Order, search_params: Mapping[str, Any] | None
+    ) -> tuple[Any, ...]:
+        """
+        :param cursor: a cursor, which can come from outside the application
+        :param order: the full order of the query
+        :param search_params: the filters of the query
+        :return: the values of the position, one for each ordering column
+        :raises InvalidCursorError: if the cursor is malformed, or was made for
+            another query
+        """
+        position = self._cursor_codec.decode(cursor)
+        if position.query is not None and position.query != query_hash(
+            self._model, search_params, order
+        ):
+            raise InvalidCursorError(
+                "The cursor was made for another query: the model, `search_params`"
+                " and `order_by` must be those of the call that returned it."
+            )
+        if len(position.values) != len(order) or not all(
+            self._accepts_value(name, value)
+            for (name, _), value in zip(order, position.values)
+        ):
+            raise InvalidCursorError(
+                "The values of the cursor don't match the ordering columns:"
+                " `order_by` must be that of the call that returned it."
+            )
+        return position.values
+
+    def _accepts_value(self, name: str, value: Any) -> bool:
+        """
+        :param name: the name of a column attribute
+        :param value: a value from a cursor
+        :return: False if the column can't have this value
+        """
+        if value is None:
+            return self._is_nullable(name)
+        column_type = class_mapper(self._model).column_attrs[name].columns[0].type
+        try:
+            python_type = column_type.python_type
+        except NotImplementedError:
+            return True
+        if isinstance(column_type, TypeDecorator) or python_type is object:
+            # The values are of the type the application chose
+            return True
+        if isinstance(value, (bool, datetime)):
+            # They are also an `int` and a `date`, which databases refuse or convert
+            return isinstance(value, python_type) and python_type not in (int, date)
+        return isinstance(value, python_type)
+
+    def _build_cursor_page(
+        self,
+        rows: Sequence[tuple[MODEL, bool]],
+        total_items_count: int,
+        items_per_page: int,
+        find_before_cursor: bool,
+        order_by: ORDER_BY | None,
+        search_params: Mapping[str, Any] | None,
+    ) -> CursorPaginatedResult[MODEL]:
+        """
+        :param rows: the result of `_cursor_paginated_query()`
+        :param total_items_count: the number of models in all the pages
+        :param items_per_page: Number of models to retrieve
+        :param find_before_cursor: True if the page is before a cursor
+        :param order_by: the order of the query
+        :param search_params: the filters of the query
+        :return: the page, with its cursors
+        :raises InvalidConfigError: if the codec doesn't support the type of an
+            ordering column
+        """
+        order = self._full_order(order_by)
+        query = query_hash(self._model, search_params, order)
+
+        def encode_cursor(model: MODEL) -> str:
+            values = tuple(getattr(model, name) for name, _ in order)
+            return self._cursor_codec.encode(CursorPosition(values, query))
+
+        return CursorPaginatedResultPresenter.build_result(
+            rows=rows,
+            total_items_count=total_items_count,
+            items_per_page=self._sanitised_query_limit(items_per_page),
+            find_before_cursor=find_before_cursor,
+            encode_cursor=encode_cursor,
+        )
+
+    def _is_nullable(self, name: str) -> bool:
+        """
+        :param name: the name of a column attribute
+        :return: False if it can't be NULL. An SQL expression doesn't tell
+        """
+        mapper: Mapper = class_mapper(self._model)
+        column = mapper.column_attrs[name].columns[0]
+        return (
+            not preserves_not_null(mapper.persist_selectable)
+            or not isinstance(column, Column)
+            or bool(column.nullable)
+        )
 
     def _nullable_pk_names(self) -> list[str]:
         """
         :return: the primary key attributes that can be NULL
         """
-        mapper: Mapper = class_mapper(self._model)
-        names = get_model_pk_names(self._model)
-        if not preserves_not_null(mapper.persist_selectable):
-            return names
-        return [n for n, column in zip(names, mapper.primary_key) if column.nullable]
+        return [n for n in get_model_pk_names(self._model) if self._is_nullable(n)]
 
     def _pk_join_condition(self, page: Any) -> ColumnElement[bool]:
         """
@@ -407,77 +569,6 @@ class BaseRepository(Generic[MODEL], ABC):
             else:
                 conditions.append(key == page_key)
         return and_(*conditions)
-
-    def _cursor_pagination_slice_query(
-        self,
-        stmt: Select,
-        cursor_reference: CursorReference,
-        limit: int,
-        is_before_cursor: bool,
-    ):
-        """Adds the clauses to retrieve a requested slice of models,
-        after or before the cursor value (excluding the cursor itself)
-
-        :param stmt: a Select statement
-        :type stmt: Select
-        :param cursor_reference: A cursor reference containing ordering column
-            and threshold value
-        :type cursor_reference: CursorReference | None
-        :param is_before_cursor: If True it will return items before the cursor,
-            otherwise items after
-        :type is_before_cursor: bool
-        :param limit: Number of models to retrieve
-        :type limit: int
-        :return: The filtered query
-        """
-        if not is_before_cursor:
-            page_query = stmt.where(
-                getattr(self._model, cursor_reference.column) > cursor_reference.value
-            )
-            page_query = self._filter_order_by(
-                page_query, [(cursor_reference.column, "asc")]
-            )
-        else:
-            page_query = stmt.where(
-                getattr(self._model, cursor_reference.column) < cursor_reference.value
-            )
-            page_query = self._filter_order_by(
-                page_query, [(cursor_reference.column, "desc")]
-            )
-        return page_query.limit(limit)
-
-    def _cursor_pagination_previous_item_query(
-        self, stmt: Select, cursor_reference: CursorReference, is_before_cursor: bool
-    ) -> Select:
-        """Adds the clauses to retrieve a single model, after or before
-        the cursor value (including the cursor itself).
-
-        :param stmt: a Select statement
-        :type stmt: Select
-        :param cursor_reference: A cursor reference containing ordering column
-            and threshold value
-        :type cursor_reference: CursorReference | None
-        :param is_before_cursor: If True it will return items before the cursor,
-            otherwise items after
-        :type is_before_cursor: bool
-        :return: The filtered query
-        """
-        if not is_before_cursor:
-            previous_query = stmt.where(
-                getattr(self._model, cursor_reference.column) <= cursor_reference.value
-            )
-            previous_query = self._filter_order_by(
-                previous_query, [(cursor_reference.column, "desc")]
-            )
-        else:
-            previous_query = stmt.where(
-                getattr(self._model, cursor_reference.column) >= cursor_reference.value
-            )
-            previous_query = self._filter_order_by(
-                previous_query, [(cursor_reference.column, "asc")]
-            )
-
-        return previous_query.limit(1)
 
     def _sanitised_query_limit(self, limit):
         return max(min(limit, self._max_query_limit), 0)
