@@ -575,8 +575,8 @@ page = await active_uow.books.cursor_paginated_find(50, end, order_by=["created_
   contains the position, read from the database, and the query compares it. `SET` has the same problem, and is refused.
 - A cursor contains the text that the database stores for an enum, not the member. The repository converts it, because it
   knows the column: a codec would need the class of the enum, and its value is often not what is stored and sorted.
-- `count_total=False` skips the count of all the models, which is much slower than the page in a large table. Another page is
-  found by reading one more row, not by the count. It is on by default, as in v0.
+- The models of all the pages are only counted with `count_total=True`: in a large table the count is much slower than the
+  page. Another page is found by reading one more row, not by the count.
 - The database says on which side of the cursor each row is, with a second column in the query. Comparing the values in
   Python was wrong when the database compares text in another way, such as MySQL, which ignores the case.
 - The codec that translates a position to a string is a class in `_cursor_codec`, with no instances.

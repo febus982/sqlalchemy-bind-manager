@@ -104,11 +104,11 @@ async with uow.transaction(read_only=True) as active_uow:
     )
 ```
 
-**Each page also counts all the models**, for `page_info.total_items`. In a large table this query is much slower than the
-page. If you only need to know whether there is another page, turn it off, and `total_items` is `None`:
+`page_info.total_items` is `None`, because counting the models of all the pages is another query, much slower than the page
+in a large table. Ask for it if you need it, for example only on the first page:
 
 ```python
-page = await active_uow.books.cursor_paginated_find(50, count_total=False)
+page = await active_uow.books.cursor_paginated_find(50, count_total=True)
 ```
 
 The items are always in the order you ask for, also with `find_before_cursor=True`. `has_next_page` and

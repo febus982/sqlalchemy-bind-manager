@@ -28,7 +28,8 @@ async def read_pages(call, repo, size: int, **query: Any) -> list:
     :param call: the `sync_async_wrapper` fixture
     :return: the models, in order
     """
-    page = await call(repo.cursor_paginated_find(size, **query))
+    page = await call(repo.cursor_paginated_find(size, count_total=True, **query))
+    total = page.page_info.total_items
     assert not page.page_info.has_previous_page
     models = list(page.items)
     while page.page_info.has_next_page:
@@ -36,7 +37,7 @@ async def read_pages(call, repo, size: int, **query: Any) -> list:
         page = await call(repo.cursor_paginated_find(size, end, **query))
         assert page.page_info.has_previous_page
         models += page.items
-        assert len(models) <= page.page_info.total_items, "Rows are repeated"
+        assert len(models) <= total, "Rows are repeated"
 
     before = models[: len(models) - len(page.items)]
     backwards: list = []

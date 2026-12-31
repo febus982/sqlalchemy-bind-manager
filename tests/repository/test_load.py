@@ -58,6 +58,11 @@ def models_of(result) -> list:
     return result.items if hasattr(result, "items") else [result]
 
 
+def counted(method: str) -> dict[str, bool]:
+    """The arguments that make a page have `total_items`."""
+    return {"count_total": True} if method == "cursor_paginated_find" else {}
+
+
 @pytest.mark.parametrize(
     ("method", "args", "ids"),
     [
@@ -71,7 +76,7 @@ def models_of(result) -> list:
     ],
 )
 async def test_joined_collections_can_be_read(call, method, args, ids):
-    result = await call(Shelf, method, *args)
+    result = await call(Shelf, method, *args, **counted(method))
     shelves = models_of(result)
     assert sorted(shelf.id for shelf in shelves) == ids
     assert [len(shelf.boxes) for shelf in shelves] == [2] * len(ids)
@@ -144,7 +149,8 @@ EVERY_METHOD = pytest.mark.parametrize(
 @EVERY_METHOD
 async def test_load(call, method, args, ids):
     """The relationships can be read once the transaction has ended."""
-    result = await call(Book, method, *args, load=["author.publisher", "tags"])
+    load = ["author.publisher", "tags"]
+    result = await call(Book, method, *args, load=load, **counted(method))
     books = models_of(result)
     assert sorted(book.id for book in books) == ids
     assert [book.author.publisher.id for book in books] == [book.id for book in books]

@@ -68,6 +68,7 @@ async def test_paginated_find_without_cursor(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
+            count_total=True,
             items_per_page=items_per_page,
         )
     )
@@ -89,7 +90,9 @@ async def test_paginated_find_without_query_result(
     await sync_async_wrapper(repo.save_many(_test_models(model_class)))
 
     results = await sync_async_wrapper(
-        repo.cursor_paginated_find(items_per_page=2, search_params=dict(name="Unknown"))
+        repo.cursor_paginated_find(
+            count_total=True, items_per_page=2, search_params=dict(name="Unknown")
+        )
     )
     assert len(results.items) == 0
     assert results.page_info.items_per_page == 2
@@ -108,6 +111,7 @@ async def test_paginated_find_page_length_after(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
+            count_total=True,
             cursor=cursor_at(repo, 80),
             items_per_page=2,
         )
@@ -127,6 +131,7 @@ async def test_paginated_find_page_length_before(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
+            count_total=True,
             cursor=cursor_at(repo, 110),
             find_before_cursor=True,
             items_per_page=2,
@@ -148,6 +153,7 @@ async def test_paginated_find_max_page_length_is_respected(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
+            count_total=True,
             cursor=cursor_at(repo, 80),
             items_per_page=50,
         )
@@ -167,6 +173,7 @@ async def test_paginated_find_empty_result(
 
     results = await sync_async_wrapper(
         repo.cursor_paginated_find(
+            count_total=True,
             cursor=cursor_at(repo, 110),
             items_per_page=2,
         )
