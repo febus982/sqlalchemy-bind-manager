@@ -1,3 +1,6 @@
+import pytest
+
+
 async def test_paginated_find_page_length(
     repository_class, model_class, active_uow, sync_async_wrapper
 ):
@@ -156,3 +159,22 @@ async def test_paginated_find_capped_pages_skip_no_models(
         names.append([model.name for model in results.items])
 
     assert names == [["a", "b"], ["c", "d"], ["e"]]
+
+
+@pytest.mark.parametrize("items_per_page", [0, -1])
+async def test_paginated_find_empty_page_size(
+    repository_class, model_class, active_uow, sync_async_wrapper, items_per_page
+):
+    repo = repository_class(uow=active_uow, model_class=model_class)
+    await sync_async_wrapper(repo.save_many([model_class(name=n) for n in "abc"]))
+
+    results = await sync_async_wrapper(
+        repo.paginated_find(items_per_page=items_per_page)
+    )
+    assert results.items == []
+    assert results.page_info.page == 0
+    assert results.page_info.items_per_page == 0
+    assert results.page_info.total_pages == 0
+    assert results.page_info.total_items == 3
+    assert results.page_info.has_next_page is False
+    assert results.page_info.has_previous_page is False

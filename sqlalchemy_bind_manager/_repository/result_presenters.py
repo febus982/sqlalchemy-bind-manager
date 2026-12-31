@@ -89,7 +89,7 @@ class PaginatedResultPresenter:
     ) -> PaginatedResult:
         total_pages = (
             0
-            if total_items == 0 or total_items is None
+            if total_items == 0 or items_per_page == 0
             else ceil(total_items / items_per_page)
         )
 
