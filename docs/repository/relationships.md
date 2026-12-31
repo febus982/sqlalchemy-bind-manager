@@ -189,8 +189,9 @@ mapping or `load=`:
 - **In a loop, it runs one query for each model.** Reading the reviews of 50 books runs 50 queries. Loading them
   eagerly runs one more query in total.
 - **It hides queries.** The same line works inside the block, and fails when the code moves after it.
-- **Nothing checks for concurrent use.** Lazy loading doesn't go through the repository, so the unit of work can't
-  refuse two tasks or threads that use the session at the same time.
+- **It can't run in parallel.** Like the repository methods, it raises `ConcurrentSessionError` while another task or
+  thread uses the transaction, so `asyncio.gather()` can't load several relationships. See
+  [Concurrency](uow.md#concurrency).
 
 To find the relationships you forgot to load, map them with `lazy="raise"`: reading them then fails everywhere, also
 where lazy loading works. `load=` still loads them.

@@ -586,6 +586,10 @@ Type checkers can't find these calls, because identifiers can be of any of these
   without an error. Now `save()` raises `ReadOnlyTransactionError`.
 * **One transaction can't be used by two tasks at the same time.** Calling repository methods of the same
   `active_uow` with `asyncio.gather()` raises `ConcurrentSessionError`. Open a transaction in each task instead.
+  Lazy loads and `session.execute()` are checked too: `asyncio.gather()` of several `awaitable_attrs` is refused.
+  Load the relationships with `load=`, or await them one after the other. Inside a `use_session()` block, a statement
+  awaited in a child task is refused too, even alone: `asyncio.shield()`, a `TaskGroup`, and `asyncio.wait_for()` on
+  Python 3.11 create one. For a time limit, use `async with asyncio.timeout()`.
 
 To catch an error of a repository method that writes, and continue the transaction, use a savepoint around the
 call. Catch the error outside the `savepoint()` block:

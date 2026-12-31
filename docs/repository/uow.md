@@ -216,8 +216,23 @@ transaction rolls back, create a second unit of work: `AppUnitOfWork([bind])`.
 ### Concurrency
 
 A transaction runs one operation at a time, on one connection. Running repository methods of the same `active_uow`
-in parallel, for example with `asyncio.gather()`, raises `ConcurrentSessionError`. To run queries in parallel, give
-each task its own transaction:
+in parallel, for example with `asyncio.gather()`, raises `ConcurrentSessionError`. So does any other query on its
+session while another task or thread uses it: a [lazy load](relationships.md#lazy-loading), or a `session.execute()`.
+
+/// details | Why this is an error
+    type: tip
+
+Parallel queries in one transaction are never faster: its connection runs one statement at a time. They are also
+unsafe, and SQLAlchemy doesn't always detect them:
+
+* One task can store the half-finished changes of another, because a query first writes the pending changes.
+* The block can commit while a task is still working, so nobody knows what was stored.
+* The session can break, and its connection doesn't return to the pool.
+
+The unit of work refuses the second operation before it touches the session, so the transaction stays usable.
+///
+
+To run queries in parallel, give each task its own transaction:
 
 ```python
 async def load(book_id: int) -> BookModel:

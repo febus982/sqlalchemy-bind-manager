@@ -25,9 +25,9 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import ClassVar, Generic, Self, TypeVar
+from typing import Any, ClassVar, Generic, Self, TypeVar
 
-from sqlalchemy import event
+from sqlalchemy import Result, event
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import ORMExecuteState, Session
 
@@ -87,6 +87,42 @@ def refuse_writes(session: Session) -> None:
     """
     event.listen(session, "before_flush", _refuse_pending_changes)
     event.listen(session, "do_orm_execute", _refuse_write_statements)
+
+
+def guard_statements(
+    session: Session, guard: OperationGuard, close: Callable[[Session], None]
+) -> None:
+    """
+    Runs each statement of the session as an operation of the guard. It covers
+    those that don't go through `use_session()`, such as lazy loads.
+
+    :param session: the session of the transaction, `session.sync_session`
+        for async sessions
+    :param close: closes the session, if the transaction ended meanwhile
+    """
+
+    # Receives the session as an argument, so the two don't reference each other
+    def run_as_operation(state: ORMExecuteState) -> Result[Any] | None:
+        if state.is_relationship_load:
+            # Before 2.1, having a listener is enough for SQLAlchemy to pass the
+            # `yield_per` of a streamed statement to its `selectinload()` queries,
+            # which refuse it (sqlalchemy#13301)
+            state.update_execution_options(yield_per=None)
+        if not guard.enter_statement():
+            return None
+        with closing(guard.leave, lambda: close(state.session)):
+            result = state.invoke_statement()
+            # Only a SELECT has `lazy_loaded_from`: reading it raises for others
+            if state.is_select and (
+                state.lazy_loaded_from is not None or state.is_column_load
+            ):
+                # Reads all the rows of a lazy load now, because the session may
+                # close with the block. Other statements may stream their result,
+                # or can't read it yet: `selectinload()` calls `unique()` first.
+                result = result.freeze()()
+            return result
+
+    event.listen(session, "do_orm_execute", run_as_operation)
 
 
 @dataclass
@@ -150,6 +186,23 @@ def cleanup_errors_as_notes(error: BaseException) -> Iterator[None]:
         yield
     except Exception as cleanup:
         error.add_note(f"Ending the session also failed: {cleanup!r}")
+
+
+@contextmanager
+def closing(is_last: Callable[[], bool], close: Callable[[], None]) -> Iterator[None]:
+    """
+    Calls `close()` when the block ends, if `is_last()`. A close error is
+    added to the error of the block as a note, so it can't replace it.
+    """
+    try:
+        yield
+    except BaseException as error:
+        with cleanup_errors_as_notes(error):
+            if is_last():
+                close()
+        raise
+    if is_last():
+        close()
 
 
 class SlotBase:

@@ -20,6 +20,8 @@
 
 import asyncio
 import threading
+import weakref
+from collections.abc import Callable
 
 from sqlalchemy_bind_manager.exceptions import (
     ConcurrentSessionError,
@@ -54,6 +56,9 @@ class OperationGuard:
         self._owner: object | None = None
         self._depth = 0
         self._closed = False
+        # The task or thread that ended the block, if it still uses the session.
+        # Weak: the error of a failed task references this guard.
+        self._closer: Callable[[], object | None] = lambda: None
         self.in_use = False
 
     def enter(self) -> None:
@@ -74,6 +79,23 @@ class OperationGuard:
                 )
             self._owner = owner
             self._depth += 1
+
+    def enter_statement(self) -> bool:
+        """
+        Starts an operation for one statement, unless the caller can already
+        use the session: it is inside an operation, or it ended the block and
+        is flushing before the commit.
+
+        :return: True if the caller must leave the operation it started
+        :raises NoActiveTransactionError: once the guard is closed
+        :raises ConcurrentSessionError: if another task or thread is inside
+        """
+        with self._lock:
+            user = self._owner if self._depth else self._closer()
+            if user is current_owner():
+                return False
+            self.enter()
+            return True
 
     def enter_or_close(self) -> bool:
         """
@@ -122,6 +144,8 @@ class OperationGuard:
                 return
             self._closed = True
             self.in_use = self._depth > 0 and self._owner is not owner
+            if not self.in_use:
+                self._closer = weakref.ref(owner)
 
     def fail_if_in_use(self) -> None:
         """

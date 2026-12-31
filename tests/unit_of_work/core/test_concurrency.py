@@ -421,7 +421,7 @@ async def test_nested_operation_after_the_block(
             await hold_operation(active_uow, nested)
 
     await hold_operation.release()
-    with pytest.raises(InvalidRequestError):
+    with pytest.raises(NoActiveTransactionError):
         await sync_async_wrapper(session.execute(text("SELECT 1")))
 
 
@@ -516,7 +516,7 @@ async def test_session_is_permanently_closed(
             session = session_of(active_uow)
             await hold_operation(active_uow)
     await hold_operation.release()
-    with pytest.raises(InvalidRequestError):
+    with pytest.raises(NoActiveTransactionError):
         await sync_async_wrapper(session.execute(text("SELECT 1")))
 
 
@@ -572,7 +572,7 @@ async def test_cancelled_operation_after_the_block(
     assert pool.checkedout() == 1
     await hold_operation.cancel()
     assert pool.checkedout() == 0
-    with pytest.raises(InvalidRequestError):
+    with pytest.raises(NoActiveTransactionError):
         await session.execute(text("SELECT 1"))
 
 
