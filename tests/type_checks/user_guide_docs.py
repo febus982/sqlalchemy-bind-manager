@@ -250,7 +250,7 @@ class TestUnitOfWork(AppUnitOfWork):
 def needs_interface(books: BookRepositoryInterface) -> None: ...
 
 
-async def run_examples(sa_manager: SQLAlchemyBindManager) -> list[str]:
+async def run_examples(sa_manager: SQLAlchemyBindManager) -> list[str]:  # noqa: PLR0915
     """Runs the examples of both pages, and returns what they did."""
     done: list[str] = []
     uow = AppUnitOfWork([sa_manager.get_async_bind()])

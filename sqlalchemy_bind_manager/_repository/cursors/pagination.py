@@ -352,6 +352,15 @@ class CursorPagination(Generic[MODEL]):
         if not isinstance(column, Column):
             # The driver can return another type for an SQL expression
             return True
+        return self._is_of_python_type(column_type, value)
+
+    @staticmethod
+    def _is_of_python_type(column_type: TypeEngine[Any], value: Any) -> bool:
+        """
+        :param column_type: the type of a table column
+        :param value: a value from a cursor, not None
+        :return: False if the column type returns values of another Python type
+        """
         try:
             python_type = column_type.python_type
         except NotImplementedError:
