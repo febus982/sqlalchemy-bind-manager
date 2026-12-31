@@ -26,7 +26,7 @@ from decimal import Context, Decimal
 from enum import Enum
 from typing import Any, Literal
 
-from .cursors import to_text
+from .codecs import to_text
 
 Order = tuple[tuple[str, Literal["asc", "desc"]], ...]
 

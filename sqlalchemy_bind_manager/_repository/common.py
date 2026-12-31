@@ -24,7 +24,9 @@ from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import inspect
-from sqlalchemy.orm import Mapper
+from sqlalchemy.orm import Mapper, class_mapper
+
+from sqlalchemy_bind_manager.exceptions import UnmappedPropertyError
 
 MODEL = TypeVar("MODEL")
 PRIMARY_KEY = str | int | tuple | dict | UUID
@@ -92,3 +94,16 @@ class CursorPaginatedResult(BaseModel, Generic[MODEL]):
     """The models returned by the query."""
     page_info: CursorPageInfo
     """The pagination metadata."""
+
+
+def validate_mapped_property(model_class: type, property_name: str) -> None:
+    """
+    :param model_class: a mapped class
+    :param property_name: the name of the property to check
+    :raises UnmappedPropertyError: if it is not a mapped column of the model
+    """
+    if property_name not in class_mapper(model_class).column_attrs:
+        raise UnmappedPropertyError(
+            f"Property `{property_name}` is not mapped"
+            f" in the ORM for model `{model_class}`"
+        )

@@ -21,7 +21,6 @@
 import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
-from datetime import date, datetime
 from typing import (
     Any,
     Generic,
@@ -31,32 +30,24 @@ from typing import (
 )
 
 from sqlalchemy import (
-    Column,
     ColumnElement,
-    Join,
-    Table,
-    TypeDecorator,
     and_,
     asc,
     desc,
     func,
-    literal,
     or_,
     select,
     tuple_,
 )
-from sqlalchemy.exc import CompileError, InvalidRequestError
-from sqlalchemy.orm import Mapper, Session, aliased, class_mapper, lazyload
+from sqlalchemy.exc import InvalidRequestError
+from sqlalchemy.orm import Session, class_mapper, lazyload
 from sqlalchemy.orm.exc import UnmappedClassError
 from sqlalchemy.sql import Select
-from sqlalchemy.types import TypeEngine
 
 from sqlalchemy_bind_manager._unit_of_work.base import BaseUnitOfWork
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
-    InvalidCursorError,
     InvalidModelError,
-    UnmappedPropertyError,
 )
 
 from .common import (
@@ -65,14 +56,9 @@ from .common import (
     PRIMARY_KEY,
     CursorPaginatedResult,
     get_model_pk_names,
+    validate_mapped_property,
 )
-from .cursors import CursorCodec, CursorPosition, StrictCursorCodec
-from .keyset import OrderColumn, null_order, order_clauses, reverse, rows_after
-from .query_hash import Order, query_hash
-from .result_presenters import CursorPaginatedResultPresenter
-
-# The column of cursor pages that tells the rows on the other side of the cursor
-OTHER_SIDE = "cursor_other_side"
+from .cursors import CursorCodec, CursorPagination, StrictCursorCodec
 
 UOW_REQUIRED_MESSAGE = (
     "Repositories need either uow=, the object yielded by transaction(), "
@@ -101,22 +87,6 @@ def is_mapped_class(class_: object) -> TypeGuard[type[Any]]:
         return True
     except UnmappedClassError:
         return False
-
-
-def preserves_not_null(selectable: object) -> bool:
-    """
-    :param selectable: what a model is mapped to
-    :return: True if a NOT NULL column never returns a NULL: in a table, and in
-        inner joins of tables, as in joined inheritance. Outer joins and queries
-        can return one
-    """
-    if isinstance(selectable, Join):
-        return (
-            not (selectable.isouter or selectable.full)
-            and preserves_not_null(selectable.left)
-            and preserves_not_null(selectable.right)
-        )
-    return isinstance(selectable, Table)
 
 
 class BaseRepository(Generic[MODEL], ABC):
@@ -189,12 +159,7 @@ class BaseRepository(Generic[MODEL], ABC):
         :type property_name: str
         :raises UnmappedPropertyError: When the property is not mapped.
         """
-        m: Mapper = class_mapper(self._model)
-        if property_name not in m.column_attrs:
-            raise UnmappedPropertyError(
-                f"Property `{property_name}` is not mapped"
-                f" in the ORM for model `{self._model}`"
-            )
+        validate_mapped_property(self._model, property_name)
 
     def _filter_select(self, stmt: Select, search_params: Mapping[str, Any]) -> Select:
         """Build the query filtering clauses from submitted parameters.
@@ -335,27 +300,6 @@ class BaseRepository(Generic[MODEL], ABC):
 
         return stmt
 
-    def _full_order(self, order_by: ORDER_BY | None) -> Order:
-        """
-        :param order_by: a list of columns, or tuples (column, direction)
-        :return: the columns with their directions, followed by the primary key
-            columns that are not among them, in the direction of the last one.
-            Together they identify a row, also when the values repeat
-        :raises UnmappedPropertyError: if a column is not mapped
-        """
-        directions: dict[str, Literal["asc", "desc"]] = {"asc": "asc", "desc": "desc"}
-        order: dict[str, Literal["asc", "desc"]] = {}
-        direction: Literal["asc", "desc"] = "asc"
-        for value in order_by or ():
-            name, text = (value, "asc") if isinstance(value, str) else value
-            self._validate_mapped_property(name)
-            direction = directions[text]
-            # Sorting again by the same column has no effect
-            order.setdefault(name, direction)
-        for name in get_model_pk_names(self._model):
-            order.setdefault(name, direction)
-        return tuple(order.items())
-
     def _cursor_paginated_query(
         self,
         stmt: Select,
@@ -386,168 +330,12 @@ class BaseRepository(Generic[MODEL], ABC):
             another way than it compares it
         :raises UnmappedPropertyError: if a column of the order is not mapped
         """
-        order = self._full_order(order_by)
-        columns = [
-            OrderColumn(
-                getattr(self._model, name),
-                descending=direction == "desc",
-                nullable=self._is_nullable(name),
-            )
-            for name, direction in order
-        ]
-        nulls = null_order(self._uow._bind.engine.dialect.name)
-        self._check_sortable(order)
-        # Read from the database, and not from the models: those already in the
-        # session keep the values they were given, before any rounding
-        values_columns = [
-            item.column.label(f"cursor_value_{i}") for i, item in enumerate(columns)
-        ]
-        limit = self._sanitised_query_limit(items_per_page) + 1
-
-        names = get_model_pk_names(self._model)
-        if self._nullable_pk_names() == names:
-            # SQLAlchemy returns None, not a model, for a row whose key is all NULL
-            stmt = stmt.where(
-                or_(*(getattr(self._model, name).is_not(None) for name in names))
-            )
-
-        if cursor is None:
-            return (
-                stmt.add_columns(literal(False).label(OTHER_SIDE), *values_columns)
-                .order_by(*order_clauses(columns, nulls))
-                .limit(limit)
-            )
-
-        values = self._decode_cursor(cursor, order, search_params)
-        ahead, behind = columns, reverse(columns)
-        if find_before_cursor:
-            ahead, behind = behind, ahead
-        previous_query = (
-            stmt.add_columns(literal(True).label(OTHER_SIDE))
-            .where(rows_after(behind, values, nulls, inclusive=True))
-            .order_by(*order_clauses(behind, nulls))
-            .limit(1)
-            .subquery("previous")
+        return self._cursor_pagination(order_by, search_params).page_query(
+            stmt,
+            cursor,
+            find_before_cursor,
+            self._sanitised_query_limit(items_per_page),
         )
-        page_query = (
-            stmt.add_columns(literal(False).label(OTHER_SIDE))
-            .where(rows_after(ahead, values, nulls))
-            .order_by(*order_clauses(ahead, nulls))
-            .limit(limit)
-            .subquery("slice")
-        )
-        rows = (
-            select(previous_query)
-            .union_all(select(page_query))
-            .subquery("cursor_pagination")
-        )
-        page = aliased(self._model, rows)
-        # Selects the model, not the alias, so that loader options apply to it
-        return (
-            select(self._model, rows.c[OTHER_SIDE], *values_columns)
-            .select_from(self._model)
-            .join(page, self._pk_join_condition(page))
-            .order_by(*order_clauses(columns, nulls))
-        )
-
-    def _decode_cursor(
-        self, cursor: str, order: Order, search_params: Mapping[str, Any] | None
-    ) -> tuple[Any, ...]:
-        """
-        :param cursor: a cursor, which can come from outside the application
-        :param order: the full order of the query
-        :param search_params: the filters of the query
-        :return: the values of the position, one for each ordering column
-        :raises InvalidCursorError: if the cursor is malformed, or was made for
-            another query
-        """
-        position = self._cursor_codec.decode(cursor)
-        if position.query is not None and position.query != self._query_hash(
-            search_params, order
-        ):
-            raise InvalidCursorError(
-                "The cursor was made for another query: the model, `search_params`"
-                " and `order_by` must be those of the call that returned it."
-            )
-        if len(position.values) != len(order) or not all(
-            self._accepts_value(name, value)
-            for (name, _), value in zip(order, position.values)
-        ):
-            raise InvalidCursorError(
-                "The values of the cursor don't match the ordering columns:"
-                " `order_by` must be that of the call that returned it."
-            )
-        return position.values
-
-    def _query_hash(
-        self, search_params: Mapping[str, Any] | None, order: Order
-    ) -> str | None:
-        """
-        :param search_params: the filters of a query
-        :param order: its full order
-        :return: the hash of the query, or None if the codec doesn't use it
-        """
-        if not getattr(self._cursor_codec, "uses_query_hash", True):
-            return None
-        return query_hash(self._model, search_params, order)
-
-    def _database_type(self, column: ColumnElement[Any]) -> TypeEngine[Any]:
-        """
-        :param column: a column
-        :return: its type in the database of the repository: `with_variant()` can
-            choose another one
-        """
-        return column.type.dialect_impl(self._uow._bind.engine.dialect)
-
-    def _check_sortable(self, order: Order) -> None:
-        """
-        :param order: the full order of a query
-        :raises InvalidConfigError: if a column is an `ENUM` or a `SET` of MySQL or
-            MariaDB. They are sorted by position, but compared as text, so pages
-            would miss rows
-        """
-        dialect = self._uow._bind.engine.dialect
-        if dialect.name not in ("mysql", "mariadb"):
-            return
-        attrs = class_mapper(self._model).column_attrs
-        for name, _ in order:
-            column_type = self._database_type(attrs[name].columns[0])
-            try:
-                sql_type = column_type.compile(dialect=dialect).upper()
-            except CompileError:
-                continue  # An SQL expression whose type is unknown
-            if sql_type.startswith(("ENUM", "SET")):
-                raise InvalidConfigError(
-                    f"Cursor pages can't be ordered by `{name}`: MySQL and MariaDB"
-                    " sort ENUM and SET columns by position, but compare them as"
-                    " text, so rows would be lost. Use `Enum(..., native_enum=False)`,"
-                    " or `paginated_find()`."
-                )
-
-    def _accepts_value(self, name: str, value: Any) -> bool:
-        """
-        :param name: the name of a column attribute
-        :param value: a value from a cursor
-        :return: False if the column can't have this value
-        """
-        if value is None:
-            return self._is_nullable(name)
-        column = class_mapper(self._model).column_attrs[name].columns[0]
-        if not isinstance(column, Column):
-            # The driver can return another type for an SQL expression
-            return True
-        column_type = self._database_type(column)
-        try:
-            python_type = column_type.python_type
-        except NotImplementedError:
-            return True
-        if isinstance(column_type, TypeDecorator) or python_type is object:
-            # The values are of the type the application chose
-            return True
-        if isinstance(value, (bool, datetime)):
-            # They are also an `int` and a `date`, which databases refuse or convert
-            return isinstance(value, python_type) and python_type not in (int, date)
-        return isinstance(value, python_type)
 
     def _build_cursor_page(
         self,
@@ -574,52 +362,29 @@ class BaseRepository(Generic[MODEL], ABC):
         :raises InvalidConfigError: if the codec doesn't support the type of an
             ordering column
         """
-        query = self._query_hash(search_params, self._full_order(order_by))
-        return CursorPaginatedResultPresenter.build_result(
-            rows=[(model, side, tuple(values)) for model, side, *values in rows],
-            total_items_count=total_items_count,
-            items_per_page=self._sanitised_query_limit(items_per_page),
+        return self._cursor_pagination(order_by, search_params).build_page(
+            rows,
+            total_items_count,
+            self._sanitised_query_limit(items_per_page),
             find_before_cursor=find_before_cursor and cursor is not None,
-            encode_cursor=lambda values: self._cursor_codec.encode(
-                CursorPosition(values, query)
-            ),
         )
 
-    def _is_nullable(self, name: str) -> bool:
+    def _cursor_pagination(
+        self, order_by: ORDER_BY | None, search_params: Mapping[str, Any] | None
+    ) -> CursorPagination[MODEL]:
         """
-        :param name: the name of a column attribute
-        :return: False if it can't be NULL. An SQL expression doesn't tell
+        :param order_by: a list of columns, or tuples (column, direction)
+        :param search_params: The filters of the query
+        :return: what makes the cursor pages of the query
+        :raises UnmappedPropertyError: if a column of the order is not mapped
         """
-        mapper: Mapper = class_mapper(self._model)
-        column = mapper.column_attrs[name].columns[0]
-        return (
-            not preserves_not_null(mapper.persist_selectable)
-            or not isinstance(column, Column)
-            or bool(column.nullable)
+        return CursorPagination(
+            self._model,
+            self._uow._bind.engine.dialect,
+            self._cursor_codec,
+            order_by,
+            search_params,
         )
-
-    def _nullable_pk_names(self) -> list[str]:
-        """
-        :return: the primary key attributes that can be NULL
-        """
-        return [n for n in get_model_pk_names(self._model) if self._is_nullable(n)]
-
-    def _pk_join_condition(self, page: Any) -> ColumnElement[bool]:
-        """
-        :param page: an alias of the model, for the rows of a cursor page
-        :return: the `ON` condition of the join between the model and the page,
-            which compares their primary keys
-        """
-        nullable_names = self._nullable_pk_names()
-        conditions = []
-        for name in get_model_pk_names(self._model):
-            key, page_key = getattr(self._model, name), getattr(page, name)
-            if name in nullable_names:
-                # `NULL = NULL` is not true, and would drop the model from the page
-                conditions.append(key.is_not_distinct_from(page_key))
-            else:
-                conditions.append(key == page_key)
-        return and_(*conditions)
 
     def _sanitised_query_limit(self, limit):
         return max(min(limit, self._max_query_limit), 0)

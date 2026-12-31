@@ -10,7 +10,7 @@ from uuid import UUID
 
 import pytest
 
-from sqlalchemy_bind_manager._repository.cursors import (
+from sqlalchemy_bind_manager._repository.cursors.codecs import (
     CursorPosition,
     LooseCursorCodec,
     StrictCursorCodec,

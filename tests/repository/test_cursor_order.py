@@ -11,8 +11,9 @@ from sqlalchemy import ForeignKey, String, TypeDecorator, event, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import UserDefinedType
 
-from sqlalchemy_bind_manager._repository import base_repository
-from sqlalchemy_bind_manager._repository.keyset import NullOrder
+from sqlalchemy_bind_manager._repository.cursors import pagination
+from sqlalchemy_bind_manager._repository.cursors.keyset import NullOrder
+from sqlalchemy_bind_manager._repository.cursors.pagination import full_order
 from sqlalchemy_bind_manager.exceptions import (
     InvalidConfigError,
     InvalidCursorError,
@@ -238,7 +239,7 @@ async def test_null_order_of_an_unknown_database(
 ):
     """NULL is sorted last by the query itself: SQLite would sort it first."""
     monkeypatch.setattr(
-        "sqlalchemy_bind_manager._repository.base_repository.null_order",
+        "sqlalchemy_bind_manager._repository.cursors.pagination.null_order",
         lambda name: NullOrder.UNKNOWN,
     )
     query = {"order_by": ["name"]}
@@ -258,8 +259,8 @@ async def test_null_order_of_an_unknown_database(
         (Seat, [("number", "desc")], [("number", "desc"), ("row", "desc")]),
     ],
 )
-def test_full_order(make_repo, model, order_by, expected):
-    assert make_repo(model)._full_order(order_by) == tuple(expected)
+def test_full_order(model, order_by, expected):
+    assert full_order(model, order_by) == tuple(expected)
 
 
 async def test_order_by_generator(make_repo, sync_async_wrapper):
@@ -387,7 +388,7 @@ async def test_loose_codec_never_computes_the_hash(
     def broken_hash(*args):
         raise RuntimeError("The hash was computed")
 
-    monkeypatch.setattr(base_repository, "query_hash", broken_hash)
+    monkeypatch.setattr(pagination, "query_hash", broken_hash)
     repo, call = make_repo(codec=LooseCursorCodec), sync_async_wrapper
     assert len(await read_pages(call, repo, 2, order_by=order_by)) == 7
     next_page = await call(

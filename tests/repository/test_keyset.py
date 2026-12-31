@@ -5,7 +5,7 @@ from itertools import product
 import pytest
 from sqlalchemy import Column, Integer, MetaData, Table, create_engine, insert, select
 
-from sqlalchemy_bind_manager._repository.keyset import (
+from sqlalchemy_bind_manager._repository.cursors.keyset import (
     NullOrder,
     OrderColumn,
     null_order,

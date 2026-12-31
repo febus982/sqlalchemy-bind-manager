@@ -5,12 +5,13 @@ from typing import Any
 from sqlalchemy import inspect
 
 from sqlalchemy_bind_manager._repository.cursors import CursorPosition
-from sqlalchemy_bind_manager._repository.query_hash import query_hash
+from sqlalchemy_bind_manager._repository.cursors.pagination import full_order
+from sqlalchemy_bind_manager._repository.cursors.query_hash import query_hash
 
 
 def cursor_at(repo, *values: Any, order_by=None, search_params=None) -> str:
     """The cursor of a position chosen by the test, which may have no row."""
-    query = query_hash(repo._model, search_params, repo._full_order(order_by))
+    query = query_hash(repo._model, search_params, full_order(repo._model, order_by))
     return repo._cursor_codec.encode(CursorPosition(values=values, query=query))
 
 

@@ -7,7 +7,7 @@ from enum import Enum, Flag
 
 import pytest
 
-from sqlalchemy_bind_manager._repository.query_hash import query_hash
+from sqlalchemy_bind_manager._repository.cursors.query_hash import query_hash
 
 ORDER = (("id", "asc"),)
 

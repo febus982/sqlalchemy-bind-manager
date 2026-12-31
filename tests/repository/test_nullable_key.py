@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import Column, ForeignKey, Integer, Table, func, insert, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from sqlalchemy_bind_manager._repository.base_repository import preserves_not_null
+from sqlalchemy_bind_manager._repository.cursors.pagination import preserves_not_null
 
 from .cursor_helpers import cursor_at, read_pages
 from .relationship_models import Seat
