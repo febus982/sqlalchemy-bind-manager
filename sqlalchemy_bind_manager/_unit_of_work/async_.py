@@ -25,11 +25,14 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Self
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
+from sqlalchemy.util import await_only, greenlet_spawn
 
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
 from sqlalchemy_bind_manager._unit_of_work.base import (
     BaseUnitOfWork,
     cleanup_errors_as_notes,
+    guard_statements,
     hook_errors,
     refuse_writes,
 )
@@ -58,6 +61,14 @@ async def _closing(
 async def _close(session: AsyncSession) -> None:
     # Shielded from cancellation, as AsyncSession.__aexit__ does
     await asyncio.shield(asyncio.create_task(session.close()))
+
+
+def _close_in_greenlet(session: Session) -> None:
+    """
+    As `_close()`, for code called by SQLAlchemy. It takes the sync session: the
+    `AsyncSession` may be gone, when only a lazy load still uses the transaction.
+    """
+    await_only(asyncio.shield(asyncio.create_task(greenlet_spawn(session.close))))
 
 
 class AsyncUnitOfWork(
@@ -98,6 +109,7 @@ class AsyncUnitOfWork(
         session = self._bind.session_class(close_resets_only=False)
         async with _closing(session, lambda: not guard.in_use):
             await session.begin()
+            guard_statements(session.sync_session, guard, _close_in_greenlet)
             if read_only:
                 refuse_writes(session.sync_session)
             with self._activate(session, guard, read_only=read_only) as active:
