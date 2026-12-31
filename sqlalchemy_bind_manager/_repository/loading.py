@@ -31,12 +31,12 @@ from ..exceptions import InvalidConfigError, UnmappedPropertyError
 UNLOADABLE_MAPPINGS = {"dynamic", "write_only"}
 
 # The key of a relationship's `info` that says how `load` loads it
-LOAD_HINT = "bind_manager.load"
+LOAD_HINT = "bind_manager.load_strategy"
 
 
 def loader_options(model: type[Any], load: Iterable[str] | None) -> list[ORMOption]:
     """
-    Chooses how to load each relationship: as `"bind_manager.load"` says in its
+    Chooses how to load each relationship: as `"bind_manager.load_strategy"` says in its
     `info`, or as the mapping does, if it loads it eagerly. Otherwise, it joins
     the objects that the model has a foreign key to, and selects the others with
     one more query.
@@ -46,7 +46,7 @@ def loader_options(model: type[Any], load: Iterable[str] | None) -> list[ORMOpti
     :return: the options to add to the query
     :raises UnmappedPropertyError: if a name is not a relationship
     :raises InvalidConfigError: if a relationship can't be loaded eagerly, or its
-        `"bind_manager.load"` is not valid
+        `"bind_manager.load_strategy"` is not valid
     """
     return [_path_option(model, path) for path in load or ()]
 

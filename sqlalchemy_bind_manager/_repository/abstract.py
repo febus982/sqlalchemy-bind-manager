@@ -48,7 +48,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -65,7 +65,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -127,7 +127,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -173,7 +173,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :raises InvalidConfigError: when the iteration starts, if a
             relationship in `load` is mapped as `lazy="dynamic"` or
             `lazy="write_only"`, or its `info` has an invalid
-            `"bind_manager.load"`
+            `"bind_manager.load_strategy"`
         """
         ...
 
@@ -213,7 +213,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -254,7 +254,7 @@ class SQLAlchemyAsyncRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -273,7 +273,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -290,7 +290,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -352,7 +352,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -397,7 +397,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :raises InvalidConfigError: when the iteration starts, if a
             relationship in `load` is mapped as `lazy="dynamic"` or
             `lazy="write_only"`, or its `info` has an invalid
-            `"bind_manager.load"`
+            `"bind_manager.load_strategy"`
         """
         ...
 
@@ -437,7 +437,7 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...
 
@@ -478,6 +478,6 @@ class SQLAlchemyRepositoryInterface(Protocol[MODEL]):
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         ...

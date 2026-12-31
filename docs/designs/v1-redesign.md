@@ -411,13 +411,13 @@ The model decides the strategy, separately for each name in a path. The first ro
 | The relationship is mapped as | Strategy |
 |---|---|
 | `lazy="dynamic"` or `"write_only"` | none: it raises `InvalidConfigError`, because SQLAlchemy can't load them eagerly |
-| `info={"bind_manager.load": ...}` | the one it says, `"joined"` or `"selectin"`. Any other value raises `InvalidConfigError` |
+| `info={"bind_manager.load_strategy": ...}` | the one it says, `"joined"` or `"selectin"`. Any other value raises `InvalidConfigError` |
 | `lazy="joined"`, `"selectin"` or `"subquery"` | the one of the mapping |
 | anything else, such as `"select"`, the default, `"raise"` or `"immediate"`, to an object the model has a foreign key to | `joinedload()` |
 | the same, to a collection, or to a single object that has the foreign key | `selectinload()` |
 
 `lazy=` says both when a relationship is loaded and how, so it can't express "join it, but only when asked".
-`"bind_manager.load"` says only how `load` loads it. SQLAlchemy ignores `info`, so plain queries don't change.
+`"bind_manager.load_strategy"` says only how `load` loads it. SQLAlchemy ignores `info`, so plain queries don't change.
 
 - The key has a prefix because `info` is shared with the application and other libraries, and unknown values raise.
 - It is a plain dictionary key, not a function of this library, so that models don't have to import it. The cost is that
@@ -436,7 +436,7 @@ the page. A real one-to-one relationship read from that side costs one more quer
 
 Without either, the choice is a best effort: the repository sees which side has the foreign
 key, not how many rows match or how large they are. The documentation recommends defining eager loading
-in the relationship, and `load` for what only some callers need, with `"bind_manager.load"` where the best
+in the relationship, and `load` for what only some callers need, with `"bind_manager.load_strategy"` where the best
 effort isn't the best choice.
 
 `"immediate"` is not kept, because it takes an object already in the session as it is: for
@@ -457,12 +457,12 @@ So `"author.awards"` joins the author, then selects the awards of all the author
   the loader options with no error. The change is in `_cursor_paginated_query()`, so custom methods can
   add options to its result too.
 - Counts ignore `load`. Pages keep their size, because collections are never joined unless the mapping
-  or `"bind_manager.load"` asks for it, and then the page is limited in a subquery.
+  or `"bind_manager.load_strategy"` asks for it, and then the page is limited in a subquery.
 - Every read that runs a query, except the streaming ones, calls `unique()` on the result. Without it, a
   model with a collection mapped as `lazy="joined"` can't be read at all by `get_many()`, `find()` and
   the paginated methods, with or without `load`.
 - `stream_find()` still refuses collections mapped as `lazy="joined"`, or joined by
-  `"bind_manager.load"`. Everything `load` chooses by
+  `"bind_manager.load_strategy"`. Everything `load` chooses by
   itself can be streamed.
 
 Out of scope, for a [custom method](#extending-the-repository) with the loader options it needs: another
@@ -496,7 +496,7 @@ main query:
 
 Joining an object the model has a foreign key to saves a query and adds no rows. Joining collections multiplies the rows, and
 can't be streamed. A join is worse for a large object shared by many rows, because its columns are sent
-again with each one: set `"bind_manager.load"` to `"selectin"` there.
+again with each one: set `"bind_manager.load_strategy"` to `"selectin"` there.
 ///
 
 #### Composite primary keys

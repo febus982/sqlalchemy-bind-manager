@@ -273,7 +273,7 @@ def test_nothing_to_load(load):
     assert loader_options(Book, load) == []
 
 
-HINT = "bind_manager.load"
+HINT = "bind_manager.load_strategy"
 
 
 @pytest.mark.parametrize("lazy", ["select", "raise", "joined", "selectin", "subquery"])

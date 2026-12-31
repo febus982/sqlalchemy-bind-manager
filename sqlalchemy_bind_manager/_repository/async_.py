@@ -254,7 +254,7 @@ class SQLAlchemyAsyncRepository(
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         stmt = self._get_query(identifier).options(*loader_options(self._model, load))
         async with self._use_session() as session:
@@ -278,7 +278,7 @@ class SQLAlchemyAsyncRepository(
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         stmt = self._get_many_query(identifiers).options(
             *loader_options(self._model, load)
@@ -365,7 +365,7 @@ class SQLAlchemyAsyncRepository(
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         stmt = self._find_query(search_params, order_by).options(
             *loader_options(self._model, load)
@@ -416,7 +416,7 @@ class SQLAlchemyAsyncRepository(
         :raises InvalidConfigError: when the iteration starts, if a
             relationship in `load` is mapped as `lazy="dynamic"` or
             `lazy="write_only"`, or its `info` has an invalid
-            `"bind_manager.load"`
+            `"bind_manager.load_strategy"`
         """
         stmt = self._find_query(search_params, order_by).options(
             *loader_options(self._model, load)
@@ -460,7 +460,7 @@ class SQLAlchemyAsyncRepository(
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         options = loader_options(self._model, load)
         find_stmt = self._find_query(search_params, order_by)
@@ -519,7 +519,7 @@ class SQLAlchemyAsyncRepository(
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
             `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
-            invalid `"bind_manager.load"`
+            invalid `"bind_manager.load_strategy"`
         """
         options = loader_options(self._model, load)
         find_stmt = self._find_query(search_params)

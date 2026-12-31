@@ -110,7 +110,7 @@ class UserModel(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     profile: Mapped[ProfileModel | None] = relationship(
-        info={"bind_manager.load": "joined"}
+        info={"bind_manager.load_strategy": "joined"}
     )
 
 

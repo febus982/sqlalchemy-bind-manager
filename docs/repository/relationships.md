@@ -126,7 +126,7 @@ print(len(book.reviews))
 ### Choose how `load=` loads a relationship
 
 An eager mapping loads the relationship in every query. To load it only when `load=` names it, and still choose how,
-keep the default mapping and set `"bind_manager.load"` in the `info` of the relationship:
+keep the default mapping and set `"bind_manager.load_strategy"` in the `info` of the relationship:
 
 ```python
 class ProfileModel(Base):
@@ -140,7 +140,7 @@ class UserModel(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     profile: Mapped[ProfileModel | None] = relationship(
-        info={"bind_manager.load": "joined"}
+        info={"bind_manager.load_strategy": "joined"}
     )
 ```
 
@@ -148,7 +148,7 @@ class UserModel(Base):
 |---|---|---|
 | `relationship()` | not loaded | one more query |
 | `relationship(lazy="joined")` | joined | joined |
-| `relationship(info={"bind_manager.load": "joined"})` | not loaded | joined |
+| `relationship(info={"bind_manager.load_strategy": "joined"})` | not loaded | joined |
 
 | Value | What `load=` does | Use it for |
 |---|---|---|
@@ -160,13 +160,13 @@ class UserModel(Base):
   repeats the model for each item, and `stream_find()` refuses it.
 - **Check the spelling of the key.** SQLAlchemy accepts anything in `info`, so a misspelled key is ignored, and `load=`
   makes its best effort decision. A wrong value raises `InvalidConfigError` when `load=` names the relationship.
-- If the mapping is eager too, `load=` follows `"bind_manager.load"`, and the other queries follow the mapping.
+- If the mapping is eager too, `load=` follows `"bind_manager.load_strategy"`, and the other queries follow the mapping.
 
 ### How `load=` chooses
 
 For each relationship, `load=` follows the first of these that is set:
 
-1. `"bind_manager.load"`, in the `info` of the relationship
+1. `"bind_manager.load_strategy"`, in the `info` of the relationship
 2. the mapping, if it is eager
 3. a best effort decision:
 
@@ -245,8 +245,8 @@ where lazy loading works. `load=` still loads them.
 |---|---|---|
 | name a column, or a relationship that doesn't exist | `UnmappedPropertyError` | check the name: type checkers can't |
 | name a relationship mapped as `"write_only"` or `"dynamic"` | `InvalidConfigError` | [query the collection](#collections-too-large-to-load) |
-| set `"bind_manager.load"` to anything but `"joined"` or `"selectin"`, and name the relationship in `load=` | `InvalidConfigError` | [use one of them](#choose-how-load-loads-a-relationship) |
-| stream a model with a collection mapped as `"joined"`, or loaded that way by `"bind_manager.load"`, or any relationship mapped as `"subquery"` | `InvalidRequestError` | map it as `"selectin"`, or use the default and `load=`, without a `"joined"` hint |
+| set `"bind_manager.load_strategy"` to anything but `"joined"` or `"selectin"`, and name the relationship in `load=` | `InvalidConfigError` | [use one of them](#choose-how-load-loads-a-relationship) |
+| stream a model with a collection mapped as `"joined"`, or loaded that way by `"bind_manager.load_strategy"`, or any relationship mapped as `"subquery"` | `InvalidRequestError` | map it as `"selectin"`, or use the default and `load=`, without a `"joined"` hint |
 | map several collections of a model as `"joined"` | it works, but the rows multiply | map them as `"selectin"` |
 | refresh a relationship that is already loaded | `load=` keeps the loaded data | read it in a new transaction |
 | read a `"dynamic"` relationship in asynchronous code | `MissingGreenlet`, as for lazy loading | map it as `"write_only"` |
