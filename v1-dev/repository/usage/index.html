@@ -1359,15 +1359,15 @@ the same way, with and without <code>await</code>.</p>
 <td>return the models matching the filters, in the given order</td>
 </tr>
 <tr>
-<td><code>stream_find(search_params, order_by, batch_size)</code></td>
+<td><code>stream_find(search_params, order_by, *, batch_size)</code></td>
 <td>yield the same models as <code>find()</code> in lists, without loading them all at once</td>
 </tr>
 <tr>
-<td><code>paginated_find(items_per_page, page, search_params, order_by)</code></td>
+<td><code>paginated_find(search_params, order_by, items_per_page, page)</code></td>
 <td>return one page of results, with the page information</td>
 </tr>
 <tr>
-<td><code>cursor_paginated_find(items_per_page, cursor, find_before_cursor, search_params, order_by)</code></td>
+<td><code>cursor_paginated_find(search_params, order_by, items_per_page, cursor, *, find_before_cursor, count_total)</code></td>
 <td>return the results after or before a cursor, with the cursors of the page, see <a href="#cursor-pages">Cursor pages</a></td>
 </tr>
 </tbody>
@@ -1400,6 +1400,7 @@ others, the methods that return models from a query accept <code>load=</code>, t
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
     <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">load</span><span class="o">=</span><span class="p">[</span><span class="s2">"author"</span><span class="p">])</span>
 </code></pre></div>
+<p>The parameters after <code>*</code> in the table, and <code>load</code>, are keyword-only.</p>
 <p>Relationships that are not loaded can't be read after the transaction. In asynchronous code, reading them inside it
 needs an <code>await</code>. See <a href="../relationships/">Relationships</a>.</p>
 <p><code>find()</code> loads all its results in memory. To read more than fits, use <code>stream_find()</code>, see
@@ -1408,21 +1409,21 @@ needs an <code>await</code>. See <a href="../relationships/">Relationships</a>.<
 <p><code>cursor_paginated_find()</code> returns the page after a row, instead of a page number. The rows added or deleted in the
 meantime don't move the pages, and the last page is as fast as the first. The position of the row is a string, the cursor:</p>
 <div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
-    <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">])</span>
+    <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">])</span>
 
     <span class="c1"># The next page</span>
     <span class="n">end</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">end_cursor</span>
-    <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">])</span>
+    <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">],</span> <span class="n">cursor</span><span class="o">=</span><span class="n">end</span><span class="p">)</span>
 
     <span class="c1"># Back to the first one</span>
     <span class="n">start</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">start_cursor</span>
     <span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span>
-        <span class="mi">50</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">find_before_cursor</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">]</span>
+        <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">],</span> <span class="n">cursor</span><span class="o">=</span><span class="n">start</span><span class="p">,</span> <span class="n">find_before_cursor</span><span class="o">=</span><span class="kc">True</span>
     <span class="p">)</span>
 </code></pre></div>
 <p><code>page_info.total_items</code> is <code>None</code>, because counting the models of all the pages is another query, much slower than the page
 in a large table. Ask for it if you need it, for example only on the first page:</p>
-<div class="highlight"><pre><span></span><code><span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">count_total</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="n">count_total</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <p>The items are always in the order you ask for, also with <code>find_before_cursor=True</code>. <code>has_next_page</code> and
 <code>has_previous_page</code> tell when to stop. No row is skipped if the values of a column repeat, because the primary key is
@@ -1452,12 +1453,14 @@ If the values of the column are reordered, or one is added before others, the cu
 it, the database sorts the rows on every page. Columns in different directions, such as
 <code>[("created_at", "desc"), "title"]</code>, need an index with the same directions, and on MySQL they are slower even with it.</p>
 <h3 id="maximum-query-limit">Maximum query limit</h3>
-<p>Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. Override
-<code>_max_query_limit</code> in a <a href="../custom/">custom repository</a> to change it:</p>
+<p>Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. A larger <code>items_per_page</code> is
+reduced to the limit, and <code>page_info.items_per_page</code> is the size used. Override <code>_max_query_limit</code> in a
+<a href="../custom/">custom repository</a> to change it:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
     <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
     <span class="n">_max_query_limit</span> <span class="o">=</span> <span class="mi">2000</span>
 </code></pre></div>
+<p><code>items_per_page</code> is still 50 by default: pass it to read larger pages.</p>
 <p>The limit does not apply to <code>find()</code> and <code>stream_find()</code>, which are not paginated.</p>
 <h2 id="repositories-built-with-a-bind">Repositories built with a bind</h2>
 <p>A repository can also be built with a bind, without a unit of work. Each call of a public method is then a complete

@@ -2467,7 +2467,11 @@ own, see <a href="#repositories-built-with-a-bind">Repositories built with a bin
 validation consumes a generator, so nothing is saved or deleted and no error is raised.</p>
 <p><code>SQLAlchemyRepositoryInterface</code> and <code>SQLAlchemyAsyncRepositoryInterface</code> gain <code>stream_find()</code>, see
 <a href="#methods-that-yield-results">Methods that yield results</a>. Every method that returns models gains the
-<code>load</code> parameter, see <a href="#loading-relationships">Loading relationships</a>. They are otherwise unchanged.</p>
+<code>load</code> parameter, see <a href="#loading-relationships">Loading relationships</a>.</p>
+<p>The methods that find models start with the same parameters, <code>search_params</code> and <code>order_by</code>, followed by those of the
+page: <code>items_per_page</code>, then <code>page</code> or <code>cursor</code>. Options are keyword-only, so that a call never contains an unexplained
+<code>True</code> (<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues/191">#191</a>). <code>items_per_page</code> is 50 by default,
+because it follows optional parameters.</p>
 <h4 id="loading-relationships">Loading relationships</h4>
 <p>The data a caller needs must be loaded before the transaction ends, and async sessions can't load it
 lazily even before that. Every method that returns models from a query takes the names of the
@@ -2714,9 +2718,9 @@ with a composite key doesn't work on databases without row values.</p>
 <p><code>cursor_paginated_find()</code> accepts any <code>order_by</code>, and its cursors are strings
 (<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues/186">#186</a>). v0 used a <code>CursorReference</code>, one column and one value:
 repeated values skipped rows with no error, and composite keys didn't fit.</p>
-<div class="highlight"><pre><span></span><code><span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">])</span>
+<div class="highlight"><pre><span></span><code><span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">])</span>
 <span class="n">end</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">end_cursor</span>
-<span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">])</span>
+<span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">],</span> <span class="n">cursor</span><span class="o">=</span><span class="n">end</span><span class="p">)</span>
 </code></pre></div>
 <ul>
 <li>The order is <code>order_by</code>, followed by the primary key columns it doesn't name, in the direction of its last column, so
@@ -3562,7 +3566,7 @@ API those methods need was never documented. V1 defines that contract:</p>
 <td>build a filtered <code>Select</code></td>
 </tr>
 <tr>
-<td><code>self._paginate_query_by_page(stmt, page, items_per_page)</code></td>
+<td><code>self._paginate_query_by_page(stmt, items_per_page, page)</code></td>
 <td>offset pagination</td>
 </tr>
 <tr>
@@ -3578,7 +3582,7 @@ API those methods need was never documented. V1 defines that contract:</p>
 <td>primary key attribute name, which can differ from the column name</td>
 </tr>
 <tr>
-<td><code>self._fail_if_invalid_models(objects)</code></td>
+<td><code>self._fail_if_invalid_models(instances)</code></td>
 <td>reject models from another repository</td>
 </tr>
 </tbody>
@@ -3656,10 +3660,12 @@ uses too:</p>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
     <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+    <span class="n">load</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
 
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_stream</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stmt</span><span class="p">:</span> <span class="n">Select</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_stream</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stmt</span><span class="p">:</span> <span class="n">Select</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
 </code></pre></div>
 <ul>
 <li>

@@ -1403,15 +1403,15 @@ SQLAlchemy requires it when a query joins a collection.</p>
 <td>build a filtered and ordered <code>Select</code></td>
 </tr>
 <tr>
-<td><code>self._paginate_query_by_page(stmt, page, items_per_page)</code></td>
+<td><code>self._paginate_query_by_page(stmt, items_per_page, page)</code></td>
 <td>add offset pagination to a query</td>
 </tr>
 <tr>
-<td><code>self._cursor_paginated_query(stmt, cursor, find_before_cursor, items_per_page, order_by, search_params)</code></td>
+<td><code>self._cursor_paginated_query(stmt, search_params, order_by, items_per_page, cursor, *, find_before_cursor)</code></td>
 <td>add <a href="#add-cursor-pages-to-a-query">cursor pagination</a> to a query</td>
 </tr>
 <tr>
-<td><code>self._build_cursor_page(rows, total_items_count, cursor, find_before_cursor, items_per_page, order_by, search_params)</code></td>
+<td><code>self._build_cursor_page(rows, total_items, search_params, order_by, items_per_page, cursor, *, find_before_cursor)</code></td>
 <td>make the page, with its cursors, from the rows of that query</td>
 </tr>
 <tr>
@@ -1427,7 +1427,7 @@ SQLAlchemy requires it when a query joins a collection.</p>
 <td>the name of the primary key attribute of the model, or <code>NotImplementedError</code> if the key is composite</td>
 </tr>
 <tr>
-<td><code>self._fail_if_invalid_models(objects)</code></td>
+<td><code>self._fail_if_invalid_models(instances)</code></td>
 <td>refuse models of another class</td>
 </tr>
 </tbody>
@@ -1540,20 +1540,21 @@ rows, with the cursors of the page:</p>
         <span class="c1"># Repeated below: a cursor belongs to these filters and this order</span>
         <span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"author_id"</span><span class="p">:</span> <span class="n">author_id</span><span class="p">},</span> <span class="p">[</span><span class="s2">"title"</span><span class="p">]</span>
         <span class="n">page_stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cursor_paginated_query</span><span class="p">(</span>
-            <span class="n">stmt</span><span class="p">,</span> <span class="n">cursor</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="n">order_by</span><span class="p">,</span> <span class="n">search_params</span><span class="o">=</span><span class="n">search_params</span>
+            <span class="n">stmt</span><span class="p">,</span> <span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">cursor</span>
         <span class="p">)</span>
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
             <span class="n">total</span> <span class="o">=</span> <span class="p">(</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_count_query</span><span class="p">(</span><span class="n">stmt</span><span class="p">)))</span><span class="o">.</span><span class="n">scalar_one</span><span class="p">()</span>
             <span class="n">rows</span> <span class="o">=</span> <span class="p">(</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">page_stmt</span><span class="p">))</span><span class="o">.</span><span class="n">unique</span><span class="p">()</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_build_cursor_page</span><span class="p">(</span>
-            <span class="n">rows</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">cursor</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="n">order_by</span><span class="p">,</span> <span class="n">search_params</span><span class="o">=</span><span class="n">search_params</span>
+            <span class="n">rows</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">search_params</span><span class="p">,</span> <span class="n">order_by</span><span class="p">,</span> <span class="n">cursor</span><span class="o">=</span><span class="n">cursor</span>
         <span class="p">)</span>
 </code></pre></div>
 <ul>
 <li>Keep the quotes of <code>"CursorPaginatedResult[BookModel]"</code>: it is a pydantic class, which raises an error for a model
   outside of an annotation in quotes.</li>
 <li>The query must have no order and no limit, and return each model only once: add <code>distinct()</code> if a join repeats them.</li>
-<li>Pass the same <code>cursor</code>, <code>find_before_cursor</code>, <code>items_per_page</code>, <code>order_by</code> and <code>search_params</code> to both methods.</li>
+<li>Pass the same <code>search_params</code>, <code>order_by</code>, <code>items_per_page</code>, <code>cursor</code> and <code>find_before_cursor</code> to both methods. Without
+  <code>items_per_page</code>, the page has <code>_max_query_limit</code> models.</li>
 <li>The methods can't see the filters of the query. Describe them in <code>search_params</code>, or a cursor made with other filters is
   not refused. It can have any names and values, and doesn't filter the query.</li>
 <li>If you don't need the total, skip the count and pass <code>None</code> instead, as <code>cursor_paginated_find()</code> does by default.</li>

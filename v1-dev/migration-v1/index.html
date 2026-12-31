@@ -1032,6 +1032,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#order-of-the-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Order of the parameters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cursor-pages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1623,6 +1634,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#order-of-the-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Order of the parameters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cursor-pages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2191,6 +2213,29 @@ argument to these methods: <code>*, load: Iterable[str] | None = None</code>.</p
 <p>If your subclass has its own <code>__init__</code>, it must accept the active unit of work as the <code>uow</code> keyword and pass it on with
 <code>super().__init__(uow=uow)</code>, because slots build repositories with <code>uow=</code>. To also allow repositories built with a
 bind, accept <code>bind=</code> and pass it on too. Passing <code>session=</code> raises <code>InvalidConfigError</code>.</p>
+<h3 id="order-of-the-parameters">Order of the parameters</h3>
+<p>The paginated methods now start with <code>search_params</code> and <code>order_by</code>, as <code>find()</code> does. <code>items_per_page</code> comes after them,
+and is 50 by default:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
+<span class="n">page</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">paginated_find</span><span class="p">(</span><span class="mi">20</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="p">{</span><span class="s2">"author_id"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="p">[</span><span class="s2">"title"</span><span class="p">])</span>
+
+<span class="c1"># v1</span>
+<span class="n">page</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">paginated_find</span><span class="p">({</span><span class="s2">"author_id"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="p">[</span><span class="s2">"title"</span><span class="p">],</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="n">page</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">paginated_find</span><span class="p">(</span>
+    <span class="n">search_params</span><span class="o">=</span><span class="p">{</span><span class="s2">"author_id"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">],</span> <span class="n">items_per_page</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">page</span><span class="o">=</span><span class="mi">2</span>
+<span class="p">)</span>
+</code></pre></div>
+<ul>
+<li><strong>Name <code>items_per_page</code> in every call.</strong> A call that still passes it first, such as <code>paginated_find(20)</code>, raises an
+  <code>AttributeError</code>, because the number is read as <code>search_params</code>. Calls that name all their arguments work as before.</li>
+<li><strong><code>_paginate_query_by_page()</code> swaps two numbers, with no error.</strong> It was <code>(stmt, page, items_per_page)</code>, and is now
+  <code>(stmt, items_per_page, page)</code>. Check each call in your custom methods: one that isn't updated returns the wrong rows.</li>
+<li><strong>Two parameters of the helpers have a new name.</strong> <code>_count_query(query)</code> is now <code>_count_query(stmt)</code>, and
+  <code>_fail_if_invalid_models(objects)</code> is now <code>_fail_if_invalid_models(instances)</code>. Only calls that name them change.</li>
+<li><strong>Pages larger than the limit no longer skip rows.</strong> <code>paginated_find()</code> reduces <code>items_per_page</code> to <code>_max_query_limit</code>, 50
+  by default. In v0, the pages after the first one still started as if they had the size you asked for.</li>
+<li><strong>Overrides and implementations of the interfaces</strong> need the parameters in the new order.</li>
+</ul>
 <h3 id="cursor-pages">Cursor pages</h3>
 <p><code>CursorReference</code> is replaced by a string, and <code>order_by</code> chooses the order. <code>is_before_cursor</code> is now <code>find_before_cursor</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v0</span>
@@ -2202,12 +2247,12 @@ bind, accept <code>bind=</code> and pass it on too. Passing <code>session=</code
 <span class="p">)</span>
 
 <span class="c1"># v1</span>
-<span class="n">page</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="mi">50</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">])</span>
+<span class="n">page</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">])</span>
 <span class="n">page</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span>
-    <span class="mi">50</span><span class="p">,</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">end_cursor</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">]</span>
+    <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">],</span> <span class="n">cursor</span><span class="o">=</span><span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">end_cursor</span>
 <span class="p">)</span>
 <span class="n">previous</span> <span class="o">=</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span>
-    <span class="mi">50</span><span class="p">,</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">start_cursor</span><span class="p">,</span> <span class="n">find_before_cursor</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">]</span>
+    <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">],</span> <span class="n">cursor</span><span class="o">=</span><span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">start_cursor</span><span class="p">,</span> <span class="n">find_before_cursor</span><span class="o">=</span><span class="kc">True</span>
 <span class="p">)</span>
 </code></pre></div>
 <ul>
@@ -2221,11 +2266,13 @@ bind, accept <code>bind=</code> and pass it on too. Passing <code>session=</code
   always counted: add it to the calls that read <code>total_items</code>.</li>
 <li><strong>Pages can't start from a value of your choice</strong>, such as <code>CursorReference(column="id", value=123)</code>. Write a
   <a href="../repository/custom/">custom method</a> with the condition you need, such as <code>BookModel.id &gt; 123</code>.</li>
-<li><strong>Custom methods:</strong> <code>_cursor_paginated_query()</code> takes the cursor string, <code>find_before_cursor</code>, and <code>order_by</code>. Its result has
+<li><strong>Custom methods:</strong> <code>_cursor_paginated_query()</code> takes <code>search_params</code>, <code>order_by</code>, <code>items_per_page</code> and the cursor string, in
+  this order, and the keyword <code>find_before_cursor</code>. Its result has
   more columns than the model: pass its rows to <code>_build_cursor_page()</code>, which returns the page with its cursors. See
   <a href="../repository/custom/#add-cursor-pages-to-a-query">Add cursor pages to a query</a>.</li>
-<li><strong>Overrides and implementations of the interfaces</strong> need the new arguments of <code>cursor_paginated_find()</code>: <code>cursor</code>,
-  <code>find_before_cursor</code>, <code>search_params</code> and <code>order_by</code>, in this order, and the keyword <code>count_total</code>.</li>
+<li><strong>Overrides and implementations of the interfaces</strong> need the new arguments of <code>cursor_paginated_find()</code>:
+  <code>search_params</code>, <code>order_by</code>, <code>items_per_page</code> and <code>cursor</code>, in this order, and the keywords <code>load</code>, <code>find_before_cursor</code>
+  and <code>count_total</code>.</li>
 </ul>
 <h3 id="check-the-type-of-identifiers">Check the type of identifiers</h3>
 <p>Pass <code>get()</code> an identifier of the same Python type as the primary key: an <code>int</code> for an integer key, a <code>str</code> for a text
