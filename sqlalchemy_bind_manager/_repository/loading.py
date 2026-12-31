@@ -30,18 +30,23 @@ from ..exceptions import InvalidConfigError, UnmappedPropertyError
 # The values of `lazy` whose relationships SQLAlchemy can't load with their model
 UNLOADABLE_MAPPINGS = {"dynamic", "write_only"}
 
+# The key of a relationship's `info` that says how `load` loads it
+LOAD_HINT = "bind_manager.load"
+
 
 def loader_options(model: type[Any], load: Iterable[str] | None) -> list[ORMOption]:
     """
-    Chooses how to load each relationship: as the mapping says, if it loads
-    it eagerly, otherwise joining the objects that the model has a foreign key
-    to, and selecting the others with one more query.
+    Chooses how to load each relationship: as `"bind_manager.load"` says in its
+    `info`, or as the mapping does, if it loads it eagerly. Otherwise, it joins
+    the objects that the model has a foreign key to, and selects the others with
+    one more query.
 
     :param model: the mapped class the query returns
     :param load: names of relationships, or paths such as `author.publisher`
     :return: the options to add to the query
     :raises UnmappedPropertyError: if a name is not a relationship
-    :raises InvalidConfigError: if a relationship can't be loaded eagerly
+    :raises InvalidConfigError: if a relationship can't be loaded eagerly, or its
+        `"bind_manager.load"` is not valid
     """
     return [_path_option(model, path) for path in load or ()]
 
@@ -52,18 +57,36 @@ def _path_option(model: type[Any], path: str) -> Load:
     for name in path.split("."):
         relationship = _relationship(entity, name, path)
         attribute = getattr(entity, name)
+        strategy = _load_hint(relationship, path) or relationship.lazy
         # Eager mappings are named too: SQLAlchemy ignores them when they lead
         # back to a model already in the path. `False` means "joined".
-        if relationship.lazy in ("joined", False):
+        if strategy in ("joined", False):
             option = option.joinedload(attribute)
-        elif relationship.lazy == "subquery":
+        elif strategy == "subquery":
             option = option.subqueryload(attribute)
-        elif relationship.lazy != "selectin" and _is_many_to_one(relationship):
+        elif strategy != "selectin" and _is_many_to_one(relationship):
             option = option.joinedload(attribute)
         else:
             option = option.selectinload(attribute)
         entity = relationship.entity.entity
     return option
+
+
+def _load_hint(relationship: RelationshipProperty[Any], path: str) -> str | None:
+    """
+    :return: the strategy the model declares for `load`, None if it doesn't
+    :raises InvalidConfigError: if it is not a strategy that `load` accepts
+    """
+    if LOAD_HINT not in relationship.info:
+        return None
+    hint = relationship.info[LOAD_HINT]
+    if hint in ("joined", "selectin"):
+        return str(hint)
+    raise InvalidConfigError(
+        f"Can't load `{path}`: `{relationship.key}` has"
+        f' `info={{"{LOAD_HINT}": {hint!r}}}` in model'
+        f' `{relationship.parent.class_}`. Use "joined" or "selectin".'
+    )
 
 
 def _is_many_to_one(relationship: RelationshipProperty[Any]) -> bool:

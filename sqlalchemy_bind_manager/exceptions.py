@@ -42,7 +42,8 @@ class InvalidConfigError(Exception):
     """
     Raised when a class is initialized with an invalid configuration and/or parameters.
     Also raised when loading a relationship mapped as `lazy="dynamic"` or
-    `lazy="write_only"`, which can't be loaded with its model.
+    `lazy="write_only"`, which can't be loaded with its model, or whose `info` has
+    an invalid `"bind_manager.load"`.
     """
 
     pass

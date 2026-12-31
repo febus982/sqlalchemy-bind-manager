@@ -242,7 +242,8 @@ class SQLAlchemyRepository(
         :raises ModelNotFoundError: No model has been found using the primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
-            `lazy="dynamic"` or `lazy="write_only"`
+            `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
+            invalid `"bind_manager.load"`
         """
         stmt = self._get_query(identifier).options(*loader_options(self._model, load))
         with self._use_session() as session:
@@ -265,7 +266,8 @@ class SQLAlchemyRepository(
         :raises InvalidRequestError: if an identifier doesn't match the primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
-            `lazy="dynamic"` or `lazy="write_only"`
+            `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
+            invalid `"bind_manager.load"`
         """
         stmt = self._get_many_query(identifiers).options(
             *loader_options(self._model, load)
@@ -348,7 +350,8 @@ class SQLAlchemyRepository(
         :return: A collection of models
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
-            `lazy="dynamic"` or `lazy="write_only"`
+            `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
+            invalid `"bind_manager.load"`
         """
         stmt = self._find_query(search_params, order_by).options(
             *loader_options(self._model, load)
@@ -398,7 +401,8 @@ class SQLAlchemyRepository(
             `load` is not a relationship
         :raises InvalidConfigError: when the iteration starts, if a
             relationship in `load` is mapped as `lazy="dynamic"` or
-            `lazy="write_only"`
+            `lazy="write_only"`, or its `info` has an invalid
+            `"bind_manager.load"`
         """
         stmt = self._find_query(search_params, order_by).options(
             *loader_options(self._model, load)
@@ -440,7 +444,8 @@ class SQLAlchemyRepository(
         :return: A collection of models
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
-            `lazy="dynamic"` or `lazy="write_only"`
+            `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
+            invalid `"bind_manager.load"`
         """
         options = loader_options(self._model, load)
         find_stmt = self._find_query(search_params, order_by)
@@ -496,7 +501,8 @@ class SQLAlchemyRepository(
             composite primary key
         :raises UnmappedPropertyError: if a name in `load` is not a relationship
         :raises InvalidConfigError: if a relationship in `load` is mapped as
-            `lazy="dynamic"` or `lazy="write_only"`
+            `lazy="dynamic"` or `lazy="write_only"`, or its `info` has an
+            invalid `"bind_manager.load"`
         """
         options = loader_options(self._model, load)
         find_stmt = self._find_query(search_params)

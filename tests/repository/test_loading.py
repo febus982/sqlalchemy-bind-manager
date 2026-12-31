@@ -90,10 +90,10 @@ def test_only_the_named_relationships_are_loaded(library):
     assert not any(is_loaded(book.author, "publisher") for book in books)
 
 
-def mapped_as(engine: Engine, lazy) -> type:
+def mapped_as(engine: Engine, lazy, info=None) -> type:
     """
-    :return: a model with `one` and `many`, mapped with this value of `lazy`,
-        and a row with one related row in each
+    :return: a model with `one` and `many`, mapped with these values of `lazy`
+        and `info`, and a row with one related row in each
     """
 
     class Mapping(DeclarativeBase):
@@ -112,8 +112,10 @@ def mapped_as(engine: Engine, lazy) -> type:
         __tablename__ = "parent"
         id: Mapped[int] = mapped_column(primary_key=True)
         one_id: Mapped[int] = mapped_column(ForeignKey("one.id"))
-        one = relationship(One, lazy="select" if lazy in UNLOADABLE else lazy)
-        many = relationship(Many, lazy=lazy)
+        one = relationship(
+            One, lazy="select" if lazy in UNLOADABLE else lazy, info=info
+        )
+        many = relationship(Many, lazy=lazy, info=info)
 
     Mapping.metadata.create_all(engine)
     with Session(engine) as session, session.begin():
@@ -268,3 +270,103 @@ def test_unloadable(engine, lazy):
 @pytest.mark.parametrize("load", [None, []])
 def test_nothing_to_load(load):
     assert loader_options(Book, load) == []
+
+
+HINT = "bind_manager.load"
+
+
+@pytest.mark.parametrize("lazy", ["select", "raise", "joined", "selectin", "subquery"])
+@pytest.mark.parametrize("name", ["one", "many"])
+@pytest.mark.parametrize("hint", ["joined", "selectin"])
+def test_hint_is_followed(engine, lazy, name, hint):
+    model = mapped_as(engine, lazy, {HINT: hint})
+    stmt = select(model).options(*loader_options(model, [name]))
+    assert (f"JOIN {name} " in str(stmt)) == (hint == "joined")
+
+    [parent], queries = read(engine, model, [name])
+    assert is_loaded(parent, name)
+    if lazy in ("select", "raise"):  # the other relationship runs no query
+        assert queries == (1 if hint == "joined" else 2)
+
+
+def test_hint_does_not_change_plain_queries(engine):
+    model = mapped_as(engine, "select", {HINT: "joined"})
+    [parent], queries = read(engine, model, None)
+    assert queries == 1
+    assert not is_loaded(parent, "one")
+    assert not is_loaded(parent, "many")
+
+
+@pytest.mark.parametrize("value", ["join", "subquery", "", None, ["joined"]])
+def test_invalid_hint(engine, value):
+    model = mapped_as(engine, "select", {HINT: value})
+    with pytest.raises(InvalidConfigError, match=r"many.*joined.*selectin"):
+        loader_options(model, ["many"])
+    # Queries that don't name the relationship still work
+    [parent], _ = read(engine, model, None)
+    assert parent.id == 1
+
+
+@pytest.mark.parametrize("hint", ["joined", "selectin", "join"])
+@pytest.mark.parametrize("lazy", UNLOADABLE)
+def test_hint_does_not_make_a_mapping_loadable(engine, lazy, hint):
+    model = mapped_as(engine, lazy, {HINT: hint})
+    with pytest.raises(InvalidConfigError, match=f'lazy="{lazy}"'):
+        loader_options(model, ["many"])
+
+
+def test_hint_in_a_path(engine):
+    class Mapping(DeclarativeBase):
+        pass
+
+    class Country(Mapping):
+        __tablename__ = "countries"
+        id: Mapped[int] = mapped_column(primary_key=True)
+
+    class City(Mapping):
+        __tablename__ = "cities"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        country_id: Mapped[int] = mapped_column(ForeignKey("countries.id"))
+        country = relationship(Country)
+
+    class Street(Mapping):
+        __tablename__ = "streets"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        city_id: Mapped[int] = mapped_column(ForeignKey("cities.id"))
+        city = relationship(City, info={HINT: "selectin"})
+
+    Mapping.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        session.add(Street(id=1, city=City(country=Country())))
+
+    [street], queries = read(engine, Street, ["city.country"])
+    assert queries == 2
+    assert is_loaded(street, "city")
+    assert is_loaded(street.city, "country")
+
+
+def test_hint_on_the_same_class(engine):
+    class Mapping(DeclarativeBase):
+        pass
+
+    class Category(Mapping):
+        __tablename__ = "categories"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        parent_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"))
+        parent = relationship("Category", remote_side=[id], info={HINT: "selectin"})
+
+    Mapping.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        parent = None
+        for n in (1, 2, 3, 4):
+            parent = Category(id=n, parent=parent)
+        session.add(parent)
+
+    options = loader_options(Category, ["parent.parent"])
+    with Session(engine) as session:
+        stmt = select(Category).where(Category.id == 4).options(*options)
+        category = session.scalars(stmt).one()
+        assert "JOIN" not in str(stmt)
+        assert is_loaded(category, "parent")
+        assert is_loaded(category.parent, "parent")
+        assert not is_loaded(category.parent.parent, "parent")

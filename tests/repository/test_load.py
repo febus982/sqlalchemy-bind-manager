@@ -13,11 +13,13 @@ from sqlalchemy_bind_manager.repository import CursorReference
 
 from .relationship_models import (
     Book,
+    Customer,
     Edition,
     Seat,
     Shelf,
     collect,
     is_loaded,
+    make_customers,
 )
 
 
@@ -158,6 +160,24 @@ async def test_unknown_name_runs_no_query(call, statements, method, args, ids):
     with pytest.raises(UnmappedPropertyError, match="autor"):
         await call(Book, method, *args, load=["autor"])
     assert statements == []
+
+
+@pytest.mark.parametrize("name", ["hinted_order", "hinted_orders"])
+async def test_joined_hint_in_a_page(
+    call, store, repository_class, sync_async_wrapper, statements, name
+):
+    repo = repository_class(bind=store, model_class=Customer)
+    await sync_async_wrapper(repo.save_many(make_customers()))
+    statements.clear()
+
+    page = await call(Customer, "paginated_find", 2, order_by=["id"], load=[name])
+    assert len(statements) == 2, statements  # the page and the count
+    assert [customer.id for customer in page.items] == [1, 2]
+    assert page.page_info.total_items == 4
+    if name == "hinted_order":
+        assert [customer.hinted_order.id for customer in page.items] == [10, 21]
+    else:
+        assert [len(customer.hinted_orders) for customer in page.items] == [3, 2]
 
 
 async def test_stream_refuses_joined_collections(call):
