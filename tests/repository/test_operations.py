@@ -121,8 +121,8 @@ async def test_invalid_model_in_a_generator(
         ("delete", lambda model: model),
         ("delete_many", lambda model: [model]),
         ("find", lambda model: {"name": model.name}),
-        ("paginated_find", lambda model: 10),
-        ("cursor_paginated_find", lambda model: 10),
+        ("paginated_find", lambda model: {"name": model.name}),
+        ("cursor_paginated_find", lambda model: {"name": model.name}),
     ],
 )
 async def test_methods_are_refused_while_in_use(

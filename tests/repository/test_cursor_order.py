@@ -266,11 +266,15 @@ def test_full_order(model, order_by, expected):
 async def test_order_by_generator(make_repo, sync_async_wrapper):
     """It can be read only once."""
     repo, call = make_repo(), sync_async_wrapper
-    page = await call(repo.cursor_paginated_find(3, order_by=(c for c in ["rank"])))
+    page = await call(
+        repo.cursor_paginated_find(items_per_page=3, order_by=(c for c in ["rank"]))
+    )
     assert ids(page.items) == [2, 4, 6]
     end = page.page_info.end_cursor
     page = await call(
-        repo.cursor_paginated_find(3, end, order_by=(c for c in ["rank"]))
+        repo.cursor_paginated_find(
+            items_per_page=3, cursor=end, order_by=(c for c in ["rank"])
+        )
     )
     assert ids(page.items) == [1, 3, 5]
 
@@ -285,7 +289,9 @@ async def test_invalid_order(make_repo, queries, sync_async_wrapper, order_by, e
     with pytest.raises(error):
         await sync_async_wrapper(repo.find(order_by=order_by))
     with pytest.raises(error):
-        await sync_async_wrapper(repo.cursor_paginated_find(3, order_by=order_by))
+        await sync_async_wrapper(
+            repo.cursor_paginated_find(items_per_page=3, order_by=order_by)
+        )
     assert queries == []
 
 
@@ -296,7 +302,9 @@ def refused(make_repo, queries, sync_async_wrapper):
     async def check(cursor, codec=StrictCursorCodec, **query):
         repo = make_repo(codec=codec)
         with pytest.raises(InvalidCursorError) as error:
-            await sync_async_wrapper(repo.cursor_paginated_find(3, cursor, **query))
+            await sync_async_wrapper(
+                repo.cursor_paginated_find(items_per_page=3, cursor=cursor, **query)
+            )
         assert queries == []
         return str(error.value)
 
@@ -359,19 +367,27 @@ async def test_null_is_accepted_in_a_nullable_column(
     repo = make_repo()
     cursor = cursor_at(repo, name, 0, order_by=["name"])
     page = await sync_async_wrapper(
-        repo.cursor_paginated_find(1, cursor, order_by=["name"])
+        repo.cursor_paginated_find(items_per_page=1, cursor=cursor, order_by=["name"])
     )
     assert ids(page.items) == [2 if name is None else 3]
 
 
 async def test_loose_codec(make_repo, sync_async_wrapper):
     repo, call = make_repo(codec=LooseCursorCodec), sync_async_wrapper
-    page = await call(repo.cursor_paginated_find(3))
+    page = await call(repo.cursor_paginated_find(items_per_page=3))
     end = page.page_info.end_cursor
-    page = await call(repo.cursor_paginated_find(3, end, search_params={"rank": 0}))
+    page = await call(
+        repo.cursor_paginated_find(
+            items_per_page=3, cursor=end, search_params={"rank": 0}
+        )
+    )
     assert ids(page.items) == [4, 6]
     # Accepted, although it is the position of an `id`
-    page = await call(repo.cursor_paginated_find(3, end, order_by=[("id", "desc")]))
+    page = await call(
+        repo.cursor_paginated_find(
+            items_per_page=3, cursor=end, order_by=[("id", "desc")]
+        )
+    )
     assert ids(page.items) == [2, 1]
 
 
@@ -381,7 +397,7 @@ async def test_loose_codec_never_computes_the_hash(
     """So it can replace the default codec if the hash has a bug."""
     order_by = ["name"]
     page = await sync_async_wrapper(
-        make_repo().cursor_paginated_find(3, order_by=order_by)
+        make_repo().cursor_paginated_find(items_per_page=3, order_by=order_by)
     )
     strict_cursor = page.page_info.end_cursor
 
@@ -392,7 +408,9 @@ async def test_loose_codec_never_computes_the_hash(
     repo, call = make_repo(codec=LooseCursorCodec), sync_async_wrapper
     assert len(await read_pages(call, repo, 2, order_by=order_by)) == 7
     next_page = await call(
-        repo.cursor_paginated_find(4, strict_cursor, order_by=order_by)
+        repo.cursor_paginated_find(
+            items_per_page=4, cursor=strict_cursor, order_by=order_by
+        )
     )
     assert len({*ids(page.items), *ids(next_page.items)}) == 7
 
@@ -410,22 +428,34 @@ async def test_replaced_codec_refuses_a_cursor(make_repo, refused):
 
 async def test_what_can_change_between_pages(make_repo, sync_async_wrapper):
     repo, call = make_repo(), sync_async_wrapper
-    end = (await call(repo.cursor_paginated_find(3))).page_info.end_cursor
-    page = await call(repo.cursor_paginated_find(1, end, load=[]))
+    end = (
+        await call(repo.cursor_paginated_find(items_per_page=3))
+    ).page_info.end_cursor
+    page = await call(repo.cursor_paginated_find(items_per_page=1, cursor=end, load=[]))
     assert ids(page.items) == [4]
-    page = await call(repo.cursor_paginated_find(5, end, True))
+    page = await call(
+        repo.cursor_paginated_find(
+            items_per_page=5, cursor=end, find_before_cursor=True
+        )
+    )
     assert ids(page.items) == [1, 2]
 
 
 async def test_deleted_row(make_repo, sync_async_wrapper):
     """The position remains, also with no row."""
     repo, call = make_repo(), sync_async_wrapper
-    end = (await call(repo.cursor_paginated_find(3))).page_info.end_cursor
+    end = (
+        await call(repo.cursor_paginated_find(items_per_page=3))
+    ).page_info.end_cursor
     await call(repo.delete(await call(repo.get(3))))
-    page = await call(repo.cursor_paginated_find(2, end))
+    page = await call(repo.cursor_paginated_find(items_per_page=2, cursor=end))
     assert ids(page.items) == [4, 5]
     assert page.page_info.has_previous_page
-    page = await call(repo.cursor_paginated_find(2, end, True))
+    page = await call(
+        repo.cursor_paginated_find(
+            items_per_page=2, cursor=end, find_before_cursor=True
+        )
+    )
     assert ids(page.items) == [1, 2]
     assert page.page_info.has_next_page
 
@@ -434,7 +464,11 @@ async def test_deleted_row(make_repo, sync_async_wrapper):
 async def test_no_items(make_repo, sync_async_wrapper, find_before_cursor):
     repo = make_repo()
     page = await sync_async_wrapper(
-        repo.cursor_paginated_find(0, cursor_at(repo, 3), find_before_cursor)
+        repo.cursor_paginated_find(
+            items_per_page=0,
+            cursor=cursor_at(repo, 3),
+            find_before_cursor=find_before_cursor,
+        )
     )
     assert page.items == []
     assert page.page_info.start_cursor is page.page_info.end_cursor is None
@@ -445,7 +479,7 @@ async def test_no_items(make_repo, sync_async_wrapper, find_before_cursor):
 async def test_before_without_a_cursor(make_repo, sync_async_wrapper):
     """There is nothing to be before of: it is the first page."""
     page = await sync_async_wrapper(
-        make_repo().cursor_paginated_find(3, find_before_cursor=True)
+        make_repo().cursor_paginated_find(items_per_page=3, find_before_cursor=True)
     )
     assert ids(page.items) == [1, 2, 3]
     assert page.page_info.has_next_page
@@ -470,12 +504,12 @@ async def test_unsupported_type(make_repo, sync_async_wrapper):
     repo, call = make_repo(Ticket), sync_async_wrapper
     await call(repo.save(Ticket(code=Code("a"), labels=[])))
     with pytest.raises(InvalidConfigError, match="Code"):
-        await call(repo.cursor_paginated_find(2))
+        await call(repo.cursor_paginated_find(items_per_page=2))
 
 
 async def test_counting_does_not_sort(make_repo, queries, sync_async_wrapper):
     page = await sync_async_wrapper(
-        make_repo().paginated_find(2, order_by=[("name", "desc")])
+        make_repo().paginated_find(items_per_page=2, order_by=[("name", "desc")])
     )
     assert page.page_info.total_items == 7
     count, models = queries
@@ -485,23 +519,27 @@ async def test_counting_does_not_sort(make_repo, queries, sync_async_wrapper):
 
 async def test_the_count_is_optional(make_repo, queries, sync_async_wrapper):
     repo, call = make_repo(), sync_async_wrapper
-    page = await call(repo.cursor_paginated_find(3))
+    page = await call(repo.cursor_paginated_find(items_per_page=3))
     end = page.page_info.end_cursor
     # It can change between pages
-    next_page = await call(repo.cursor_paginated_find(3, end))
+    next_page = await call(repo.cursor_paginated_find(items_per_page=3, cursor=end))
     assert [ids(page.items), ids(next_page.items)] == [[1, 2, 3], [4, 5, 6]]
     assert page.page_info.total_items is next_page.page_info.total_items is None
     assert next_page.page_info.has_next_page and next_page.page_info.has_previous_page
     assert len(queries) == 2
     assert not any("count(" in query for query in queries)
-    page = await call(repo.cursor_paginated_find(3, end, count_total=True))
+    page = await call(
+        repo.cursor_paginated_find(items_per_page=3, cursor=end, count_total=True)
+    )
     assert page.page_info.total_items == 7
 
 
 async def test_deferred_column(make_repo, queries, sync_async_wrapper):
     """It is loaded with the page, because the cursor needs it."""
     repo = make_repo()
-    await sync_async_wrapper(repo.cursor_paginated_find(2, order_by=["level"]))
+    await sync_async_wrapper(
+        repo.cursor_paginated_find(items_per_page=2, order_by=["level"])
+    )
     assert len(queries) == 1
 
 
@@ -524,7 +562,23 @@ async def test_query_of_a_custom_method(
     make_repo, sync_async_wrapper, sync_async_cm_wrapper
 ):
     repo = make_repo()
-    stmt = repo._cursor_paginated_query(select(Event), cursor_at(repo, 3))
+    stmt = repo._cursor_paginated_query(select(Event), cursor=cursor_at(repo, 3))
     async with sync_async_cm_wrapper(repo._use_session()) as session:
         result = await sync_async_wrapper(session.execute(stmt))
         assert ids(result.scalars().unique().all()) == [3, 4, 5, 6, 7]
+
+
+async def test_helpers_use_the_page_size_of_the_repository(
+    make_repo, sync_async_wrapper, sync_async_cm_wrapper
+):
+    repo, call = make_repo(Visit), sync_async_wrapper
+    # More than the default of the library
+    repo._max_query_limit = 60
+    await call(repo.save_many([Visit(rank=1) for _ in range(61)]))
+    async with sync_async_cm_wrapper(repo._use_session()) as session:
+        result = await call(
+            session.execute(repo._cursor_paginated_query(select(Visit)))
+        )
+        page = repo._build_cursor_page(result.all(), None)
+    assert len(page.items) == page.page_info.items_per_page == 60
+    assert page.page_info.has_next_page

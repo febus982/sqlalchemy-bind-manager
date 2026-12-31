@@ -69,8 +69,8 @@ async def test_each_read_commits(
     await sync_async_wrapper(bind_repo.get(model.model_id))
     await sync_async_wrapper(bind_repo.get_many([model.model_id]))
     await sync_async_wrapper(bind_repo.find())
-    await sync_async_wrapper(bind_repo.paginated_find(10))
-    await sync_async_wrapper(bind_repo.cursor_paginated_find(10))
+    await sync_async_wrapper(bind_repo.paginated_find(items_per_page=10))
+    await sync_async_wrapper(bind_repo.cursor_paginated_find(items_per_page=10))
 
     # Read-only transactions are for units of work: a bind always commits
     assert engine_events == ["commit"] * 5

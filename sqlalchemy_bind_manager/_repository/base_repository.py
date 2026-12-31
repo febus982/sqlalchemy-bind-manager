@@ -268,38 +268,40 @@ class BaseRepository(Generic[MODEL], ABC):
 
     def _count_query(
         self,
-        query: Select,
+        stmt: Select,
     ) -> Select:
         """
-        :param query: a query
+        :param stmt: a Select statement
         :return: the query that counts its rows, without sorting them
         """
         return select(func.count()).select_from(
-            query.order_by(None).options(lazyload("*")).subquery()  # type: ignore
+            stmt.order_by(None).options(lazyload("*")).subquery()  # type: ignore
         )
 
     def _paginate_query_by_page(
         self,
         stmt: Select,
-        page: int,
         items_per_page: int,
+        page: int,
     ) -> Select:
         """Build the query offset and limit clauses from submitted parameters.
 
         :param stmt: a Select statement
         :type stmt: Select
-        :param page: Number of models to skip
-        :type page: int
-        :param items_per_page: Number of models to retrieve
+        :param items_per_page: Number of models to retrieve, at most
+            `_max_query_limit`
         :type items_per_page: int
+        :param page: Page to retrieve, from 1
+        :type page: int
         :return: The filtered query
         """
 
-        _offset = max((page - 1) * items_per_page, 0)
+        _limit = self._sanitised_query_limit(items_per_page)
+        # From the capped size: the requested one would skip rows between pages
+        _offset = max((page - 1) * _limit, 0)
         if _offset > 0:
             stmt = stmt.offset(_offset)
 
-        _limit = self._sanitised_query_limit(items_per_page)
         stmt = stmt.limit(_limit)
 
         return stmt
@@ -307,24 +309,26 @@ class BaseRepository(Generic[MODEL], ABC):
     def _cursor_paginated_query(
         self,
         stmt: Select,
-        cursor: str | None,
-        find_before_cursor: bool = False,
-        items_per_page: int = _max_query_limit,
-        order_by: ORDER_BY | None = None,
         search_params: Mapping[str, Any] | None = None,
+        order_by: ORDER_BY | None = None,
+        items_per_page: int | None = None,
+        cursor: str | None = None,
+        *,
+        find_before_cursor: bool = False,
     ) -> Select:
         """Adds the clauses to retrieve the requested slice of models, after
         or before the cursor, plus a model before the slice and one after
         the slice, to identify if previous or next results are available.
 
         :param stmt: a Select statement, with no order
+        :param search_params: The filters already applied to the statement. Only
+            used to refuse cursors made with others
+        :param order_by: a list of columns, or tuples (column, direction)
+        :param items_per_page: Number of models to retrieve, at most
+            `_max_query_limit`, which is also the default
         :param cursor: The cursor of a row, or None for the first page
         :param find_before_cursor: If True it will return items before the cursor,
             otherwise items after. It has no effect without a cursor
-        :param items_per_page: Number of models to retrieve
-        :param order_by: a list of columns, or tuples (column, direction)
-        :param search_params: The filters already applied to the statement. Only
-            used to refuse cursors made with others
         :return: The query. Its first column is the model, the second is True if
             the model is on the other side of the cursor, and the others are the
             values of its position. `_build_cursor_page()` reads its rows
@@ -344,32 +348,34 @@ class BaseRepository(Generic[MODEL], ABC):
     def _build_cursor_page(
         self,
         rows: Iterable[Any],
-        total_items_count: int | None,
-        cursor: str | None,
-        find_before_cursor: bool = False,
-        items_per_page: int = _max_query_limit,
-        order_by: ORDER_BY | None = None,
+        total_items: int | None,
         search_params: Mapping[str, Any] | None = None,
+        order_by: ORDER_BY | None = None,
+        items_per_page: int | None = None,
+        cursor: str | None = None,
+        *,
+        find_before_cursor: bool = False,
     ) -> CursorPaginatedResult[MODEL]:
         """
         Makes a page from the rows of `_cursor_paginated_query()`. Pass the other
         parameters as they were passed to it.
 
         :param rows: every row of the query, each model only once
-        :param total_items_count: the number of models in all the pages, or None if
+        :param total_items: the number of models in all the pages, or None if
             they were not counted
+        :param search_params: The filters of the query
+        :param order_by: a list of columns, or tuples (column, direction)
+        :param items_per_page: Number of models to retrieve, at most
+            `_max_query_limit`, which is also the default
         :param cursor: The cursor of a row, or None for the first page
         :param find_before_cursor: If True the page is before the cursor
-        :param items_per_page: Number of models to retrieve
-        :param order_by: a list of columns, or tuples (column, direction)
-        :param search_params: The filters of the query
         :return: the page, with its cursors
         :raises InvalidConfigError: if the codec doesn't support the type of an
             ordering column
         """
         return self._cursor_pagination(order_by, search_params).build_page(
             rows,
-            total_items_count,
+            total_items,
             self._sanitised_query_limit(items_per_page),
             find_before_cursor=find_before_cursor and cursor is not None,
         )
@@ -391,7 +397,9 @@ class BaseRepository(Generic[MODEL], ABC):
             search_params,
         )
 
-    def _sanitised_query_limit(self, limit):
+    def _sanitised_query_limit(self, limit: int | None) -> int:
+        if limit is None:
+            return self._max_query_limit
         return max(min(limit, self._max_query_limit), 0)
 
     def _model_pk(self) -> str:
@@ -486,8 +494,8 @@ class BaseRepository(Generic[MODEL], ABC):
             )
         )
 
-    def _fail_if_invalid_models(self, objects: Iterable[MODEL]) -> None:
-        if any(not isinstance(x, self._model) for x in objects):
+    def _fail_if_invalid_models(self, instances: Iterable[MODEL]) -> None:
+        if any(not isinstance(x, self._model) for x in instances):
             raise InvalidModelError(
                 "Cannot handle models not belonging to this repository"
             )

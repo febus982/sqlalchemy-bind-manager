@@ -35,11 +35,15 @@ async def test_composite_keys_on_every_database(seats, sync_async_wrapper, load)
     models = await call(seats.get_many(keys, load=load))
     check(sorted(models, key=lambda seat: seat.position), [12, 31])
 
-    page = await call(seats.cursor_paginated_find(3, load=load))
+    page = await call(seats.cursor_paginated_find(items_per_page=3, load=load))
     check(page.items, [11, 12, 21])
 
     cursor = cursor_at(seats, 3, 1)
-    page = await call(seats.cursor_paginated_find(3, cursor, True, load=load))
+    page = await call(
+        seats.cursor_paginated_find(
+            items_per_page=3, cursor=cursor, find_before_cursor=True, load=load
+        )
+    )
     check(page.items, [12, 21, 22])
 
 

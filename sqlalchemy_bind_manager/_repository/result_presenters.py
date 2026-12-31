@@ -35,7 +35,7 @@ class CursorPaginatedResultPresenter:
     @staticmethod
     def build_result(
         rows: Sequence[tuple[MODEL, bool, tuple[Any, ...]]],
-        total_items_count: int | None,
+        total_items: int | None,
         items_per_page: int,
         find_before_cursor: bool,
         encode_cursor: Callable[[tuple[Any, ...]], str],
@@ -48,7 +48,7 @@ class CursorPaginatedResultPresenter:
             side of the cursor, so not in the page, and the values of its position.
             There can be a model more than the page needs, which tells that there
             is another page
-        :param total_items_count: the number of models in all the pages, or None if
+        :param total_items: the number of models in all the pages, or None if
             they were not counted
         :param items_per_page: the maximum number of models in the page
         :param find_before_cursor: True if the page is before a cursor
@@ -70,7 +70,7 @@ class CursorPaginatedResultPresenter:
             items=[model for model, _ in items],
             page_info=CursorPageInfo(
                 items_per_page=items_per_page,
-                total_items=total_items_count,
+                total_items=total_items,
                 has_previous_page=has_previous_page,
                 has_next_page=has_next_page,
                 start_cursor=encode_cursor(items[0][1]) if items else None,
@@ -83,14 +83,14 @@ class PaginatedResultPresenter:
     @staticmethod
     def build_result(
         result_items: list[MODEL],
-        total_items_count: int,
+        total_items: int,
         page: int,
         items_per_page: int,
     ) -> PaginatedResult:
         total_pages = (
             0
-            if total_items_count == 0 or total_items_count is None
-            else ceil(total_items_count / items_per_page)
+            if total_items == 0 or items_per_page == 0
+            else ceil(total_items / items_per_page)
         )
 
         _page = 0 if len(result_items) == 0 else min(page, total_pages)
@@ -102,7 +102,7 @@ class PaginatedResultPresenter:
             page_info=PageInfo(
                 page=_page,
                 items_per_page=items_per_page,
-                total_items=total_items_count,
+                total_items=total_items,
                 total_pages=total_pages,
                 has_next_page=has_next_page,
                 has_previous_page=has_previous_page,

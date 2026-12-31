@@ -138,7 +138,9 @@ async def test_failed_savepoint_between_lists(
 
 async def test_custom_query_of_a_column(store, model_class):
     repo = await store("abcde")
-    stream = repo._stream(select(model_class.name).order_by(model_class.name), 2)
+    stream = repo._stream(
+        select(model_class.name).order_by(model_class.name), batch_size=2
+    )
     assert [batch async for batch in iterate(stream)] == [["a", "b"], ["c", "d"], ["e"]]
 
 

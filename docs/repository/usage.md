@@ -33,9 +33,9 @@ async with uow.transaction() as active_uow:
 | `delete(instance)` | delete a model |
 | `delete_many(instances)` | delete several models |
 | `find(search_params, order_by)` | return the models matching the filters, in the given order |
-| `stream_find(search_params, order_by, batch_size)` | yield the same models as `find()` in lists, without loading them all at once |
-| `paginated_find(items_per_page, page, search_params, order_by)` | return one page of results, with the page information |
-| `cursor_paginated_find(items_per_page, cursor, find_before_cursor, search_params, order_by)` | return the results after or before a cursor, with the cursors of the page, see [Cursor pages](#cursor-pages) |
+| `stream_find(search_params, order_by, *, batch_size)` | yield the same models as `find()` in lists, without loading them all at once |
+| `paginated_find(search_params, order_by, items_per_page, page)` | return one page of results, with the page information |
+| `cursor_paginated_find(search_params, order_by, items_per_page, cursor, *, find_before_cursor, count_total)` | return the results after or before a cursor, with the cursors of the page, see [Cursor pages](#cursor-pages) |
 
 In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
 column defaults are populated, and constraint errors are raised by the call. The reads write the
@@ -78,6 +78,8 @@ async with uow.transaction(read_only=True) as active_uow:
     book = await active_uow.books.get(1, load=["author"])
 ```
 
+The parameters after `*` in the table, and `load`, are keyword-only.
+
 Relationships that are not loaded can't be read after the transaction. In asynchronous code, reading them inside it
 needs an `await`. See [Relationships](relationships.md).
 
@@ -91,16 +93,16 @@ meantime don't move the pages, and the last page is as fast as the first. The po
 
 ```python
 async with uow.transaction(read_only=True) as active_uow:
-    page = await active_uow.books.cursor_paginated_find(50, order_by=["title"])
+    page = await active_uow.books.cursor_paginated_find(order_by=["title"])
 
     # The next page
     end = page.page_info.end_cursor
-    page = await active_uow.books.cursor_paginated_find(50, end, order_by=["title"])
+    page = await active_uow.books.cursor_paginated_find(order_by=["title"], cursor=end)
 
     # Back to the first one
     start = page.page_info.start_cursor
     page = await active_uow.books.cursor_paginated_find(
-        50, start, find_before_cursor=True, order_by=["title"]
+        order_by=["title"], cursor=start, find_before_cursor=True
     )
 ```
 
@@ -108,7 +110,7 @@ async with uow.transaction(read_only=True) as active_uow:
 in a large table. Ask for it if you need it, for example only on the first page:
 
 ```python
-page = await active_uow.books.cursor_paginated_find(50, count_total=True)
+page = await active_uow.books.cursor_paginated_find(count_total=True)
 ```
 
 The items are always in the order you ask for, also with `find_before_cursor=True`. `has_next_page` and
@@ -145,14 +147,17 @@ it, the database sorts the rows on every page. Columns in different directions, 
 
 ### Maximum query limit
 
-Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. Override
-`_max_query_limit` in a [custom repository](custom.md) to change it:
+Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. A larger `items_per_page` is
+reduced to the limit, and `page_info.items_per_page` is the size used. Override `_max_query_limit` in a
+[custom repository](custom.md) to change it:
 
 ```python
 class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
     _model = BookModel
     _max_query_limit = 2000
 ```
+
+`items_per_page` is still 50 by default: pass it to read larger pages.
 
 The limit does not apply to `find()` and `stream_find()`, which are not paginated.
 

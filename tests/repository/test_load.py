@@ -34,7 +34,8 @@ def call(request, store, repository_class, transaction, sync_async_wrapper):
     """
 
     async def run(repo, method, *args, **kwargs):
-        args = [cursor_at(repo, 2) if arg is AT_2 else arg for arg in args]
+        if kwargs.get("cursor") is AT_2:
+            kwargs["cursor"] = cursor_at(repo, 2)
         result = getattr(repo, method)(*args, **kwargs)
         if method == "stream_find":
             return await collect(result)
@@ -64,19 +65,23 @@ def counted(method: str) -> dict[str, bool]:
 
 
 @pytest.mark.parametrize(
-    ("method", "args", "ids"),
+    ("method", "kwargs", "ids"),
     [
-        ("get", (1,), [1]),
-        ("get_many", ([1, 2],), [1, 2]),
-        ("find", (), [1, 2, 3, 4, 5]),
-        ("paginated_find", (2,), [1, 2]),
-        ("cursor_paginated_find", (2,), [1, 2]),
-        ("cursor_paginated_find", (2, AT_2), [3, 4]),
-        ("cursor_paginated_find", (1, AT_2, True), [1]),
+        ("get", {"identifier": 1}, [1]),
+        ("get_many", {"identifiers": [1, 2]}, [1, 2]),
+        ("find", {}, [1, 2, 3, 4, 5]),
+        ("paginated_find", {"items_per_page": 2}, [1, 2]),
+        ("cursor_paginated_find", {"items_per_page": 2}, [1, 2]),
+        ("cursor_paginated_find", {"items_per_page": 2, "cursor": AT_2}, [3, 4]),
+        (
+            "cursor_paginated_find",
+            {"items_per_page": 1, "cursor": AT_2, "find_before_cursor": True},
+            [1],
+        ),
     ],
 )
-async def test_joined_collections_can_be_read(call, method, args, ids):
-    result = await call(Shelf, method, *args, **counted(method))
+async def test_joined_collections_can_be_read(call, method, kwargs, ids):
+    result = await call(Shelf, method, **kwargs, **counted(method))
     shelves = models_of(result)
     assert sorted(shelf.id for shelf in shelves) == ids
     assert [len(shelf.boxes) for shelf in shelves] == [2] * len(ids)
@@ -97,7 +102,7 @@ def cursor_page(
             repo = repository_class(uow=active_uow, model_class=model_class)
             stmt = repo._cursor_paginated_query(
                 select(model_class),
-                cursor_at(repo, *values),
+                cursor=cursor_at(repo, *values),
                 find_before_cursor=find_before_cursor,
                 items_per_page=2,
             ).options(option)
@@ -132,25 +137,29 @@ async def test_cursor_query_with_a_composite_key(cursor_page):
 
 
 EVERY_METHOD = pytest.mark.parametrize(
-    ("method", "args", "ids"),
+    ("method", "kwargs", "ids"),
     [
-        ("get", (1,), [1]),
-        ("get_many", ([1, 2],), [1, 2]),
-        ("find", (), [1, 2, 3, 4, 5]),
-        ("stream_find", (None, ["id"], 2), [1, 2, 3, 4, 5]),
-        ("paginated_find", (2,), [1, 2]),
-        ("cursor_paginated_find", (2,), [1, 2]),
-        ("cursor_paginated_find", (2, AT_2), [3, 4]),
-        ("cursor_paginated_find", (1, AT_2, True), [1]),
+        ("get", {"identifier": 1}, [1]),
+        ("get_many", {"identifiers": [1, 2]}, [1, 2]),
+        ("find", {}, [1, 2, 3, 4, 5]),
+        ("stream_find", {"order_by": ["id"], "batch_size": 2}, [1, 2, 3, 4, 5]),
+        ("paginated_find", {"items_per_page": 2}, [1, 2]),
+        ("cursor_paginated_find", {"items_per_page": 2}, [1, 2]),
+        ("cursor_paginated_find", {"items_per_page": 2, "cursor": AT_2}, [3, 4]),
+        (
+            "cursor_paginated_find",
+            {"items_per_page": 1, "cursor": AT_2, "find_before_cursor": True},
+            [1],
+        ),
     ],
 )
 
 
 @EVERY_METHOD
-async def test_load(call, method, args, ids):
+async def test_load(call, method, kwargs, ids):
     """The relationships can be read once the transaction has ended."""
     load = ["author.publisher", "tags"]
-    result = await call(Book, method, *args, load=load, **counted(method))
+    result = await call(Book, method, **kwargs, load=load, **counted(method))
     books = models_of(result)
     assert sorted(book.id for book in books) == ids
     assert [book.author.publisher.id for book in books] == [book.id for book in books]
@@ -160,9 +169,9 @@ async def test_load(call, method, args, ids):
 
 
 @EVERY_METHOD
-async def test_unknown_name_runs_no_query(call, statements, method, args, ids):
+async def test_unknown_name_runs_no_query(call, statements, method, kwargs, ids):
     with pytest.raises(UnmappedPropertyError, match="autor"):
-        await call(Book, method, *args, load=["autor"])
+        await call(Book, method, **kwargs, load=["autor"])
     assert statements == []
 
 
@@ -174,7 +183,9 @@ async def test_joined_hint_in_a_page(
     await sync_async_wrapper(repo.save_many(make_customers()))
     statements.clear()
 
-    page = await call(Customer, "paginated_find", 2, order_by=["id"], load=[name])
+    page = await call(
+        Customer, "paginated_find", items_per_page=2, order_by=["id"], load=[name]
+    )
     assert len(statements) == 2, statements  # the page and the count
     assert [customer.id for customer in page.items] == [1, 2]
     assert page.page_info.total_items == 4

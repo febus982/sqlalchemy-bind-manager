@@ -386,7 +386,12 @@ validation consumes a generator, so nothing is saved or deleted and no error is 
 
 `SQLAlchemyRepositoryInterface` and `SQLAlchemyAsyncRepositoryInterface` gain `stream_find()`, see
 [Methods that yield results](#methods-that-yield-results). Every method that returns models gains the
-`load` parameter, see [Loading relationships](#loading-relationships). They are otherwise unchanged.
+`load` parameter, see [Loading relationships](#loading-relationships).
+
+The methods that find models start with the same parameters, `search_params` and `order_by`, followed by those of the
+page: `items_per_page`, then `page` or `cursor`. Options are keyword-only, so that a call never contains an unexplained
+`True` ([#191](https://github.com/febus982/sqlalchemy-bind-manager/issues/191)). `items_per_page` is 50 by default,
+because it follows optional parameters.
 
 #### Loading relationships
 
@@ -557,9 +562,9 @@ with a composite key doesn't work on databases without row values.
 repeated values skipped rows with no error, and composite keys didn't fit.
 
 ```python
-page = await active_uow.books.cursor_paginated_find(50, order_by=["created_at"])
+page = await active_uow.books.cursor_paginated_find(order_by=["created_at"])
 end = page.page_info.end_cursor
-page = await active_uow.books.cursor_paginated_find(50, end, order_by=["created_at"])
+page = await active_uow.books.cursor_paginated_find(order_by=["created_at"], cursor=end)
 ```
 
 - The order is `order_by`, followed by the primary key columns it doesn't name, in the direction of its last column, so
@@ -1255,11 +1260,11 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
 | `self._model` | the mapped class |
 | `self._max_query_limit` | pagination ceiling, overridable |
 | `self._find_query(search_params, order_by)` | build a filtered `Select` |
-| `self._paginate_query_by_page(stmt, page, items_per_page)` | offset pagination |
+| `self._paginate_query_by_page(stmt, items_per_page, page)` | offset pagination |
 | `self._cursor_paginated_query(...)` | cursor pagination |
 | `self._count_query(stmt)` | wrap a query in a count |
 | `self._model_pk()` | primary key attribute name, which can differ from the column name |
-| `self._fail_if_invalid_models(objects)` | reject models from another repository |
+| `self._fail_if_invalid_models(instances)` | reject models from another repository |
 
 Everything else is internal and may change without notice. A subclass that overrides
 `__init__` must accept the active unit of work as the `uow` keyword and pass it on with
@@ -1347,10 +1352,12 @@ async def stream_find(
     self,
     search_params: Mapping[str, Any] | None = None,
     order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+    *,
     batch_size: int = 100,
+    load: Iterable[str] | None = None,
 ) -> AsyncGenerator[list[MODEL], None]: ...
 
-async def _stream(self, stmt: Select, batch_size: int = 100) -> AsyncGenerator[list[Any], None]: ...
+async def _stream(self, stmt: Select, *, batch_size: int = 100) -> AsyncGenerator[list[Any], None]: ...
 ```
 
 - `_stream()` doesn't infer the type of the results, so custom methods annotate what they yield. The

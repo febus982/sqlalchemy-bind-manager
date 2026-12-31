@@ -343,10 +343,13 @@ async def test_enum_class(issues, sync_async_wrapper, column, direction):
     models = await read_pages(call, issues, 2, order_by=order_by)
     assert keys(models) == keys(expected)
     # Backwards, from the last model
-    page = await call(issues.cursor_paginated_find(7, order_by=order_by))
+    page = await call(issues.cursor_paginated_find(items_per_page=7, order_by=order_by))
     page = await call(
         issues.cursor_paginated_find(
-            3, page.page_info.end_cursor, True, order_by=order_by
+            items_per_page=3,
+            cursor=page.page_info.end_cursor,
+            find_before_cursor=True,
+            order_by=order_by,
         )
     )
     assert keys(page.items) == keys(expected[3:6])
@@ -377,7 +380,9 @@ async def test_enum_refuses_a_wrong_position(
     cursor = cursor_at(issues, position, 1, order_by=["native"])
     with pytest.raises(InvalidCursorError, match="values"):
         await sync_async_wrapper(
-            issues.cursor_paginated_find(2, cursor, order_by=["native"])
+            issues.cursor_paginated_find(
+                items_per_page=2, cursor=cursor, order_by=["native"]
+            )
         )
 
 
@@ -387,7 +392,9 @@ async def test_refused_on_mysql(make_repo, databases, sync_async_wrapper, column
         pytest.skip("Only MySQL sorts them in another way than it compares them")
     with pytest.raises(InvalidConfigError, match=column):
         await sync_async_wrapper(
-            make_repo(Labelled).cursor_paginated_find(2, order_by=[column])
+            make_repo(Labelled).cursor_paginated_find(
+                items_per_page=2, order_by=[column]
+            )
         )
 
 
@@ -398,7 +405,9 @@ async def test_enum_refuses_an_unknown_text(issues, sync_async_wrapper):
         cursor = cursor_at(issues, text_, 1, order_by=["name"])
         with pytest.raises(InvalidCursorError, match="values"):
             await sync_async_wrapper(
-                issues.cursor_paginated_find(2, cursor, order_by=["name"])
+                issues.cursor_paginated_find(
+                    items_per_page=2, cursor=cursor, order_by=["name"]
+                )
             )
 
 
@@ -413,7 +422,10 @@ async def test_index_is_used(
     order_by = [("day_time", "desc")]
     cursor = cursor_at(repo, datetime(2026, 5, 1), UUID(int=1), order_by=order_by)
     stmt = repo._cursor_paginated_query(
-        select(Item), cursor, find_before_cursor, order_by=order_by
+        select(Item),
+        cursor=cursor,
+        find_before_cursor=find_before_cursor,
+        order_by=order_by,
     )
     async with sync_async_cm_wrapper(repo._use_session()) as session:
         dialect = session.get_bind().dialect

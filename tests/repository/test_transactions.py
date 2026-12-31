@@ -74,8 +74,8 @@ async def test_methods_never_end_the_transaction(
         await sync_async_wrapper(repo.get(models[0].model_id))
         await sync_async_wrapper(repo.get_many([models[0].model_id]))
         await sync_async_wrapper(repo.find())
-        await sync_async_wrapper(repo.paginated_find(10))
-        await sync_async_wrapper(repo.cursor_paginated_find(10))
+        await sync_async_wrapper(repo.paginated_find(items_per_page=10))
+        await sync_async_wrapper(repo.cursor_paginated_find(items_per_page=10))
         await sync_async_wrapper(repo.delete(models[0]))
         await sync_async_wrapper(repo.delete_many(models[1:]))
         assert events == []

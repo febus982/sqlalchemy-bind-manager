@@ -168,13 +168,13 @@ class LooseBookRepository(SQLAlchemyAsyncRepository[BookModel]):
         # Repeated below: a cursor belongs to these filters and this order
         search_params, order_by = {"author_id": author_id}, ["title"]
         page_stmt = self._cursor_paginated_query(
-            stmt, cursor, order_by=order_by, search_params=search_params
+            stmt, search_params, order_by, cursor=cursor
         )
         async with self._use_session() as session:
             total = (await session.execute(self._count_query(stmt))).scalar_one()
             rows = (await session.execute(page_stmt)).unique().all()
         return self._build_cursor_page(
-            rows, total, cursor, order_by=order_by, search_params=search_params
+            rows, total, search_params, order_by, cursor=cursor
         )
 
 
@@ -190,14 +190,16 @@ async def read_cursor_pages(sa_manager: SQLAlchemyBindManager) -> list[list[str]
         [BookModel(title=title, author_id=1) for title in ("b", "a", "b")]
     )
     pages = []
-    page = await books.cursor_paginated_find(2, order_by=["title"])
+    page = await books.cursor_paginated_find(items_per_page=2, order_by=["title"])
     pages.append([book.title for book in page.items])
     end = page.page_info.end_cursor
-    page = await books.cursor_paginated_find(2, end, order_by=["title"])
+    page = await books.cursor_paginated_find(
+        items_per_page=2, cursor=end, order_by=["title"]
+    )
     pages.append([book.title for book in page.items])
     start = page.page_info.start_cursor
     page = await books.cursor_paginated_find(
-        2, start, find_before_cursor=True, order_by=["title"]
+        items_per_page=2, cursor=start, find_before_cursor=True, order_by=["title"]
     )
     pages.append([book.title for book in page.items])
     page = await books.find_by_author(1)
@@ -208,11 +210,14 @@ async def read_cursor_pages(sa_manager: SQLAlchemyBindManager) -> list[list[str]
 
     orders = SignedOrderRepository(bind=bind)
     await orders.save_many([OrderModel(book_id=1), OrderModel(book_id=2)])
-    signed = (await orders.cursor_paginated_find(1)).page_info.end_cursor
+    signed = (await orders.cursor_paginated_find(items_per_page=1)).page_info.end_cursor
     assert signed is not None
-    assert len((await orders.cursor_paginated_find(1, signed)).items) == 1
+    assert (
+        len((await orders.cursor_paginated_find(items_per_page=1, cursor=signed)).items)
+        == 1
+    )
     try:
-        await orders.cursor_paginated_find(1, signed[:-1])
+        await orders.cursor_paginated_find(items_per_page=1, cursor=signed[:-1])
     except InvalidCursorError:
         return pages
     raise AssertionError("A cursor with a wrong signature was accepted")

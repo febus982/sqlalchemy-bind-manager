@@ -39,7 +39,7 @@ ITEM, OTHER_SIDE = False, True
 def test_page(find_before_cursor, rows, items, has_previous_page, has_next_page):
     result = CursorPaginatedResultPresenter.build_result(
         rows=[(item, side, (item,)) for item, side in rows],
-        total_items_count=10,
+        total_items=10,
         items_per_page=2,
         find_before_cursor=find_before_cursor,
         encode_cursor=lambda values: values[0].upper(),

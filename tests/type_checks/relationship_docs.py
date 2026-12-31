@@ -192,7 +192,9 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> None:
             for n, customer, day in [(1, 1, 9), (2, 1, 2), (3, 1, 3), (4, 2, 4)]
         )
     async with uow.transaction(read_only=True) as active_uow:
-        page = await active_uow.customers.paginated_find(2, 1, order_by=["id"])
+        page = await active_uow.customers.paginated_find(
+            items_per_page=2, page=1, order_by=["id"]
+        )
     latest = [customer.latest_order for customer in page.items]
     assert [order and order.id for order in latest] == [1, 4]
 
