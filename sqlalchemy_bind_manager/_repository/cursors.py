@@ -21,7 +21,7 @@
 import base64
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 from decimal import Decimal
 from enum import Enum
@@ -116,84 +116,6 @@ def to_text(value: object) -> tuple[str, str] | None:
     return None
 
 
-def _encode(values: tuple[Any, ...], extra: dict[str, str]) -> str:
-    """
-    :param values: the values of a position
-    :param extra: what else the cursor contains
-    :return: the cursor
-    :raises InvalidConfigError: if the type of a value is not supported
-    """
-    pairs = []
-    for value in values:
-        pair = to_text(value)
-        if pair is None:
-            raise InvalidConfigError(
-                f"Cursors can't contain values of type `{type(value).__name__}`."
-                " Order by other columns, or set a codec that supports it as"
-                " `_cursor_codec` of the repository."
-            )
-        pairs.append(pair)
-    content = json.dumps({"v": pairs, **extra}, separators=(",", ":"))
-    return base64.urlsafe_b64encode(content.encode()).decode().rstrip("=")
-
-
-def _decode(cursor: str) -> tuple[tuple[Any, ...], dict[str, Any]]:
-    """
-    :param cursor: a cursor
-    :return: the values of the position, and the whole content of the cursor
-    :raises InvalidCursorError: if the cursor is malformed
-    """
-    try:
-        padded = cursor + "=" * (-len(cursor) % 4)
-        # `urlsafe_b64decode()` would ignore the invalid characters
-        content = json.loads(base64.b64decode(padded, altchars=b"-_", validate=True))
-        values = []
-        for kind, text in content["v"]:
-            if not isinstance(text, str):
-                raise TypeError("The text of a value is not a string")
-            values.append(_PARSERS[kind](text))
-    except (ValueError, TypeError, KeyError, ArithmeticError, RecursionError) as e:
-        raise InvalidCursorError("The cursor is malformed.") from e
-    return tuple(values), content
-
-
-class StrictCursorCodec:
-    """
-    The default codec. Its cursors contain the values of the position and the
-    hash of the query, so a cursor is refused if the model, the filters or the
-    order of the call are not those it was made for.
-
-    Cursors are not secret, nor protected from changes: anyone can decode them.
-    """
-
-    @staticmethod
-    def encode(position: CursorPosition) -> str:
-        """
-        :param position: the position of a row
-        :return: the cursor, safe to use in a URL
-        :raises InvalidConfigError: if the type of a value is not supported
-        :raises ValueError: if the position has no hash of the query
-        """
-        if position.query is None:
-            raise ValueError("The position has no hash of its query.")
-        return _encode(position.values, {"q": position.query})
-
-    @staticmethod
-    def decode(cursor: str) -> CursorPosition:
-        """
-        :param cursor: a cursor
-        :return: the position it was encoded from
-        :raises InvalidCursorError: if the cursor is malformed, or has no hash
-            of the query, as those of `LooseCursorCodec`
-        """
-        values, content = _decode(cursor)
-        query = content.get("q")
-        if not isinstance(query, str):
-            # Accepting it would let a client skip the check by removing the hash
-            raise InvalidCursorError("The cursor is malformed.")
-        return CursorPosition(values=values, query=query)
-
-
 class LooseCursorCodec:
     """
     A codec whose cursors contain only the values of the position, so nothing
@@ -206,22 +128,106 @@ class LooseCursorCodec:
     Cursors are not secret, nor protected from changes: anyone can decode them.
     """
 
-    @staticmethod
-    def encode(position: CursorPosition) -> str:
+    @classmethod
+    def encode(cls, position: CursorPosition) -> str:
         """
         :param position: the position of a row
         :return: the cursor, safe to use in a URL
         :raises InvalidConfigError: if the type of a value is not supported
         """
-        return _encode(position.values, {})
+        content = json.dumps(cls._to_content(position), separators=(",", ":"))
+        return base64.urlsafe_b64encode(content.encode()).decode().rstrip("=")
 
-    @staticmethod
-    def decode(cursor: str) -> CursorPosition:
+    @classmethod
+    def decode(cls, cursor: str) -> CursorPosition:
         """
-        :param cursor: a cursor, also one of `StrictCursorCodec`, whose hash is
-            ignored
-        :return: the position it was encoded from, with no hash of the query
+        :param cursor: a cursor
+        :return: the position it was encoded from
         :raises InvalidCursorError: if the cursor is malformed
         """
-        values, _ = _decode(cursor)
-        return CursorPosition(values=values, query=None)
+        try:
+            padded = cursor + "=" * (-len(cursor) % 4)
+            # `urlsafe_b64decode()` would ignore the invalid characters
+            text = base64.b64decode(padded, altchars=b"-_", validate=True)
+            return cls._from_content(json.loads(text))
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            ArithmeticError,
+            RecursionError,
+        ) as e:
+            raise InvalidCursorError("The cursor is malformed.") from e
+
+    @classmethod
+    def _to_content(cls, position: CursorPosition) -> dict[str, Any]:
+        """
+        :param position: the position of a row
+        :return: what the cursor contains
+        :raises InvalidConfigError: if the type of a value is not supported
+        """
+        pairs = []
+        for value in position.values:
+            pair = to_text(value)
+            if pair is None:
+                raise InvalidConfigError(
+                    f"Cursors can't contain values of type `{type(value).__name__}`."
+                    " Order by other columns, or set a codec that supports it as"
+                    " `_cursor_codec` of the repository."
+                )
+            pairs.append(pair)
+        return {"v": pairs}
+
+    @classmethod
+    def _from_content(cls, content: Any) -> CursorPosition:
+        """
+        :param content: what a cursor contains, which can be any JSON value. A hash
+            of the query, as in the cursors of `StrictCursorCodec`, is ignored
+        :return: the position, with no hash of the query
+        :raises ValueError: or another error that `decode()` catches, if the content
+            is wrong
+        """
+        values = []
+        for kind, text in content["v"]:
+            if not isinstance(text, str):
+                raise TypeError("The text of a value is not a string")
+            values.append(_PARSERS[kind](text))
+        return CursorPosition(values=tuple(values), query=None)
+
+
+class StrictCursorCodec(LooseCursorCodec):
+    """
+    The default codec: a `LooseCursorCodec` whose cursors also contain the hash of
+    the query, so a cursor is refused if the model, the filters or the order of the
+    call are not those it was made for.
+
+    It refuses the cursors without a hash, or a client could skip the check by
+    removing it.
+
+    Cursors are not secret, nor protected from changes: anyone can decode them.
+    """
+
+    @classmethod
+    def _to_content(cls, position: CursorPosition) -> dict[str, Any]:
+        """
+        :param position: the position of a row
+        :return: what the cursor contains, with the hash of the query
+        :raises InvalidConfigError: if the type of a value is not supported
+        :raises ValueError: if the position has no hash of the query
+        """
+        if position.query is None:
+            raise ValueError("The position has no hash of its query.")
+        return {**super()._to_content(position), "q": position.query}
+
+    @classmethod
+    def _from_content(cls, content: Any) -> CursorPosition:
+        """
+        :param content: what a cursor contains, which can be any JSON value
+        :return: the position, with the hash of the query
+        :raises TypeError: or another error that `decode()` catches, if the content
+            is wrong or has no hash
+        """
+        position = super()._from_content(content)
+        if not isinstance(content["q"], str):
+            raise TypeError("The hash of the query is not a string")
+        return replace(position, query=content["q"])
