@@ -58,13 +58,13 @@ These members are the supported API for subclasses. Everything else is internal,
 | `self._model` | the mapped class, which the subclass must set |
 | `self._max_query_limit` | the maximum page size of paginated queries, 50 by default, which you can override |
 | `self._find_query(search_params, order_by)` | build a filtered and ordered `Select` |
-| `self._paginate_query_by_page(stmt, page, items_per_page)` | add offset pagination to a query |
-| `self._cursor_paginated_query(stmt, cursor, find_before_cursor, items_per_page, order_by, search_params)` | add [cursor pagination](#add-cursor-pages-to-a-query) to a query |
-| `self._build_cursor_page(rows, total_items_count, cursor, find_before_cursor, items_per_page, order_by, search_params)` | make the page, with its cursors, from the rows of that query |
+| `self._paginate_query_by_page(stmt, items_per_page, page)` | add offset pagination to a query |
+| `self._cursor_paginated_query(stmt, search_params, order_by, items_per_page, cursor, *, find_before_cursor)` | add [cursor pagination](#add-cursor-pages-to-a-query) to a query |
+| `self._build_cursor_page(rows, total_items, search_params, order_by, items_per_page, cursor, *, find_before_cursor)` | make the page, with its cursors, from the rows of that query |
 | `self._cursor_codec` | the class that [encodes the cursors](#change-how-cursors-are-encoded), which you can override |
 | `self._count_query(stmt)` | wrap a query in a count |
 | `self._model_pk()` | the name of the primary key attribute of the model, or `NotImplementedError` if the key is composite |
-| `self._fail_if_invalid_models(objects)` | refuse models of another class |
+| `self._fail_if_invalid_models(instances)` | refuse models of another class |
 
 A method that writes calls `session.flush()` inside its block, as `save()` does, so that errors are raised by the
 call:
@@ -169,20 +169,21 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
         # Repeated below: a cursor belongs to these filters and this order
         search_params, order_by = {"author_id": author_id}, ["title"]
         page_stmt = self._cursor_paginated_query(
-            stmt, cursor, order_by=order_by, search_params=search_params
+            stmt, search_params, order_by, cursor=cursor
         )
         async with self._use_session() as session:
             total = (await session.execute(self._count_query(stmt))).scalar_one()
             rows = (await session.execute(page_stmt)).unique().all()
         return self._build_cursor_page(
-            rows, total, cursor, order_by=order_by, search_params=search_params
+            rows, total, search_params, order_by, cursor=cursor
         )
 ```
 
 * Keep the quotes of `"CursorPaginatedResult[BookModel]"`: it is a pydantic class, which raises an error for a model
   outside of an annotation in quotes.
 * The query must have no order and no limit, and return each model only once: add `distinct()` if a join repeats them.
-* Pass the same `cursor`, `find_before_cursor`, `items_per_page`, `order_by` and `search_params` to both methods.
+* Pass the same `search_params`, `order_by`, `items_per_page`, `cursor` and `find_before_cursor` to both methods. Without
+  `items_per_page`, the page has `_max_query_limit` models.
 * The methods can't see the filters of the query. Describe them in `search_params`, or a cursor made with other filters is
   not refused. It can have any names and values, and doesn't filter the query.
 * If you don't need the total, skip the count and pass `None` instead, as `cursor_paginated_find()` does by default.

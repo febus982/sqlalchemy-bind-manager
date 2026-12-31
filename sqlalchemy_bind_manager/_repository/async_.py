@@ -215,7 +215,7 @@ class SQLAlchemyAsyncRepository(
         )
 
     async def _stream(
-        self, stmt: Select, batch_size: int = 100
+        self, stmt: Select, *, batch_size: int = 100
     ) -> AsyncGenerator[list[Any], None]:
         """
         Runs a query and yields its results in lists, holding the session only
@@ -379,8 +379,8 @@ class SQLAlchemyAsyncRepository(
         self,
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
-        batch_size: int = 100,
         *,
+        batch_size: int = 100,
         load: Iterable[str] | None = None,
     ) -> AsyncGenerator[list[MODEL], None]:
         """Find models using filters, like `find()`, and yield them in lists, without
@@ -421,15 +421,15 @@ class SQLAlchemyAsyncRepository(
         stmt = self._find_query(search_params, order_by).options(
             *loader_options(self._model, load)
         )
-        async for models in self._stream(stmt, batch_size):
+        async for models in self._stream(stmt, batch_size=batch_size):
             yield models
 
     async def paginated_find(
         self,
-        items_per_page: int,
-        page: int = 1,
         search_params: Mapping[str, Any] | None = None,
         order_by: Iterable[str | tuple[str, Literal["asc", "desc"]]] | None = None,
+        items_per_page: int = 50,
+        page: int = 1,
         *,
         load: Iterable[str] | None = None,
     ) -> PaginatedResult[MODEL]:
@@ -439,21 +439,22 @@ class SQLAlchemyAsyncRepository(
         E.g.
 
             # find first 50 models with name = John
-            paginated_find(50, search_params={"name":"John"})
+            paginated_find({"name":"John"})
 
             # find 50 models with name = John, skipping 2 pages (100)
-            paginated_find(50, 3, search_params={"name":"John"})
+            paginated_find({"name":"John"}, page=3)
 
             # find the first 10 models ordered by `name` column
-            paginated_find(10, order_by=["name"])
+            paginated_find(order_by=["name"], items_per_page=10)
 
             # find the first 10 models in reverse order of the `name` column
-            paginated_find(10, order_by=[("name", "desc")])
+            paginated_find(order_by=[("name", "desc")], items_per_page=10)
 
-        :param items_per_page: Number of models to retrieve
-        :param page: Page to retrieve
         :param search_params: A mapping containing equality filters
         :param order_by:
+        :param items_per_page: Number of models to retrieve, at most
+            `_max_query_limit`
+        :param page: Page to retrieve
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
         :return: A collection of models
@@ -465,10 +466,10 @@ class SQLAlchemyAsyncRepository(
         options = loader_options(self._model, load)
         find_stmt = self._find_query(search_params, order_by)
         count_stmt = self._count_query(find_stmt)
-        paginated_stmt = self._paginate_query_by_page(find_stmt, page, items_per_page)
+        paginated_stmt = self._paginate_query_by_page(find_stmt, items_per_page, page)
 
         async with self._use_session() as session:
-            total_items_count = (await session.execute(count_stmt)).scalar() or 0
+            total_items = (await session.execute(count_stmt)).scalar() or 0
             result_items = list(
                 (await session.execute(paginated_stmt.options(*options)))
                 .scalars()
@@ -477,20 +478,20 @@ class SQLAlchemyAsyncRepository(
 
         return PaginatedResultPresenter.build_result(
             result_items=result_items,
-            total_items_count=total_items_count,
+            total_items=total_items,
             page=page,
             items_per_page=self._sanitised_query_limit(items_per_page),
         )
 
     async def cursor_paginated_find(
         self,
-        items_per_page: int,
-        cursor: str | None = None,
-        find_before_cursor: bool = False,
         search_params: Mapping[str, Any] | None = None,
         order_by: ORDER_BY | None = None,
+        items_per_page: int = 50,
+        cursor: str | None = None,
         *,
         load: Iterable[str] | None = None,
+        find_before_cursor: bool = False,
         count_total: bool = False,
     ) -> CursorPaginatedResult[MODEL]:
         """Find models using filters and cursor based pagination. Returned results
@@ -503,27 +504,28 @@ class SQLAlchemyAsyncRepository(
         E.g.
 
             # finds first 50 models with name = John
-            page = cursor_paginated_find(50, search_params={"name":"John"})
+            page = cursor_paginated_find({"name":"John"})
 
             # finds the 50 models after them
-            cursor_paginated_find(
-                50, page.page_info.end_cursor, search_params={"name":"John"}
-            )
+            cursor_paginated_find({"name":"John"}, cursor=page.page_info.end_cursor)
 
             # finds last 50 models before a cursor, by creation date
-            cursor_paginated_find(50, cursor, True, order_by=["created_at"])
+            cursor_paginated_find(
+                order_by=["created_at"], cursor=cursor, find_before_cursor=True
+            )
 
-        :param items_per_page: Number of models to retrieve
-        :param cursor: The cursor of a row, or None for the first page
-        :param find_before_cursor: If True it will return items before the cursor,
-            otherwise items after. It has no effect without a cursor
         :param search_params: A mapping containing equality filters
         :param order_by: A list of columns, or tuples (column, direction). The
             primary key is always added, so values can repeat. Prefer columns that
             can't be NULL: the position of the others depends on the database, and
             some of their pages are slower
+        :param items_per_page: Number of models to retrieve, at most
+            `_max_query_limit`
+        :param cursor: The cursor of a row, or None for the first page
         :param load: Names of the relationships to load with each model, or
             paths such as `author.publisher`
+        :param find_before_cursor: If True it will return items before the cursor,
+            otherwise items after. It has no effect without a cursor
         :param count_total: If True, `total_items` is the number of models in all the
             pages, otherwise None. Counting them is another query, slower than
             the page itself in a large table
@@ -544,28 +546,28 @@ class SQLAlchemyAsyncRepository(
         find_stmt = self._find_query(search_params)
         paginated_stmt = self._cursor_paginated_query(
             find_stmt,
-            cursor=cursor,
+            search_params,
+            order_by,
+            items_per_page,
+            cursor,
             find_before_cursor=find_before_cursor,
-            items_per_page=items_per_page,
-            order_by=order_by,
-            search_params=search_params,
         )
 
         async with self._use_session() as session:
-            total_items_count = None
+            total_items = None
             if count_total:
                 count_stmt = self._count_query(find_stmt)
-                total_items_count = (await session.execute(count_stmt)).scalar() or 0
+                total_items = (await session.execute(count_stmt)).scalar() or 0
             result = await session.execute(paginated_stmt.options(*options))
             # By model: the other columns can have values that can't be hashed
             rows = result.unique(lambda row: id(row[0])).all()
 
         return self._build_cursor_page(
             rows,
-            total_items_count,
-            cursor=cursor,
+            total_items,
+            search_params,
+            order_by,
+            items_per_page,
+            cursor,
             find_before_cursor=find_before_cursor,
-            items_per_page=items_per_page,
-            order_by=order_by,
-            search_params=search_params,
         )

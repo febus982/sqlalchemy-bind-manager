@@ -78,7 +78,9 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> None:
     cursor: str | None = None
     while True:
         async with uow.transaction() as active_uow:
-            page = await active_uow.books.cursor_paginated_find(50, cursor)
+            page = await active_uow.books.cursor_paginated_find(
+                items_per_page=50, cursor=cursor
+            )
             for book in page.items:
                 book.title = book.title.upper()
         pages += 1

@@ -503,6 +503,32 @@ If your subclass has its own `__init__`, it must accept the active unit of work 
 `super().__init__(uow=uow)`, because slots build repositories with `uow=`. To also allow repositories built with a
 bind, accept `bind=` and pass it on too. Passing `session=` raises `InvalidConfigError`.
 
+### Order of the parameters
+
+The paginated methods now start with `search_params` and `order_by`, as `find()` does. `items_per_page` comes after them,
+and is 50 by default:
+
+```python
+# v0
+page = repo.paginated_find(20, 2, {"author_id": 1}, ["title"])
+
+# v1
+page = active_uow.books.paginated_find({"author_id": 1}, ["title"], 20, 2)
+page = active_uow.books.paginated_find(
+    search_params={"author_id": 1}, order_by=["title"], items_per_page=20, page=2
+)
+```
+
+* **Name `items_per_page` in every call.** A call that still passes it first, such as `paginated_find(20)`, raises an
+  `AttributeError`, because the number is read as `search_params`. Calls that name all their arguments work as before.
+* **`_paginate_query_by_page()` swaps two numbers, with no error.** It was `(stmt, page, items_per_page)`, and is now
+  `(stmt, items_per_page, page)`. Check each call in your custom methods: one that isn't updated returns the wrong rows.
+* **Two parameters of the helpers have a new name.** `_count_query(query)` is now `_count_query(stmt)`, and
+  `_fail_if_invalid_models(objects)` is now `_fail_if_invalid_models(instances)`. Only calls that name them change.
+* **Pages larger than the limit no longer skip rows.** `paginated_find()` reduces `items_per_page` to `_max_query_limit`, 50
+  by default. In v0, the pages after the first one still started as if they had the size you asked for.
+* **Overrides and implementations of the interfaces** need the parameters in the new order.
+
 ### Cursor pages
 
 `CursorReference` is replaced by a string, and `order_by` chooses the order. `is_before_cursor` is now `find_before_cursor`:
@@ -517,12 +543,12 @@ previous = repo.cursor_paginated_find(
 )
 
 # v1
-page = active_uow.books.cursor_paginated_find(50, order_by=["created_at"])
+page = active_uow.books.cursor_paginated_find(order_by=["created_at"])
 page = active_uow.books.cursor_paginated_find(
-    50, page.page_info.end_cursor, order_by=["created_at"]
+    order_by=["created_at"], cursor=page.page_info.end_cursor
 )
 previous = active_uow.books.cursor_paginated_find(
-    50, page.page_info.start_cursor, find_before_cursor=True, order_by=["created_at"]
+    order_by=["created_at"], cursor=page.page_info.start_cursor, find_before_cursor=True
 )
 ```
 
@@ -536,11 +562,13 @@ previous = active_uow.books.cursor_paginated_find(
   always counted: add it to the calls that read `total_items`.
 * **Pages can't start from a value of your choice**, such as `CursorReference(column="id", value=123)`. Write a
   [custom method](repository/custom.md) with the condition you need, such as `BookModel.id > 123`.
-* **Custom methods:** `_cursor_paginated_query()` takes the cursor string, `find_before_cursor`, and `order_by`. Its result has
+* **Custom methods:** `_cursor_paginated_query()` takes `search_params`, `order_by`, `items_per_page` and the cursor string, in
+  this order, and the keyword `find_before_cursor`. Its result has
   more columns than the model: pass its rows to `_build_cursor_page()`, which returns the page with its cursors. See
   [Add cursor pages to a query](repository/custom.md#add-cursor-pages-to-a-query).
-* **Overrides and implementations of the interfaces** need the new arguments of `cursor_paginated_find()`: `cursor`,
-  `find_before_cursor`, `search_params` and `order_by`, in this order, and the keyword `count_total`.
+* **Overrides and implementations of the interfaces** need the new arguments of `cursor_paginated_find()`:
+  `search_params`, `order_by`, `items_per_page` and `cursor`, in this order, and the keywords `load`, `find_before_cursor`
+  and `count_total`.
 
 ### Check the type of identifiers
 

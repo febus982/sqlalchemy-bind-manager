@@ -228,9 +228,9 @@ def test_misspelled_method_raises(make_fake):
 
 def test_cursor_pages_have_the_signature_of_the_repository(make_fake):
     signature = inspect.signature(make_fake().repos.books.cursor_paginated_find)
-    signature.bind(2, "cursor", find_before_cursor=True, order_by=["id"])
+    signature.bind(None, ["id"], 2, "cursor", find_before_cursor=True)
     with pytest.raises(TypeError):
-        signature.bind(2, is_before_cursor=True)
+        signature.bind(items_per_page=2, is_before_cursor=True)
 
 
 def test_wrong_signature_raises(make_fake):

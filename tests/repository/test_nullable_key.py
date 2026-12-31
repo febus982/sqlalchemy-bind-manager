@@ -132,7 +132,7 @@ def test_only_nullable_columns_change_the_join(
 ):
     repo = repository_class(bind=sa_bind, model_class=model_class)
     query = str(
-        repo._cursor_paginated_query(select(model_class), cursor_at(repo, 1, 1))
+        repo._cursor_paginated_query(select(model_class), cursor=cursor_at(repo, 1, 1))
     )
     assert query.count("IS NOT DISTINCT FROM") == count
 

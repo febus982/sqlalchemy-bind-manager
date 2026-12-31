@@ -64,14 +64,14 @@ class ShelfRepository(SQLAlchemyRepository[Shelf]):
     _model = Shelf
 
     def stream_with_boxes(self) -> Iterator[list[Shelf]]:
-        yield from self._stream(SHELVES, 2)
+        yield from self._stream(SHELVES, batch_size=2)
 
 
 class AsyncShelfRepository(SQLAlchemyAsyncRepository[Shelf]):
     _model = Shelf
 
     async def stream_with_boxes(self) -> AsyncIterator[list[Shelf]]:
-        async for shelves in self._stream(SHELVES, 2):
+        async for shelves in self._stream(SHELVES, batch_size=2):
             yield shelves
 
 

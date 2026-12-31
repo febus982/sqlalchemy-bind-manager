@@ -24,16 +24,22 @@ async def test_get_many(editions, sync_async_wrapper, load):
 
 async def test_cursor_pages(editions, sync_async_wrapper):
     """The cursors of the first page, asked without one, lead to the others."""
-    page = await sync_async_wrapper(editions.cursor_paginated_find(2))
+    page = await sync_async_wrapper(editions.cursor_paginated_find(items_per_page=2))
     assert [edition.number for edition in page.items] == [1, 2]
     assert page.page_info.end_cursor == cursor_at(editions, 2)
 
     page = await sync_async_wrapper(
-        editions.cursor_paginated_find(2, page.page_info.end_cursor)
+        editions.cursor_paginated_find(
+            items_per_page=2, cursor=page.page_info.end_cursor
+        )
     )
     assert [edition.number for edition in page.items] == [3, 4]
 
     page = await sync_async_wrapper(
-        editions.cursor_paginated_find(2, page.page_info.start_cursor, True)
+        editions.cursor_paginated_find(
+            items_per_page=2,
+            cursor=page.page_info.start_cursor,
+            find_before_cursor=True,
+        )
     )
     assert [edition.number for edition in page.items] == [1, 2]
