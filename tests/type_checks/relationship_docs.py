@@ -99,6 +99,21 @@ class CustomerModel(Base):
     )
 
 
+class ProfileModel(Base):
+    __tablename__ = "profiles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+
+
+class UserModel(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile: Mapped[ProfileModel | None] = relationship(
+        info={"bind_manager.load": "joined"}
+    )
+
+
 class LoanModel(Base):
     __tablename__ = "loans"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -140,11 +155,16 @@ class OrderRepository(SQLAlchemyAsyncRepository[OrderModel]):
     _model = OrderModel
 
 
+class UserRepository(SQLAlchemyAsyncRepository[UserModel]):
+    _model = UserModel
+
+
 class AppUnitOfWork(AsyncUnitOfWork):
     books = async_repository(BookRepository)
     readers = async_repository(ReaderRepository)
     customers = async_repository(CustomerRepository)
     orders = async_repository(OrderRepository)
+    users = async_repository(UserRepository)
 
 
 async def run_examples(sa_manager: SQLAlchemyBindManager) -> None:
@@ -181,6 +201,13 @@ async def run_examples(sa_manager: SQLAlchemyBindManager) -> None:
         book = await active_uow.books.get(1, load=["author.publisher", "reviews"])
     assert book.author.publisher.name == "Ace"
     assert len(book.reviews) == 1
+
+    # Choose how `load=` loads a relationship
+    async with uow.transaction() as active_uow:
+        await active_uow.users.save(UserModel(id=1, profile=ProfileModel()))
+    async with uow.transaction(read_only=True) as active_uow:
+        user = await active_uow.users.get(1, load=["profile"])
+    assert user.profile is not None
 
     # Asynchronous repositories
     async with uow.transaction() as active_uow:

@@ -11,8 +11,8 @@ when they are read, and by then the transaction may have ended.
 
 - **Define eager loading in the relationship.** This is the recommended way: you know your data, so you choose how to
   load it, once, in the model.
-- **Use `load=` for the relationships that only some callers need.** The repository then makes a best effort decision on
-  how to load them.
+- **Use `load=` for the relationships that only some callers need.** The model can
+  [say how to load them](#choose-how-load-loads-a-relationship). Otherwise, the repository makes a best effort decision.
 
 ## Define eager loading in the relationship
 
@@ -41,7 +41,7 @@ need them.
 | to one of many, such as the latest order | `lazy="joined"`, with the [limit in the relationship](#the-latest-one-of-many) | without the limit, pages miss models |
 | to a collection | `lazy="selectin"` | a join repeats the model for each item |
 | to a collection too large to load | `lazy="write_only"` | [query it](#collections-too-large-to-load) instead |
-| any of them, needed only sometimes | the default, or `lazy="raise"` | name it in [`load=`](#load-more-with-load) |
+| any of them, needed only sometimes | the default, or `lazy="raise"`, with a [hint for `load=`](#choose-how-load-loads-a-relationship) if its choice isn't the best | name it in [`load=`](#load-more-with-load) |
 
 An eager mapping applies to every query of the model, also where nobody reads the relationship. That is its cost, so
 leave the relationships that few callers need to `load=`.
@@ -123,19 +123,61 @@ print(len(book.reviews))
 - The calling code doesn't need to know what kind of relationship it is, or that SQLAlchemy loads it.
 - It works the same with synchronous and asynchronous repositories, with a unit of work or a bind.
 
+### Choose how `load=` loads a relationship
+
+An eager mapping loads the relationship in every query. To load it only when `load=` names it, and still choose how,
+keep the default mapping and set `"bind_manager.load"` in the `info` of the relationship:
+
+```python
+class ProfileModel(Base):
+    __tablename__ = "profiles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+
+
+class UserModel(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile: Mapped[ProfileModel | None] = relationship(
+        info={"bind_manager.load": "joined"}
+    )
+```
+
+| Mapping of `profile` | Query without `load=` | With `load=["profile"]` |
+|---|---|---|
+| `relationship()` | not loaded | one more query |
+| `relationship(lazy="joined")` | joined | joined |
+| `relationship(info={"bind_manager.load": "joined"})` | not loaded | joined |
+
+| Value | What `load=` does | Use it for |
+|---|---|---|
+| `"joined"` | joins it to the query | a one-to-one whose foreign key is unique in the other model, or [the latest one of many](#the-latest-one-of-many) |
+| `"selectin"` | runs one more query | a large object shared by many rows |
+
+- **Use `"joined"` only if one row matches at most.** `load=` can't check it. If several rows match a single object,
+  pages miss models. For a collection, the join repeats the model for each item, and `stream_find()` refuses it.
+- **Check the spelling of the key.** SQLAlchemy accepts anything in `info`, so a misspelled key is ignored, and `load=`
+  makes its best effort decision. A wrong value raises `InvalidConfigError` when `load=` names the relationship.
+- If the mapping is eager too, `load=` follows `"bind_manager.load"`, and the other queries follow the mapping.
+
 ### How `load=` chooses
 
-If the mapping is eager, `load=` follows it. Otherwise it makes a best effort decision:
+For each relationship, `load=` follows the first of these that is set:
 
-| Relationship without an eager mapping | What `load=` does |
+1. `"bind_manager.load"`, in the `info` of the relationship
+2. the mapping, if it is eager
+3. a best effort decision:
+
+| Relationship with neither | What `load=` does |
 |---|---|
 | to a single object, and the model has the foreign key | joins it to the query |
 | to a single object, and the other model has the foreign key | runs one more query, because several rows could match |
 | to a collection | runs one more query |
 
-The data is right, but the queries may not be the best ones. `load=` only sees which side has the foreign key: it can't
-know that a one-to-one is safe to join, or that an author has a long biography that a join sends with each book. If you
-know better, define it in the relationship. To choose for a single query, write a
+The best effort loads the right data, but its queries may not be the best ones. It only sees which side has the foreign
+key: it can't know that a one-to-one is safe to join, or that an author has a long biography that a join sends with each
+book. If you know better, [say it in the relationship](#choose-how-load-loads-a-relationship). To choose for a single query, write a
 [custom method](#what-needs-a-custom-method).
 
 ### Relationships that lead back
@@ -202,6 +244,7 @@ where lazy loading works. `load=` still loads them.
 |---|---|---|
 | name a column, or a relationship that doesn't exist | `UnmappedPropertyError` | check the name: type checkers can't |
 | name a relationship mapped as `"write_only"` or `"dynamic"` | `InvalidConfigError` | [query the collection](#collections-too-large-to-load) |
+| set `"bind_manager.load"` to anything but `"joined"` or `"selectin"`, and name the relationship in `load=` | `InvalidConfigError` | [use one of them](#choose-how-load-loads-a-relationship) |
 | stream a model with a collection mapped as `"joined"`, or any relationship mapped as `"subquery"` | `InvalidRequestError` | map it as `"selectin"`, or use the default and `load=` |
 | map several collections of a model as `"joined"` | it works, but the rows multiply | map them as `"selectin"` |
 | refresh a relationship that is already loaded | `load=` keeps the loaded data | read it in a new transaction |

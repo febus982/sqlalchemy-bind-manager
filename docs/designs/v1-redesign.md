@@ -406,25 +406,37 @@ The caller says which data it needs, and the repository decides how to fetch it.
 interfaces contain no SQLAlchemy types, as with `search_params` and `order_by`, so a repository that
 doesn't use SQLAlchemy can implement the same interface.
 
-The mapping decides the strategy, separately for each name in a path:
+The model decides the strategy, separately for each name in a path. The first row that matches applies:
 
 | The relationship is mapped as | Strategy |
 |---|---|
+| `lazy="dynamic"` or `"write_only"` | none: it raises `InvalidConfigError`, because SQLAlchemy can't load them eagerly |
+| `info={"bind_manager.load": ...}` | the one it says, `"joined"` or `"selectin"`. Any other value raises `InvalidConfigError` |
 | `lazy="joined"`, `"selectin"` or `"subquery"` | the one of the mapping |
 | anything else, such as `"select"`, the default, `"raise"` or `"immediate"`, to an object the model has a foreign key to | `joinedload()` |
 | the same, to a collection, or to a single object that has the foreign key | `selectinload()` |
-| `lazy="dynamic"` or `"write_only"` | none: it raises `InvalidConfigError`, because SQLAlchemy can't load them eagerly |
+
+`lazy=` says both when a relationship is loaded and how, so it can't express "join it, but only when asked".
+`"bind_manager.load"` says only how `load` loads it. SQLAlchemy ignores `info`, so plain queries don't change.
+
+- The key has a prefix because `info` is shared with the application and other libraries, and unknown values raise.
+- It is a plain dictionary key, not a function of this library, so that models don't have to import it. The cost is that
+  a misspelled key is ignored: the best effort applies, which can cost a query but loads the right data.
+- It wins over an eager mapping, so that it always means the same: the mapping is for the other queries.
+- `"joined"` is trusted. If several rows match a single object, pages miss models, as with `lazy="joined"`.
 
 An eager mapping is still named in the query, because SQLAlchemy ignores it when it leads back to a model
 already in the path: a `parent` of the same class, or the `books` of a book's author.
 
 A single object that has the foreign key, `uselist=False`, is not joined, because several rows can match
 it, such as the latest order of a customer. The join would repeat the customer, and push others out of
-the page. A real one-to-one relationship read from that side costs one more query.
+the page. A real one-to-one relationship read from that side costs one more query, unless the model says
+`"joined"`.
 
-Without an eager mapping, the choice is a best effort: the repository sees which side has the foreign
+Without either, the choice is a best effort: the repository sees which side has the foreign
 key, not how many rows match or how large they are. The documentation recommends defining eager loading
-in the relationship, and `load` for what only some callers need.
+in the relationship, and `load` for what only some callers need, with `"bind_manager.load"` where the best
+effort isn't the best choice.
 
 `"immediate"` is not kept, because it takes an object already in the session as it is: for
 `"author.publisher"`, it would skip the publisher with no error.
@@ -482,8 +494,7 @@ main query:
 
 Joining an object the model has a foreign key to saves a query and adds no rows. Joining collections multiplies the rows, and
 can't be streamed. A join is worse for a large object shared by many rows, because its columns are sent
-again with each one: use a custom method there. `lazy=` can't express "join it, but only when asked",
-because it applies to every query.
+again with each one: set `"bind_manager.load"` to `"selectin"` there.
 ///
 
 #### Composite primary keys
