@@ -3,6 +3,7 @@ Cursor pages on every database engine: how each one compares and sorts the value
 of the cursors, NULL included.
 """
 
+import enum
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -25,7 +26,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_colu
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind
-from sqlalchemy_bind_manager.exceptions import InvalidConfigError
+from sqlalchemy_bind_manager.exceptions import InvalidConfigError, InvalidCursorError
 from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyRepository,
@@ -90,6 +91,31 @@ class Rough(Base):
     at: Mapped[datetime]
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     day: Mapped[date]
+
+
+class Status(enum.Enum):
+    """Its names, values and positions are in different orders."""
+
+    NEW = "m"
+    ACTIVE = "z"
+    LATE = "a"
+
+
+class TextStatus(enum.StrEnum):
+    NEW = "m"
+    ACTIVE = "z"
+    LATE = "a"
+
+
+class Issue(Base):
+    __tablename__ = "issues"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    native: Mapped[Status] = mapped_column(Enum(Status, name="status"))
+    name: Mapped[Status] = mapped_column(Enum(Status, native_enum=False))
+    value: Mapped[Status] = mapped_column(
+        Enum(Status, native_enum=False, values_callable=lambda e: [x.value for x in e])
+    )
+    text: Mapped[TextStatus | None] = mapped_column(Enum(TextStatus, native_enum=False))
 
 
 class Task(Base):
@@ -272,6 +298,56 @@ async def test_enum(tasks, databases, sync_async_wrapper):
     expected = await call(tasks.find(order_by=["level", "id"]))
     models = await read_pages(call, tasks, 2, order_by=["level"])
     assert keys(models) == keys(expected)
+
+
+@pytest.fixture
+async def issues(make_repo, sync_async_wrapper):
+    repo = make_repo(Issue)
+    names = ["LATE", "NEW", "ACTIVE", "NEW", "LATE", "ACTIVE", "NEW"]
+    models = [
+        Issue(
+            id=i,
+            native=Status[name],
+            name=Status[name],
+            value=Status[name],
+            text=TextStatus[name] if i % 3 else None,
+        )
+        for i, name in enumerate(names, start=1)
+    ]
+    await sync_async_wrapper(repo.save_many(models))
+    return repo
+
+
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+@pytest.mark.parametrize("column", ["native", "name", "value", "text"])
+async def test_enum_class(issues, databases, sync_async_wrapper, column, direction):
+    """The database sorts by the text it stores, which is not always the value."""
+    if databases.engine == "mysql" and column == "native":
+        pytest.skip("Refused, see test_enum")
+    call, order_by = sync_async_wrapper, [(column, direction)]
+    expected = await call(issues.find(order_by=[*order_by, ("id", direction)]))
+    assert len(expected) == 7
+    models = await read_pages(call, issues, 2, order_by=order_by)
+    assert keys(models) == keys(expected)
+    # Backwards, from the last model
+    page = await call(issues.cursor_paginated_find(7, order_by=order_by))
+    page = await call(
+        issues.cursor_paginated_find(
+            3, page.page_info.end_cursor, True, order_by=order_by
+        )
+    )
+    assert keys(page.items) == keys(expected[3:6])
+
+
+async def test_enum_refuses_an_unknown_text(issues, sync_async_wrapper):
+    """Before any query: PostgreSQL would raise an error of the driver."""
+    # The column stores the names, so a value is refused too
+    for text_ in ("wrong", "m", 1):
+        cursor = cursor_at(issues, text_, 1, order_by=["name"])
+        with pytest.raises(InvalidCursorError, match="values"):
+            await sync_async_wrapper(
+                issues.cursor_paginated_find(2, cursor, order_by=["name"])
+            )
 
 
 @pytest.mark.parametrize("find_before_cursor", [False, True])

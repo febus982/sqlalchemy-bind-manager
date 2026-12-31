@@ -149,6 +149,9 @@ filters from a cursor.
 The codecs of the library support `None`, `bool`, `int`, `str`, `UUID`, `date`, `datetime`, `time` and `Decimal`. Ordering by a column
 of another type raises `InvalidConfigError`.
 
+Every codec supports `Enum` columns: the repository passes the text that the database stores to `encode()`, which is the name
+of the member unless the column has `values_callable`, and expects it from `decode()`.
+
 ## Add cursor pages to a query
 
 `self._cursor_paginated_query()` adds a cursor page to a query, and `self._build_cursor_page()` makes the result from its

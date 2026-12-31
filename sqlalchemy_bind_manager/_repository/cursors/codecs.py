@@ -38,7 +38,8 @@ class CursorPosition:
     values: tuple[Any, ...]
     """
     The values of the row in the ordering columns, followed by those of the
-    primary key columns that are not among them.
+    primary key columns that are not among them. The value of an `Enum` column is
+    the text that the database stores, not the member.
     """
     query: str | None
     """

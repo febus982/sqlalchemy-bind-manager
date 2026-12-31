@@ -467,10 +467,10 @@ async def test_custom_type(make_repo, sync_async_wrapper, order_by):
 
 
 async def test_unsupported_type(make_repo, sync_async_wrapper):
-    with pytest.raises(InvalidConfigError, match="Color"):
-        await sync_async_wrapper(
-            make_repo().cursor_paginated_find(2, order_by=["color"])
-        )
+    repo, call = make_repo(Ticket), sync_async_wrapper
+    await call(repo.save(Ticket(code=Code("a"), labels=[])))
+    with pytest.raises(InvalidConfigError, match="Code"):
+        await call(repo.cursor_paginated_find(2))
 
 
 async def test_deferred_column(make_repo, queries, sync_async_wrapper):

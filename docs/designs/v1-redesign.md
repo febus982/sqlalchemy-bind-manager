@@ -573,6 +573,8 @@ page = await active_uow.books.cursor_paginated_find(50, end, order_by=["created_
   keeps the value it was given, which can be rounded when stored: the cursor would mark another position.
 - MySQL and MariaDB sort `ENUM` and `SET` by position, but compare them as text. Ordering by them raises `InvalidConfigError`,
   because pages would lose rows.
+- A cursor contains the text that the database stores for an enum, not the member. The repository converts it, because it
+  knows the column: a codec would need the class of the enum, and its value is often not what is stored and sorted.
 - The database says on which side of the cursor each row is, with a second column in the query. Comparing the values in
   Python was wrong when the database compares text in another way, such as MySQL, which ignores the case.
 - The codec that translates a position to a string is a class in `_cursor_codec`, with no instances.

@@ -116,7 +116,7 @@ cursor. A changed filter is noticed if its value is a `None`, `bool`, `int`, `fl
 **Cursors are not secret.** Anyone can decode the values of the row they contain, and change them. A changed value can also
 be refused by the database, such as a number too large for the column, which raises an error of SQLAlchemy or of the driver:
 signed cursors prevent it. To sign or encrypt
-them, to change the filters between pages, or to order by a type they don't support, such as an enum, see
+them, to change the filters between pages, or to order by a type they don't support, such as `float`, see
 [Change how cursors are encoded](custom.md#change-how-cursors-are-encoded).
 
 **On MySQL and MariaDB, `ENUM` and `SET` columns are refused** with `InvalidConfigError`, because the database sorts them by

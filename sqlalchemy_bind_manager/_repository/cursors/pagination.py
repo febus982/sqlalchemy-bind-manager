@@ -18,7 +18,7 @@
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 #  DEALINGS IN THE SOFTWARE.
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from typing import Any, Generic, Literal
 
@@ -26,6 +26,7 @@ from sqlalchemy import (
     Column,
     ColumnElement,
     Dialect,
+    Enum,
     Join,
     Table,
     TypeDecorator,
@@ -226,14 +227,21 @@ class CursorPagination(Generic[MODEL]):
             ordering column
         """
         query = self._query_hash()
+        to_stored = [self._enum_converter(name) for name, _ in self._order]
+
+        def encode_cursor(values: tuple[Any, ...]) -> str:
+            stored = tuple(
+                convert(value) if convert and value is not None else value
+                for convert, value in zip(to_stored, values)
+            )
+            return self._codec.encode(CursorPosition(stored, query))
+
         return CursorPaginatedResultPresenter.build_result(
             rows=[(model, side, tuple(values)) for model, side, *values in rows],
             total_items_count=total_items_count,
             items_per_page=items_per_page,
             find_before_cursor=find_before_cursor,
-            encode_cursor=lambda values: self._codec.encode(
-                CursorPosition(values, query)
-            ),
+            encode_cursor=encode_cursor,
         )
 
     def _decode_cursor(self, cursor: str) -> tuple[Any, ...]:
@@ -275,6 +283,22 @@ class CursorPagination(Generic[MODEL]):
         """
         return column.type.dialect_impl(self._dialect)
 
+    def _enum_converter(self, name: str) -> Callable[[Any], Any] | None:
+        """
+        Cursors contain the text that the database stores for an enum, which is the
+        name of the member or, with `values_callable`, any other text. A codec
+        knows neither the class of the enum nor this text.
+
+        :param name: the name of a column attribute
+        :return: what converts the members of its enum to the stored text, or None
+            if the column is not an enum
+        """
+        column = class_mapper(self._model).column_attrs[name].columns[0]
+        column_type = self._database_type(column)
+        if not isinstance(column_type, Enum):
+            return None
+        return column_type.bind_processor(self._dialect)
+
     def _check_sortable(self) -> None:
         """
         :raises InvalidConfigError: if a column is an `ENUM` or a `SET` of MySQL or
@@ -308,10 +332,13 @@ class CursorPagination(Generic[MODEL]):
         if value is None:
             return self._is_nullable(name)
         column = class_mapper(self._model).column_attrs[name].columns[0]
+        column_type = self._database_type(column)
+        if isinstance(column_type, Enum):
+            # The text that the database stores, see `_enum_converter()`
+            return isinstance(value, str) and value in column_type.enums
         if not isinstance(column, Column):
             # The driver can return another type for an SQL expression
             return True
-        column_type = self._database_type(column)
         try:
             python_type = column_type.python_type
         except NotImplementedError:
