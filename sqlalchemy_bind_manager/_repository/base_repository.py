@@ -270,8 +270,12 @@ class BaseRepository(Generic[MODEL], ABC):
         self,
         query: Select,
     ) -> Select:
+        """
+        :param query: a query
+        :return: the query that counts its rows, without sorting them
+        """
         return select(func.count()).select_from(
-            query.options(lazyload("*")).subquery()  # type: ignore
+            query.order_by(None).options(lazyload("*")).subquery()  # type: ignore
         )
 
     def _paginate_query_by_page(

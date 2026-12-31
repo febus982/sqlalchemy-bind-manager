@@ -473,6 +473,16 @@ async def test_unsupported_type(make_repo, sync_async_wrapper):
         await call(repo.cursor_paginated_find(2))
 
 
+async def test_counting_does_not_sort(make_repo, queries, sync_async_wrapper):
+    page = await sync_async_wrapper(
+        make_repo().paginated_find(2, order_by=[("name", "desc")])
+    )
+    assert page.page_info.total_items == 7
+    count, models = queries
+    assert "count(" in count and "ORDER BY" not in count
+    assert "ORDER BY" in models
+
+
 async def test_deferred_column(make_repo, queries, sync_async_wrapper):
     """It is loaded with the page, because the cursor needs it."""
     repo = make_repo()
