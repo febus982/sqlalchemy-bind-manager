@@ -502,9 +502,8 @@ Then check each custom method for these differences. Type checkers find almost n
 * **Reads commit too.** A custom read method that changes a model commits the change: v0 discarded it.
 * **A method that changes models** calls `session.flush()` inside its block, as `save()` does, so that errors are raised by the call.
   Look for `session.add(` and `session.merge(`. A method that only executes an `insert()`, `update()` or `delete()` doesn't need it.
-* **A method that catches a database error and continues**, also to try again, is in a transaction that the error ended. If the error came from
-  `save()` or `session.flush()`, the method raises `PendingRollbackError`. If it came from `session.execute()`, nothing is raised, and databases
-  such as PostgreSQL discard what the method wrote before and after it. Run the statement in
+* **A method that catches a database error and continues**, also to try again, raises `PendingRollbackError` when it ends, because the error ended
+  its transaction. If the error came from `session.execute()`, this happens on databases such as PostgreSQL, but not on SQLite. Run the statement in
   [a savepoint](#continue-after-a-failed-write), and catch the error outside it. A method that raises another error instead needs no change.
 * **A method can't keep a value in `self`**, such as a cache or a counter. With a bind, each call runs on a copy of the repository, so an
   attribute it sets is lost. In a unit of work, the repository lasts for one block. Keep the value in another object.
@@ -1063,17 +1062,8 @@ writes that you put together, so that the owner of the code can confirm them.
 **Change** first the unit of work. Declare every repository of the application on one class, and create it once. The unit of work holds no
 session, so threads and asyncio tasks can share it.
 
-If your class keeps data of one transaction in an attribute, such as a list of events, all the transactions would now share it: one request would
-see the events of another. To publish something after the commit, use `active_uow.after_commit()`: each transaction has its own hooks.
-Otherwise, create the data for each transaction, in [an override of `transaction()`](#a-class-that-overrides-transaction):
-
-```python
-@asynccontextmanager
-async def transaction(self, *, read_only: bool = False) -> AsyncGenerator[Self, None]:
-    async with super().transaction(read_only=read_only) as active_uow:
-        active_uow.events = []
-        yield active_uow
-```
+Don't add attributes of your own to the class: only the repositories belong there. All the transactions would share their values, because the unit of
+work is shared. If your v0 class has some, keep them in the service that uses them.
 
 In a container, this replaces the providers of the repositories:
 
@@ -1214,9 +1204,8 @@ something else, and neither the type checker nor, in most cases, the tests find 
 | a value read from a model after an `update()` of its row, also when a repository method runs it | SQLAlchemy changes the loaded model too, so the code reads the new value | read the value before the `update()` | no, or `MissingGreenlet` if the database computes the new value |
 | a model of a previous block, saved after the block has read the same row | the block can't hold two copies of a row | change the model of the current block | `InvalidRequestError` |
 | `except` around `save()` or another method that flushes, inside the block | the error ends the transaction | use a [savepoint](#continue-after-a-failed-write) | `PendingRollbackError` at the end of the block |
-| `except` around `session.execute()`, or a method that runs it, inside the block | the error ends the transaction: PostgreSQL discards the whole block, SQLite keeps the rest | use a [savepoint](#continue-after-a-failed-write) | no |
+| `except` around `session.execute()`, or a method that runs it, inside the block | on PostgreSQL the error ends the transaction. SQLite keeps the rest, so a test passes | use a [savepoint](#continue-after-a-failed-write) | `PendingRollbackError` at the end of the block, on PostgreSQL |
 | `except` around `delete_many()` or a method with several writes, inside the block | the part already done is committed | use a [savepoint](#continue-after-a-failed-write) | no |
-| data of one transaction kept in an attribute of the unit of work, such as a list of events | all the transactions share it | create it in `transaction()`, see [step 7](#step-7-move-one-service-at-a-time) | no |
 | two operations at the same time inside the block, for example with `asyncio.gather()` or a `TaskGroup` | one transaction can't be used by two tasks | a transaction for each task, or one call after the other | `ConcurrentSessionError` |
 | a relationship or a deferred column read after the block | it can't be loaded | load it in the block, with `load=["author"]` | `DetachedInstanceError` |
 | a column computed by the database on update, such as `onupdate=func.now()`, read after `save()` | it isn't loaded | set [`eager_defaults`](repository/uow.md#columns-computed-by-the-database-on-update) on the model | `MissingGreenlet`, or none in synchronous code |
@@ -1357,11 +1346,12 @@ with uow.transaction() as active_uow:
         ...  # `book` is committed at the end of the transaction
 ```
 
-Without the savepoint, a constraint error raised by `save()`, or by another flush, rolls back the whole transaction, and the block raises
-`PendingRollbackError` when it ends.
+Without the savepoint, the block raises `PendingRollbackError` when it ends, and nothing is committed. An error of a statement that you run with
+`session.execute()` does this only on databases that end the transaction after an error, such as PostgreSQL. SQLite and MySQL keep the rest of the
+transaction and commit it, so a test on SQLite passes.
 
-If the error is raised by a statement you run with `session.execute()`, the block ends without an error. PostgreSQL has discarded everything the
-block wrote. SQLite keeps it, so a test on SQLite passes.
+A savepoint can't recover from a deadlock on MySQL, which rolls back the whole transaction. Let the error leave the block, and run the transaction
+again.
 
 Other errors can leave part of the work done, and the commit stores it without an error. For example,
 `delete_many([book, never_saved])` raises `InvalidRequestError` because `never_saved` is not in the database, but

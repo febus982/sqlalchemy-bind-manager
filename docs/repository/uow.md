@@ -50,8 +50,16 @@ uow = AppUnitOfWork([sa_manager.get_async_bind()])
 that sets `_model`, see [Custom repositories](custom.md). Its synchronous mirror is `repository()`.
 
 The unit of work you create holds only the bind, and has no session. Create it once, in a module or in your
-dependency injection container, and share it between threads and asyncio tasks. For this reason, don't keep data of one transaction in its
-attributes: [create it in `transaction()`](../migration-v1.md#step-7-move-one-service-at-a-time).
+dependency injection container, and share it between threads and asyncio tasks.
+
+/// warning | Don't add attributes to the class
+
+Declare only repositories on your class. The object is shared, so every transaction would see the value of any other attribute: data of one
+request could reach another. Keep that data in the code that opens the transaction, and use [after-commit hooks](#after-commit-hooks)
+for what must happen once it is saved.
+
+Overriding `transaction()` is fine, for example to translate the errors of the database.
+///
 
 /// note | One bind for each unit of work
 
@@ -175,8 +183,8 @@ async with uow.transaction() as active_uow:
         logger.warning("audit entry skipped")
 ```
 
-If the error comes from a statement you run with `session.execute()`, the block doesn't raise `PendingRollbackError`: without a savepoint,
-PostgreSQL discards everything the block wrote, and no error says so.
+A savepoint can't recover from a deadlock on MySQL, which rolls back the whole transaction: the block raises
+`PendingRollbackError`. Let the error leave the block, and run the transaction again.
 
 Hooks registered inside a savepoint that rolls back are discarded with it.
 

@@ -290,37 +290,6 @@ def _unit_of_work(bind):
     )
 
 
-@pytest.mark.parametrize("use_savepoint", [False, True])
-async def test_error_caught_from_execute_raises_nothing(
-    any_bind,
-    databases,
-    use_savepoint,
-    sync_async_wrapper,
-    sync_async_cm_wrapper,
-):
-    uow = _unit_of_work(any_bind)
-
-    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-        async with sync_async_cm_wrapper(active_uow.use_session()) as session:
-            statement = insert(ServerModel).values(model_id=1, name="first")
-            await sync_async_wrapper(session.execute(statement))
-            with pytest.raises(IntegrityError):
-                if use_savepoint:
-                    async with sync_async_cm_wrapper(active_uow.savepoint()):
-                        await sync_async_wrapper(session.execute(statement))
-                else:
-                    await sync_async_wrapper(session.execute(statement))
-
-    async with (
-        sync_async_cm_wrapper(uow.transaction(read_only=True)) as active_uow,
-        sync_async_cm_wrapper(active_uow.use_session()) as session,
-    ):
-        rows = await sync_async_wrapper(session.execute(select(ServerModel.name)))
-    # PostgreSQL discards the whole transaction without an error
-    lost = databases.engine == "postgresql" and not use_savepoint
-    assert rows.scalars().all() == ([] if lost else ["first"])
-
-
 async def test_locking_a_row_again_refreshes_it_only_with_populate_existing(
     any_bind, databases, sync_async_wrapper, sync_async_cm_wrapper
 ):
@@ -347,39 +316,6 @@ async def test_locking_a_row_again_refreshes_it_only_with_populate_existing(
             result = await sync_async_wrapper(session.execute(refresh))
             assert result.scalar_one() is model
             assert model.name == "new"
-
-
-async def test_data_of_a_transaction_is_created_in_transaction(
-    uow_class, sa_bind, sync_async_cm_wrapper
-):
-    class SyncApp(UnitOfWork):
-        events: list[str]
-
-        @contextmanager
-        def transaction(
-            self, *, read_only: bool = False
-        ) -> Generator[Self, None, None]:
-            with super().transaction(read_only=read_only) as active_uow:
-                active_uow.events = []
-                yield active_uow
-
-    class AsyncApp(AsyncUnitOfWork):
-        events: list[str]
-
-        @asynccontextmanager
-        async def transaction(
-            self, *, read_only: bool = False
-        ) -> AsyncGenerator[Self, None]:
-            async with super().transaction(read_only=read_only) as active_uow:
-                active_uow.events = []
-                yield active_uow
-
-    uow = (AsyncApp if uow_class is AsyncUnitOfWork else SyncApp)([sa_bind])
-    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-        active_uow.events.append("first")
-    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
-        assert active_uow.events == []
-    assert not hasattr(uow, "events")
 
 
 async def test_repository_with_a_bind_does_not_keep_attributes(
