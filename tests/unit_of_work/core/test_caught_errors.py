@@ -3,9 +3,16 @@ Errors of the database caught inside a transaction. PostgreSQL then refuses ever
 statement, and turns the commit into a rollback without reporting an error.
 """
 
+import asyncio
+
 import pytest
-from sqlalchemy import event, insert, select, text
-from sqlalchemy.exc import DBAPIError, IntegrityError, PendingRollbackError
+from sqlalchemy import create_engine, event, insert, select, text
+from sqlalchemy.exc import (
+    DBAPIError,
+    IntegrityError,
+    OperationalError,
+    PendingRollbackError,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -216,3 +223,96 @@ async def test_transaction_without_errors_sends_no_other_statement(
             session_of(active_uow).execute(insert(Row).values(id=2))
         )
     assert len(statements) == 1
+
+
+def checks(statements) -> list[str]:
+    """The queries sent to test a transaction."""
+    return [statement for statement in statements if "SELECT 1" in statement]
+
+
+async def test_savepoint_without_errors_sends_no_check(
+    uow, statements, sync_async_cm_wrapper, sync_async_wrapper
+):
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        async with sync_async_cm_wrapper(active_uow.savepoint()):
+            await sync_async_wrapper(
+                session_of(active_uow).execute(insert(Row).values(id=1))
+            )
+    async with sync_async_cm_wrapper(uow.transaction(read_only=True)) as active_uow:
+        await sync_async_wrapper(session_of(active_uow).execute(select(Row.id)))
+
+    assert any("INSERT" in statement for statement in statements)
+    assert checks(statements) == []
+
+
+async def test_caught_error_sends_one_check(
+    uow, statements, sync_async_cm_wrapper, sync_async_wrapper
+):
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        session = session_of(active_uow)
+        await sync_async_wrapper(session.execute(insert(Row).values(id=1)))
+        with pytest.raises(IntegrityError):
+            async with sync_async_cm_wrapper(active_uow.savepoint()):
+                await sync_async_wrapper(session.execute(insert(Row).values(id=1)))
+
+    assert len(checks(statements)) == 1
+
+
+@pytest.fixture
+def deadlock(databases, sync_async_wrapper):
+    """
+    Makes the transaction of a session the victim of a deadlock. MySQL rolls back
+    the transaction that changed fewer rows: the other one inserts many.
+    """
+    if databases.engine != "mysql":
+        pytest.skip("Only MySQL accepts statements after rolling back a deadlock")
+    engine = create_engine(databases.url("main", is_async=False))
+
+    def lock(row_id):
+        return select(Row.id).where(Row.id == row_id).with_for_update()
+
+    async def _deadlock(session) -> None:
+        with engine.connect() as other:
+            other.execute(insert(Row), [{"id": i} for i in range(1000, 1100)])
+            other.execute(lock(2))
+            await sync_async_wrapper(session.execute(lock(1)))
+            waiting = asyncio.create_task(asyncio.to_thread(other.execute, lock(1)))
+            await asyncio.sleep(0.1)
+            try:
+                await sync_async_wrapper(session.execute(lock(2)))
+            finally:
+                await waiting
+
+    with engine.begin() as connection:
+        connection.execute(insert(Row), [{"id": 1}, {"id": 2}])
+    yield _deadlock
+    engine.dispose()
+
+
+@pytest.mark.parametrize("savepoint", ["none", "after", "around"])
+async def test_deadlock_on_mysql_raises(
+    uow, stored, deadlock, savepoint, sync_async_cm_wrapper, sync_async_wrapper
+):
+    hooks = []
+    with pytest.raises(PendingRollbackError, match="deadlock"):
+        async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+            active_uow.after_commit(lambda: hooks.append("ran"))
+            session = session_of(active_uow)
+            await sync_async_wrapper(session.execute(insert(Row).values(id=3)))
+            with pytest.raises(OperationalError):
+                if savepoint == "around":
+                    async with sync_async_cm_wrapper(active_uow.savepoint()):
+                        await deadlock(session)
+                else:
+                    await deadlock(session)
+            if savepoint == "after":
+                with pytest.raises(PendingRollbackError, match="deadlock"):
+                    async with sync_async_cm_wrapper(active_uow.savepoint()):
+                        pass
+
+    assert (await stored(), hooks) == ([1, 2], [])
+
+    # The same connection, in a new transaction
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        session_of(active_uow).add(Row(id=4))
+    assert await stored() == [1, 2, 4]

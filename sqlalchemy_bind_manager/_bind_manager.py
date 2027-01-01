@@ -43,12 +43,24 @@ from sqlalchemy_bind_manager.exceptions import (
 
 # In the `info` of a connection whose database reported an error
 DATABASE_ERROR_KEY = "sqlalchemy_bind_manager.database_error"
+# In the `info` of a connection whose database rolled back the transaction
+ROLLED_BACK_KEY = "sqlalchemy_bind_manager.rolled_back"
+
+_MYSQL_DEADLOCK = 1213
 
 
 def _mark_connection(context: ExceptionContext) -> None:
     # A lost connection has no `info`, and its transaction can't be committed
     if context.connection is not None and not context.is_disconnect:
-        context.connection.info[DATABASE_ERROR_KEY] = True
+        info = context.connection.info
+        info[DATABASE_ERROR_KEY] = True
+        # MySQL rolls back the whole transaction, savepoints included, and then
+        # accepts other statements: only the error tells that it is over
+        if context.dialect.name in (
+            "mysql",
+            "mariadb",
+        ) and context.original_exception.args[:1] == (_MYSQL_DEADLOCK,):
+            info[ROLLED_BACK_KEY] = True
 
 
 class SQLAlchemyConfig(BaseModel):

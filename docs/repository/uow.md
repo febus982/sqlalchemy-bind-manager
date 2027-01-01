@@ -174,6 +174,9 @@ async with uow.transaction() as active_uow:
         logger.warning("audit entry skipped")
 ```
 
+A savepoint can't recover from a deadlock on MySQL, which rolls back the whole transaction: the block raises
+`PendingRollbackError`. Let the error leave the block, and run the transaction again.
+
 Hooks registered inside a savepoint that rolls back are discarded with it.
 
 /// warning | SQLite with `pysqlite` and `aiosqlite`

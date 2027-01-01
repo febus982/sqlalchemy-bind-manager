@@ -34,6 +34,7 @@ from sqlalchemy.orm import ORMExecuteState, Session, SessionTransaction
 
 from sqlalchemy_bind_manager._bind_manager import (
     DATABASE_ERROR_KEY,
+    ROLLED_BACK_KEY,
     SQLAlchemyAsyncBind,
     SQLAlchemyBind,
 )
@@ -136,8 +137,11 @@ _CONNECTION_KEY = "sqlalchemy_bind_manager.connection"
 def _track_connection(
     session: Session, transaction: SessionTransaction, connection: Connection
 ) -> None:
-    # Also runs for savepoints: starting one proves that the transaction works
+    # Also runs for savepoints: starting one proves that the transaction works,
+    # but not that it is the one that the block started
     connection.info.pop(DATABASE_ERROR_KEY, None)
+    if not transaction.nested:
+        connection.info.pop(ROLLED_BACK_KEY, None)
     session.info[_CONNECTION_KEY] = connection
 
 
@@ -155,9 +159,11 @@ def refuse_lost_transaction(session: Session) -> None:
     """
     Raises if the database can't commit the transaction, because of an error that
     the caller caught. PostgreSQL turns the commit of a failed transaction into a
-    rollback and reports no error.
+    rollback and reports no error. MySQL rolls back after a deadlock, and commits
+    only what follows.
 
     The transaction is tested with a query, only if the database reported an error.
+    After a deadlock on MySQL, it raises without a query.
 
     :param session: the session of the transaction, `session.sync_session`
         for async sessions
@@ -170,8 +176,15 @@ def refuse_lost_transaction(session: Session) -> None:
         or not session.is_active
         or connection.closed
         or connection.invalidated
-        or not connection.info.pop(DATABASE_ERROR_KEY, False)
     ):
+        return
+    if ROLLED_BACK_KEY in connection.info:
+        raise PendingRollbackError(
+            "The database rolled back the transaction because of a deadlock, and the "
+            "error was caught: nothing can be committed. A savepoint() can't recover "
+            "from a deadlock: let the error leave the transaction, and run it again."
+        )
+    if not connection.info.pop(DATABASE_ERROR_KEY, False):
         return
     try:
         connection.execute(select(1))
