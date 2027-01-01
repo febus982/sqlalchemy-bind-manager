@@ -66,8 +66,15 @@ linter rule that bans a module that no longer exists passes without an error:
 git grep -nE 'sqlalchemy[_-]bind[_-]manager' -- ':!*.py' ':!*.lock'
 ```
 
+Repositories that use the engine of the bind directly work in v1, but can't join a unit of work. Look for them too, and change them in
+[step 4](#repositories-that-use-the-engine):
+
+```bash
+grep -rnE --include='*.py' '\.engine\.(begin|connect|dialect|dispose)' src tests
+```
+
 **Check.** Run your tests, type checker and linter, and `alembic check` if you use Alembic, on a database that has all your migrations. Write
-down the results. You compare with them at each checkpoint.
+down the results, also when `alembic check` already proposes changes, which is common with PostGIS. You compare with them at each checkpoint.
 
 ### Step 1. Update the dependencies and the imports
 
@@ -170,7 +177,8 @@ mapper_registry.map_imperatively(BookModel, books)
 sa_manager = SQLAlchemyBindManager(config, metadata=mapper_registry.metadata)
 ```
 
-The module containing the mapping must be imported before the models are used in a query.
+The module containing the mapping must be imported before the models are used in a query. If an import has no other purpose, linters can
+remove it as unused: mark it, for example with `# noqa: F401`.
 
 **Decide** if you keep a function that maps the models. By default, move its content to module level, also when it is long: most of the
 change is indentation, so put it in a commit of its own, and review it without whitespace. A unit of work needs it, because
@@ -245,7 +253,8 @@ error at exit with asynchronous engines.
 4. Replace `script.py.mako` with the new one. Existing revision files keep working, because the
    functions they contain have the same names.
 5. Add `revision_environment = true` to the Alembic configuration, so the new `script.py.mako` gets the
-   bind names also for `alembic revision` without `--autogenerate`.
+   bind names also for `alembic revision` without `--autogenerate`. That command now runs `env.py`. If you have several
+   configuration files, such as one for a container image, change all of them.
 6. Rename binds whose name is not valid in a Python function name, such as `read-replica`: the
    revision files could not be generated for them anyway.
 
@@ -298,13 +307,14 @@ class Base(DeclarativeBase):
 
 Remove the calls to `clear_mappers()` if your models are mapped only once. Their mapping is not
 executed again, so the models would stay unmapped for the following tests. Each test can create its own
-manager and use the same models. To create the tables, use `Base.metadata.create_all`, or the metadata of your registry.
+manager and use the same models. A test that relied on unmapped models can fail, for example if it reads the default of a field from the
+class: `BookModel.title` is now a mapped attribute. To create the tables, use `Base.metadata.create_all`, or the metadata of your registry.
 
 Tests that don't need a database can use an empty configuration. Mapping the models and creating a
 manager don't connect to a database.
 
 **Check.** The search of this step finds only your own code, and no attribute or method in the v0 column. On a development database
-that has all your migrations, `alembic check` proposes no changes. If it proposes to drop tables, the models were not imported or mapped
+that has all your migrations, `alembic check` gives the result you wrote down in step 0. If it proposes to drop tables, the models were not imported or mapped
 before `run_migrations()`.
 
 ### Step 3. Replace `get_bind()` and `dispose_engines()`
@@ -359,8 +369,13 @@ async with SQLAlchemyBindManager(config) as sa_manager:
 Using `with` when there are asynchronous engines raises `UnsupportedBindError`. In an application with separate startup and shutdown
 functions, see [how to enter the manager, with a FastAPI example](manager/config.md#bind-engines-lifecycle).
 
+If a `Resource` of `dependency-injector` creates the manager, don't make that resource asynchronous: everything that depends on it would receive
+a `Future`. Use a `Singleton` for the manager, and [a separate resource that enters it](manager/config.md#dependency-injector).
+
+Remove the code that made up for `dispose_engines()`, such as a loop that awaits `bind.engine.dispose()`.
+
 If your application never called `dispose_engines()`, no change is required, but we recommend to enter the
-manager if you have asynchronous engines.
+manager if you have asynchronous engines. Without it, a process that used `aiosqlite` can stay alive when it should stop.
 
 **Check.** The search finds only `session.get_bind()` and `op.get_bind()`. The old names raise an `AttributeError`, and type checkers report them, except
 where the manager is typed as `Any` or is used through a container.
@@ -392,8 +407,12 @@ repo = SQLAlchemyAsyncRepository(bind=sa_manager.get_async_bind(), model_class=B
 A repository built with a bind holds no session. You can keep it in a service or in a `Singleton` of a container, and use it from several
 threads or tasks.
 
-If your subclass has an `__init__` that only passes its arguments on, delete it, and set `_model` on the class. If it does something else, it must accept `bind=` and pass it on with `super().__init__(bind=bind)`. If it is also used in
-a unit of work, it must accept `uow=` too, and pass on whichever of the two it receives.
+If your subclass has an `__init__` that only passes its arguments on, delete it, and set `_model` on the class. If it does something else, it
+must accept `bind=` and pass it on with `super().__init__(bind=bind)`. If it is also used in a unit of work, it must accept `uow=` too, and
+pass on whichever of the two it receives.
+
+The bind must come from a manager: a mock raises `InvalidConfigError`. A test that checks statements without a database can use the bind of a
+real manager, which doesn't connect, and patch `Session.execute` or `AsyncSession.execute`.
 
 #### Code that manages the sessions of v0
 
@@ -409,6 +428,32 @@ grep -rnE --include='*.py' '_session_handler|_external_session|scoped_session' s
 **Change.** Delete that code and its tests. If a base class exists only for that, use `SQLAlchemyRepository` or
 `SQLAlchemyAsyncRepository` instead. Keep a test that only uses these names to replace the session, and change how it does it: see
 [the tests of step 5](#tests_1).
+
+#### Repositories that use the engine
+
+A class that isn't a repository of this package, and opens its transactions with `bind.engine.begin()`, can't join a unit of work. Make it a
+subclass of `SQLAlchemyRepository` or `SQLAlchemyAsyncRepository`, with `_model`, and use `self._use_session()`:
+
+```python
+# v0
+class BookRepository:
+    def __init__(self, bind: SQLAlchemyAsyncBind) -> None:
+        self._bind = bind
+
+    async def archive(self, book_id: int) -> None:
+        async with self._bind.engine.begin() as connection:
+            await connection.execute(update(BookModel).where(BookModel.id == book_id).values(available=False))
+
+# v1
+class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+
+    async def archive(self, book_id: int) -> None:
+        async with self._use_session() as session:
+            await session.execute(update(BookModel).where(BookModel.id == book_id).values(available=False))
+```
+
+A repository in a unit of work has no bind. Replace `self._bind.engine.dialect` with `session.get_bind().dialect`.
 
 #### Custom methods
 
@@ -935,7 +980,7 @@ The application uses the v1 API, and its repositories behave as before.
 
 - [ ] The type checker and the linter give the results you wrote down in step 0.
 - [ ] All the tests pass. The tests you deleted only tested v0, such as the cleanup of its sessions.
-- [ ] If you use Alembic, `alembic check` proposes no changes.
+- [ ] If you use Alembic, `alembic check` gives the result you wrote down in step 0.
 
 If you measure coverage and have asynchronous engines, lines after an error of the database can be reported as not covered, although a test runs
 them: errors are now raised inside a greenlet of SQLAlchemy. Set `concurrency = ["greenlet", "thread"]` in `[tool.coverage.run]`.
@@ -1020,7 +1065,24 @@ class Container(DeclarativeContainer):
     checkout_service = Singleton(CheckoutService, uow=unit_of_work)
 ```
 
-`List` is a provider of `dependency-injector`. Without a container, a module-level `uow = AppUnitOfWork([bind])` works the same way, and so
+`List` is a provider of `dependency-injector`. If each domain has a provider for its own protocol, return the same unit of work from all of them.
+Type checkers reject `Provider[BooksUnitOfWork] = Singleton(AppUnitOfWork)`, and accept a function that returns it:
+
+```python
+def shared_unit_of_work(uow: AppUnitOfWork) -> AppUnitOfWork:
+    return uow
+
+class Container(DeclarativeContainer):
+    ...
+    books_unit_of_work: Callable[BooksUnitOfWork] = Callable(
+        shared_unit_of_work, uow=unit_of_work
+    )
+```
+
+Several protocols for the same repository become one property of the protocol of their domain. The module of the unit of work imports every
+repository, so a linter that checks your layers can need an exception for it.
+
+Without a container, a module-level `uow = AppUnitOfWork([bind])` works the same way, and so
 does a FastAPI dependency that returns it:
 
 ```python
