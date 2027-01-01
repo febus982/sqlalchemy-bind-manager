@@ -4,12 +4,14 @@ The v1 examples of docs/migration-v1.md that other pages don't have, checked by
 in sync.
 """
 
-from collections.abc import Callable, Generator
-from contextlib import AbstractContextManager, contextmanager
+from collections.abc import AsyncGenerator, Callable, Generator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from typing import Literal, Protocol, Self
+from unittest.mock import Mock, create_autospec
 
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from sqlalchemy_bind_manager import SQLAlchemyBindManager
@@ -74,6 +76,7 @@ class BookRepository(SQLAlchemyRepository[BookModel]):
         return True
 
     def find_after(self, last_id: int, limit: int) -> list[BookModel]:
+        limit = min(limit, self._max_query_limit)
         stmt = (
             self._find_query(order_by=["id"]).where(BookModel.id > last_id).limit(limit)
         )
@@ -129,22 +132,23 @@ class OrderService:
         self._uow_factory = uow_factory
 
     def add_order(self, book_id: int, active_uow: AppUnitOfWork | None = None) -> None:
-        if active_uow is not None:
-            return self._add_order(active_uow, book_id)
-        with self._uow_factory().transaction() as active_uow:
-            self._add_order(active_uow, book_id)
+        with (
+            self._uow_factory().transaction()
+            if active_uow is None
+            else nullcontext(active_uow)
+        ) as active_uow:
+            active_uow.orders.save(OrderModel(book_id=book_id))
 
-    def _add_order(self, active_uow: AppUnitOfWork, book_id: int) -> None:
-        active_uow.orders.save(OrderModel(book_id=book_id))
 
-
-class BooksUnitOfWork(Protocol):
+class ActiveBooksUnitOfWork(Protocol):
     @property
     def books(self) -> SQLAlchemyRepositoryInterface[BookModel]: ...
 
+
+class BooksUnitOfWork(Protocol):
     def transaction(
         self, *, read_only: bool = False
-    ) -> AbstractContextManager[Self]: ...
+    ) -> AbstractContextManager[ActiveBooksUnitOfWork]: ...
 
 
 def rename(uow: BooksUnitOfWork, book_id: int, title: str) -> None:
@@ -187,6 +191,32 @@ def run_examples(sa_manager: SQLAlchemyBindManager) -> dict[str, object]:
         done["deleted"] = delete_all(active_uow, "books")
         done["count"] = active_uow.books.count()
     return done
+
+
+class AsyncBookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+
+    async def iterate_available(self) -> AsyncGenerator[BookModel, None]:
+        stmt = self._find_query({"available": True})
+        async for books in self._stream(stmt, batch_size=500):
+            for book in books:
+                yield book
+
+    async def count(self) -> int:
+        async with self._use_session() as session:
+            result = await session.execute(self._count_query(self._find_query()))
+            total: int = result.scalar_one()
+            return total
+
+
+async def test_method_with_a_mocked_session() -> None:
+    session = create_autospec(AsyncSession, instance=True)
+    session.execute.return_value = Mock()
+    session.execute.return_value.scalar_one.return_value = 3
+    active_uow = create_autospec(AsyncUnitOfWork, instance=True)
+    active_uow.use_session.return_value.__aenter__.return_value = session
+
+    assert await AsyncBookRepository(uow=active_uow).count() == 3
 
 
 # Step 7. Move one service at a time

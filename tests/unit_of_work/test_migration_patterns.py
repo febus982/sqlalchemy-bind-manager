@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Self
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from sqlalchemy_bind_manager.repository import (
@@ -173,3 +174,17 @@ async def test_method_that_recovers_from_an_error_with_a_bind(
     assert await sync_async_wrapper(add_once(model_class(model_id=1))) is True
     assert await sync_async_wrapper(add_once(model_class(model_id=1))) is False
     assert await stored_ids() == [1]
+
+
+async def test_bulk_update_changes_the_loaded_models(
+    translating_uow, model_class, sync_async_wrapper, sync_async_cm_wrapper
+):
+    async with sync_async_cm_wrapper(translating_uow.transaction()) as active_uow:
+        model = model_class(model_id=1, name="old")
+        await sync_async_wrapper(active_uow.books.save(model))
+        async with sync_async_cm_wrapper(active_uow.use_session()) as session:
+            await sync_async_wrapper(
+                session.execute(update(model_class).values(name="new"))
+            )
+
+        assert model.name == "new"

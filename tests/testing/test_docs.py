@@ -72,6 +72,7 @@ async def test_cursor_page_examples(tmp_path):
 
 async def test_migration_guide_examples():
     await migration_docs.test_checkout()
+    await migration_docs.test_method_with_a_mocked_session()
 
     config = SQLAlchemyConfig(engine_url="sqlite://")
     with SQLAlchemyBindManager(config) as sa_manager:
@@ -109,6 +110,10 @@ async def test_migration_guide_checkout_before_and_after(tmp_path):
             SQLAlchemyAsyncRepository(bind=bind, model_class=migration_docs.OrderModel),
         )
         after = migration_docs.CheckoutService(uow)
+        async for book in migration_docs.AsyncBookRepository(
+            bind=bind
+        ).iterate_available():
+            assert book.id == 1
         orders = [await before.checkout(1), await after.checkout(1)]
 
     assert [order.book_id for order in orders] == [1, 1]

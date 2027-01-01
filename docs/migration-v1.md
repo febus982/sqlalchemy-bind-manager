@@ -57,9 +57,17 @@ grep -rnE --include='*.py' \
   src tests
 ```
 
-Look also outside the Python files: linter rules, documentation and instructions for coding agents can name the old modules.
+Many of these names stay in v1. The list shows where to work, and [checkpoint A](#checkpoint-a) has a search for what must be gone.
 
-**Check.** Run your tests, type checker and linter, and write down the results. You compare with them at each checkpoint.
+Look also outside the Python files. Linter rules, documentation and instructions for coding agents can name the old modules, and a
+linter rule that bans a module that no longer exists passes without an error:
+
+```bash
+git grep -nE 'sqlalchemy[_-]bind[_-]manager' -- ':!*.py' ':!*.lock'
+```
+
+**Check.** Run your tests, type checker and linter, and `alembic check` if you use Alembic, on a database that has all your migrations. Write
+down the results. You compare with them at each checkpoint.
 
 ### Step 1. Update the dependencies and the imports
 
@@ -67,8 +75,8 @@ v1 requires SQLAlchemy 2.0.38 or later, and also accepts 2.1. v0 accepted any 2.
 
 **Change** the dependencies:
 
-* Require `sqlalchemy-bind-manager>=1,<2`, or `sqlalchemy-bind-manager[alembic]>=1,<2` if you use Alembic.
-  Until v1 is released, allow pre-releases.
+* Require `sqlalchemy-bind-manager>=1,<2`. To use a pre-release, name it, such as `>=1.0.0a1,<2`: `>=1` doesn't include it.
+* If you use Alembic, add the `alembic` extra, `sqlalchemy-bind-manager[alembic]`, in the group of dependencies that has Alembic.
 * If your project uses mypy, add it to your own development dependencies. v0 installed it with SQLAlchemy, and v1 doesn't.
 
 **Change** the imports. Units of work have their own module, and everything you need is public:
@@ -109,7 +117,8 @@ Alembic sees no tables, and `--autogenerate` can write a migration that drops al
 grep -rnE --include='*.py' 'declarative_base|registry_mapper|get_mapper\(|clear_mappers|get_bind_mappers_metadata' src tests
 ```
 
-**Change**
+**Change.** Only Alembic needs the metadata: the manager uses it for `get_bind_mappers_metadata()`. If a manager isn't used for
+migrations, you can leave `metadata=` out, also in the examples below.
 
 | v0 | v1 |
 |---|---|
@@ -163,8 +172,12 @@ sa_manager = SQLAlchemyBindManager(config, metadata=mapper_registry.metadata)
 
 The module containing the mapping must be imported before the models are used in a query.
 
-If a long function maps many models, you can keep it: pass it your registry instead of the one of the manager, and make sure that it
-runs only once in each process. Decorate it with [`functools.cache`](https://docs.python.org/3/library/functools.html#functools.cache),
+**Decide** if you keep a function that maps the models. By default, move its content to module level, also when it is long: most of the
+change is indentation, so put it in a commit of its own, and review it without whitespace. A unit of work needs it, because
+`books = repository(BookModel)` raises `InvalidModelError` if the model isn't mapped when the class is defined, which is when its module is
+imported.
+
+If you stop after part 1, you can keep the function instead. Use your registry in it, and make sure that it runs only once in each process. Decorate it with [`functools.cache`](https://docs.python.org/3/library/functools.html#functools.cache),
 so that calling it again has no effect:
 
 ```python
@@ -177,7 +190,7 @@ def init_tables() -> None:
     mapper_registry.map_imperatively(BookModel, books)
 ```
 
-Call it wherever v0 called it, and before creating a manager that gives its metadata to Alembic.
+Call it wherever v0 called it. In `env.py`, call it before `run_migrations()`.
 
 #### Multiple databases
 
@@ -207,7 +220,13 @@ class Container(DeclarativeContainer):
 #### Alembic
 
 `get_bind_mappers_metadata()` now returns the metadata you provide, and raises `InvalidConfigError` if a
-bind has none. If a bind has no models, provide an empty `MetaData()`.
+bind has none. If a bind has no models, provide an empty `MetaData()`. v0 accepted such a bind, so if the names of your binds come from the
+configuration of each environment, provide metadata for every name:
+
+```python
+metadata = {name: models_metadata.get(name, MetaData()) for name in config}
+sa_manager = SQLAlchemyBindManager(config, metadata=metadata)
+```
 
 If your `env.py` is a copy of our v0 example, replace it with the one in
 [Alembic integration](manager/alembic.md), which calls `run_migrations()` from
@@ -215,7 +234,7 @@ If your `env.py` is a copy of our v0 example, replace it with the one in
 of the example: it failed on Python 3.14 and with synchronous engines, and logged a `MissingGreenlet`
 error at exit with asynchronous engines.
 
-1. Install the package with its `alembic` extra: `sqlalchemy-bind-manager[alembic]`.
+1. Install the package with its `alembic` extra, see [step 1](#step-1-update-the-dependencies-and-the-imports).
 2. Keep in `env.py` what is specific to your application: logging, the import of your manager and of
    your models. Replace the rest with `run_migrations(sa_manager)`, including code you added to close the
    connections or to choose a pool.
@@ -229,6 +248,43 @@ error at exit with asynchronous engines.
    bind names also for `alembic revision` without `--autogenerate`.
 6. Rename binds whose name is not valid in a Python function name, such as `read-replica`: the
    revision files could not be generated for them anyway.
+
+Two customisations need more than `run_migrations()`, because it migrates with its own engines, and closes them when it ends.
+
+**Event listeners on the engines**, for example to load an SQLite extension or to set a schema. A listener registered on an engine of your
+manager doesn't run during the migrations. Register it on the `Engine` class, before calling `run_migrations()`:
+
+```python
+@event.listens_for(Engine, "connect")
+def load_extension(dbapi_connection, connection_record):
+    ...
+
+run_migrations(sa_manager)
+```
+
+It then runs for every engine of the process, asynchronous ones included, so check the kind of database in it if you have several.
+
+**Code that runs after the migrations**, for example to load fixtures. Run it after `run_migrations()`, with a session of your manager. Alembic
+executes `env.py` for most of its commands, so check which one is running:
+
+```python
+run_migrations(sa_manager)
+
+async def load_fixtures() -> None:
+    async with sa_manager:  # closes the connections at the end
+        async with sa_manager.get_session() as session, session.begin():
+            ...
+
+options = context.config.cmd_opts  # None when Alembic is called from Python
+if options and options.cmd[0].__name__ == "upgrade" and not context.is_offline_mode():
+    asyncio.run(load_fixtures())
+```
+
+* With synchronous engines, use `with sa_manager:` and `with sa_manager.get_session()`, without `asyncio.run()`.
+* The sessions of the manager don't begin a transaction by themselves. Code that commits several times needs a `session.begin()` block for
+  each commit.
+* If you call Alembic from Python, this code doesn't run, because there are no command line options: call `load_fixtures()` yourself.
+  `asyncio.run()` also fails where an event loop is already running.
 
 If your `env.py` declares its own models on `bind.declarative_base`, use a base class with the same
 metadata instead:
@@ -263,7 +319,7 @@ asynchronous engines, because closing them must be awaited.
 grep -rnE --include='*.py' '\.get_bind([^_s]|$)|dispose_engines' src tests
 ```
 
-Ignore `session.get_bind()`. It belongs to SQLAlchemy, and doesn't change.
+Ignore `session.get_bind()`, which belongs to SQLAlchemy, and `op.get_bind()` in the revision files, which belongs to Alembic. They don't change.
 
 **Change** the calls to `get_bind()`. Most applications use only one kind of engine, so this is usually a search and replace:
 
@@ -306,7 +362,7 @@ functions, see [how to enter the manager, with a FastAPI example](manager/config
 If your application never called `dispose_engines()`, no change is required, but we recommend to enter the
 manager if you have asynchronous engines.
 
-**Check.** The search finds only `session.get_bind()`. The old names raise an `AttributeError`, and type checkers report them, except
+**Check.** The search finds only `session.get_bind()` and `op.get_bind()`. The old names raise an `AttributeError`, and type checkers report them, except
 where the manager is typed as `Any` or is used through a container.
 
 ### Step 4. Update the repositories
@@ -336,7 +392,7 @@ repo = SQLAlchemyAsyncRepository(bind=sa_manager.get_async_bind(), model_class=B
 A repository built with a bind holds no session. You can keep it in a service or in a `Singleton` of a container, and use it from several
 threads or tasks.
 
-If your subclass has its own `__init__`, it must accept `bind=` and pass it on with `super().__init__(bind=bind)`. If it is also used in
+If your subclass has an `__init__` that only passes its arguments on, delete it, and set `_model` on the class. If it does something else, it must accept `bind=` and pass it on with `super().__init__(bind=bind)`. If it is also used in
 a unit of work, it must accept `uow=` too, and pass on whichever of the two it receives.
 
 #### Code that manages the sessions of v0
@@ -351,7 +407,8 @@ grep -rnE --include='*.py' '_session_handler|_external_session|scoped_session' s
 ```
 
 **Change.** Delete that code and its tests. If a base class exists only for that, use `SQLAlchemyRepository` or
-`SQLAlchemyAsyncRepository` instead.
+`SQLAlchemyAsyncRepository` instead. Keep a test that only uses these names to replace the session, and change how it does it: see
+[the tests of step 5](#tests_1).
 
 #### Custom methods
 
@@ -390,7 +447,7 @@ Then check each custom method for these differences. Type checkers don't find th
   transaction of its own. See [Methods share the transaction](repository/custom.md#methods-share-the-transaction).
 * **Reads commit too.** A custom read method that changes a model commits the change: v0 discarded it.
 * **A method that changes models** calls `session.flush()` inside its block, as `save()` does, so that errors are raised by the call.
-  A method that only executes an `insert()`, `update()` or `delete()` doesn't need it.
+  Look for `session.add(` and `session.merge(`. A method that only executes an `insert()`, `update()` or `delete()` doesn't need it.
 * **A method that catches a database error and returns normally** raises `PendingRollbackError`, because the error ended the
   transaction of the method. Use a savepoint, and catch the error outside it. A method that raises another error instead needs no change.
 
@@ -417,9 +474,25 @@ Then check each custom method for these differences. Type checkers don't find th
 
 * **Every public method of an asynchronous repository must be `async`**, and every public method of a synchronous one must not be.
   Otherwise defining the class raises a `TypeError`. Start the name of a helper of the other kind with `_`.
-* **A method must not `yield` inside `_use_session()`.** To read a large result in batches, use the new `stream_find()`, or pass your own
-  query to `self._stream()`. See [Read large results](repository/streaming.md) and
-  [methods that yield results](repository/custom.md#methods-that-yield-results).
+* **A method must not `yield` inside `_use_session()`.** Look for `yield`, `session.stream(` and `yield_per`. Use the new `stream_find()`, or pass
+  your own query to `self._stream()`, which yields lists:
+
+    ```python
+    # v0
+    async def iterate_available(self) -> AsyncIterator[BookModel]:
+        stmt = self._find_query({"available": True}).execution_options(yield_per=500)
+        async with self._get_session(commit=False) as session:
+            async for book in await session.stream_scalars(stmt):
+                yield book
+
+    # v1
+    async def iterate_available(self) -> AsyncGenerator[BookModel, None]:
+        async for books in self._stream(self._find_query({"available": True}), batch_size=500):
+            for book in books:
+                yield book
+    ```
+
+    See [Read large results](repository/streaming.md).
 * **`self._model_pk()` returns the name of the attribute in the model**, not of the column in the table. They differ only
   in models that rename their key, such as `number: Mapped[int] = mapped_column("id", primary_key=True)`. There, use the
   result with `getattr(self._model, ...)`, and not in SQL text.
@@ -530,6 +603,7 @@ previous = repo.cursor_paginated_find(
 
     ```python
     def find_after(self, last_id: int, limit: int) -> list[BookModel]:
+        limit = min(limit, self._max_query_limit)  # as v0 did
         stmt = self._find_query(order_by=["id"]).where(BookModel.id > last_id).limit(limit)
         with self._use_session() as session:
             return list(session.execute(stmt).scalars())
@@ -602,6 +676,7 @@ grep -rnE --include='*.py' 'UnitOfWork|register_repository|\.repository\(|\.tran
 | v0 | v1 |
 |---|---|
 | `UnitOfWork(bind)` | `UnitOfWork([bind])` |
+| `Factory(AppUnitOfWork, bind=...)` in a `dependency-injector` container | `Factory(AppUnitOfWork, binds=List(...))`, with the `List` provider |
 | `register_repository()` | `books = repository(BookModel)` on the class, or `async_repository()` on an `AsyncUnitOfWork` |
 | `uow.repository("books")` | `active_uow.books` |
 | `with uow.transaction() as session:` | `with uow.transaction() as active_uow:` |
@@ -681,7 +756,10 @@ Name it something other than `uow`. In a function that uses a module-level `uow`
 
 `repository()` and `async_repository()` take one argument: the model, to use the generic repository, or your
 repository class, which must set `_model`. A repository class without `_model` raises `InvalidModelError` when
-the unit of work class is defined.
+the unit of work class is defined. So does a model that isn't mapped yet: import the module that maps it first, see
+[step 2](#imperative-models).
+
+In v0 the model was often given to `register_repository()`. Set it as `_model` on each of those repository classes.
 
 The declarations replace an `__init__` that only registers repositories, and the properties that only return
 `cast(BookRepository, self.repository("books"))`. Delete both.
@@ -758,13 +836,12 @@ def add_order(self, book_id: int, uow: AppUnitOfWork | None = None) -> None:
 
 # v1
 def add_order(self, book_id: int, active_uow: AppUnitOfWork | None = None) -> None:
-    if active_uow is not None:
-        return self._add_order(active_uow, book_id)
-    with self._uow_factory().transaction() as active_uow:
-        self._add_order(active_uow, book_id)
-
-def _add_order(self, active_uow: AppUnitOfWork, book_id: int) -> None:
-    active_uow.orders.save(OrderModel(book_id=book_id))
+    with (
+        self._uow_factory().transaction()
+        if active_uow is None
+        else nullcontext(active_uow)
+    ) as active_uow:
+        active_uow.orders.save(OrderModel(book_id=book_id))
 ```
 
 Opening a second transaction of the same unit of work inside the block raises `TransactionAlreadyActiveError`.
@@ -772,12 +849,12 @@ Opening a second transaction of the same unit of work inside the block raises `T
 #### Factories of units of work
 
 In v0, a unit of work could not be shared, so many applications build a new one for each operation. Keep the factory in this part: each object
-has its own transactions, as in v0. [Step 7](#step-7-move-one-service-at-a-time) replaces it with one shared object.
+has its own transactions, as in v0. Comments that explain why it can't be shared, such as the session it captures, are no longer true. [Step 7](#step-7-move-one-service-at-a-time) replaces it with one shared object.
 
 #### Protocols
 
-If your domain describes the unit of work with a protocol, `transaction()` must return the object with the repositories, and the repositories
-must be read-only properties:
+If your domain describes the unit of work with a protocol, split it in two: one for the unit of work, which only opens transactions, and one for
+the object it yields, which has the repositories. Type checkers then refuse a repository used outside a transaction:
 
 ```python
 # v0
@@ -788,15 +865,18 @@ class BooksUnitOfWork(Protocol):
     def transaction(self, read_only: bool = False) -> AbstractContextManager[object]: ...
 
 # v1
-class BooksUnitOfWork(Protocol):
+class ActiveBooksUnitOfWork(Protocol):
     @property
     def books(self) -> BookRepositoryInterface: ...
 
-    def transaction(self, *, read_only: bool = False) -> AbstractContextManager[Self]: ...
+class BooksUnitOfWork(Protocol):
+    def transaction(
+        self, *, read_only: bool = False
+    ) -> AbstractContextManager[ActiveBooksUnitOfWork]: ...
 ```
 
-With asynchronous engines, use `AbstractAsyncContextManager`. To describe the unit of work and the active one separately, see
-[Depend on the repositories you use](repository/dependency_injection.md).
+Your unit of work class satisfies both. With asynchronous engines, use `AbstractAsyncContextManager`. Add `savepoint()` to the active one if the
+domain needs it. See [Depend on the repositories you use](repository/dependency_injection.md).
 
 #### Tests
 
@@ -805,7 +885,20 @@ they use `active_uow`. Two ways to fix it:
 
 * Replace it with `FakeUnitOfWork` from `sqlalchemy_bind_manager.testing`, which builds a fake from your unit of work class, without a
   database and without patching. See [Testing](testing.md).
-* Keep your own, for example because it is built from a protocol, and make `transaction()` yield the fake itself.
+* Keep your own, for example because the tests can't import the class, only a protocol, and make `transaction()` yield the fake itself.
+
+Where the tests set what each repository returns, keep their fixtures, and make each one return the attribute of the fake, such as
+`fake.repos.books`. Most tests then don't change.
+
+A test that replaced the session of a repository, by patching `_get_session()` or `_external_session`, can give it a mocked unit of work:
+
+```python
+session = create_autospec(AsyncSession, instance=True)
+session.execute.return_value = Mock()  # a result isn't asynchronous
+active_uow = create_autospec(AsyncUnitOfWork, instance=True)
+active_uow.use_session.return_value.__aenter__.return_value = session
+books = BookRepository(uow=active_uow)
+```
 
 `FakeUnitOfWork` runs the real transactions, so it also finds nested ones and repositories used outside a block.
 
@@ -818,7 +911,8 @@ they use `active_uow`. Two ways to fix it:
 * Passing a session to a repository raises `InvalidConfigError`.
 
 These changes of behaviour can also affect the units of work you already have: writes in a read-only transaction now raise, one
-transaction can't be used by two tasks at the same time, and constraint errors are raised by the call. Read
+transaction can't be used by two tasks at the same time, and constraint errors are raised by the call. Each `save()` is written at once, so a row
+must be saved after the rows that its foreign keys point to. SQLite doesn't find a wrong order, unless you enable its foreign keys. Read
 [What behaves differently](#what-behaves-differently) now if you have units of work.
 
 **Check.** The search finds no v0 form of the table, and the type checker reports no error.
@@ -827,17 +921,31 @@ transaction can't be used by two tasks at the same time, and constraint errors a
 
 The application uses the v1 API, and its repositories behave as before.
 
-- [ ] The search of [step 0](#step-0-take-stock) finds only the v1 forms, and `session.get_bind()`.
+- [ ] This search finds nothing:
+
+    ```bash
+    grep -rnE --include='*.py' \
+      -e 'sqlalchemy_bind_manager\._|RepositoryNotFoundError' \
+      -e 'bind\.declarative_base|bind\.registry_mapper|get_mapper\(' \
+      -e '\.get_bind([^_s]|$)|dispose_engines' \
+      -e '_get_session|CursorReference|cursor_reference|is_before_cursor' \
+      -e '_session_handler|_external_session|register_repository|\.repository\(' \
+      src tests | grep -vE '(op|session)\.get_bind'
+    ```
+
 - [ ] The type checker and the linter give the results you wrote down in step 0.
 - [ ] All the tests pass. The tests you deleted only tested v0, such as the cleanup of its sessions.
 - [ ] If you use Alembic, `alembic check` proposes no changes.
+
+If you measure coverage and have asynchronous engines, lines after an error of the database can be reported as not covered, although a test runs
+them: errors are now raised inside a greenlet of SQLAlchemy. Set `concurrency = ["greenlet", "thread"]` in `[tool.coverage.run]`.
 
 Commit. This is a good moment to release, before changing where transactions start and end.
 
 ## Part 2: move to units of work
 
 In this part, code that keeps a repository built with a bind receives the unit of work instead, and decides where each transaction starts
-and ends. This changes what is committed together, so move one service at a time, and review each one.
+and ends. This changes what is committed together, so move one service at a time: do steps 6, 7 and 8 for it, commit, and take the next one.
 
 ### Step 6. Choose where transactions start and end
 
@@ -870,18 +978,19 @@ with uow.transaction() as active_uow:                 # 3. write
 A use case that only reads has only the first block, and one that only writes has only the last. Don't keep one block open for the whole use
 case: a transaction holds a database connection until its block ends.
 
-The default isn't right for every use case. Use the last column instead when you find one of these:
+Writes that v0 committed one by one go in the same block, because most of them belong together: in v0, a failure between the two left the work half
+done. The default is wrong only when the code shows one of these:
 
 | You find | Why the default is wrong | Do this |
 |---|---|---|
-| a write that must stay when a later one fails, such as a log of attempts or a payment already taken | one block rolls back both | ask the owner, and use one block for each commit |
+| a write that must stay when a later one fails, such as a log of attempts or a payment already taken | one block rolls back both | use one block for each commit, as v0, and ask the owner |
 | a write, then a call to another service, then another write | the order of the three can matter | keep two blocks, in the same order as v0 |
 | an email, a message or a task sent after a write | it could be sent before the commit | send it after the block, or with `active_uow.after_commit()`, which an `AsyncUnitOfWork` accepts as a plain or an `async` function |
 | `SELECT ... FOR UPDATE`, or a value computed from what was just read, such as a balance | somebody can change the row between the two blocks | read and write in one block |
 | reads that must see the same state of the database | another commit can happen between two blocks | read in one block |
 
-When you can't tell if two commits are intentional, ask the owner of the code. If you can't ask, keep the commits of v0, with one block
-for each, and report it.
+A loop that commits after each item, such as a job that updates every user, is also intentional: keep one block for each item. List the writes
+that you put together, so that the owner of the code can confirm them.
 
 **Check.** For each service, you know its blocks, and which calls of v0 are now in the same transaction.
 
@@ -925,6 +1034,8 @@ async def checkout(book_id: int, uow: Annotated[AppUnitOfWork, Depends(get_uow)]
 ```
 
 The dependency returns the unit of work, and doesn't open the transaction: the service does.
+
+A unit of work class that overrides `transaction()`, for example to translate errors, can stay a class of its own, used by the services that need it.
 
 **Change** then each service. It receives the unit of work, opens the transaction, and uses the repositories of `active_uow`:
 
@@ -989,7 +1100,8 @@ async def test_checkout() -> None:
 Code that still receives a repository is tested with a mock built by `create_autospec`. See [Testing](testing.md).
 
 **Check**, for each service: it keeps no repository, its tests pass, and you did [step 8](#step-8-review-the-changes-that-raise-no-error) on it.
-Then commit, and take the next one. When no service uses a provider built with `bind=`, delete it.
+Then commit, and take the next one. When no service uses a provider built with `bind=`, delete it. Look for its name also as text: tests can
+override the providers of a container by name, and type checkers don't find them.
 
 ### Step 8. Review the changes that raise no error
 
@@ -1003,11 +1115,13 @@ something else, and neither the type checker nor, in most cases, the tests find 
 | a model changed and not saved, for example to format a value for display | the change is stored | use `read_only=True` if the block only reads, otherwise change a copy, or a DTO | no, except in a read-only block |
 | two writes that were two commits | both are rolled back if the second fails | use two blocks, if the first must stay | no |
 | the same row read twice, for example to compare it with its old values | both variables are the same object, so the comparison is always equal | keep the old values before the change | no |
+| a value read from a model after an `update()` of its row, also when a repository method runs it | SQLAlchemy changes the loaded model too, so the code reads the new value | read the value before the `update()` | no |
 | a model of a previous block, saved after the block has read the same row | the block can't hold two copies of a row | change the model of the current block | `InvalidRequestError` |
 | `except` around a write, inside the block | the error ends the transaction | use a [savepoint](#continue-after-a-failed-write) | `PendingRollbackError` at the end of the block |
 | `except` around `delete_many()` or a method with several writes, inside the block | the part already done is committed | use a [savepoint](#continue-after-a-failed-write) | no |
 | `asyncio.gather()`, a `TaskGroup` or `asyncio.wait_for()` inside the block | one transaction can't be used by two tasks | a transaction for each task, or one call after the other | `ConcurrentSessionError` |
 | a relationship or a deferred column read after the block | it can't be loaded | load it in the block, with `load=["author"]` | `DetachedInstanceError` |
+| a column computed by the database on update, such as `onupdate=func.now()`, read after `save()` | it isn't loaded | set [`eager_defaults`](repository/uow.md#columns-computed-by-the-database-on-update) on the model | `MissingGreenlet`, or none in synchronous code |
 | an email, a message or a task sent inside the block | it is sent even if the commit fails | send it after the block, or use `after_commit()` | no |
 
 To find the candidates:
@@ -1025,13 +1139,13 @@ a real database: mocks can't reproduce it.
 
 The application decides where its transactions start and end.
 
-- [ ] No service keeps a repository. This search finds only the code you chose to leave with a bind:
+- [ ] No service keeps a repository. This search finds only the code you chose to leave with a bind, and constructors that accept one:
 
     ```bash
     grep -rnE --include='*.py' 'bind=' src
     ```
 
-- [ ] No repository built with a bind is called inside a `transaction()` block.
+- [ ] No repository built with a bind is called inside a `transaction()` block, neither directly nor through another service.
 - [ ] The type checker, the linter and all the tests give the results of step 0.
 - [ ] The choices that you couldn't confirm with the owner of the code are written down, for example in the pull request.
 
@@ -1067,6 +1181,15 @@ Write methods flush before committing. The result is the same, but an integrity 
 * **Models are detached after the block.** Their columns are loaded by default, but lazy loaded data, such as relationships and deferred
   columns, is not: load what you need in the block, for example with `active_uow.books.get(1, load=["author"])`, because reading it later raises
   `DetachedInstanceError`. See [Relationships](repository/relationships.md).
+* **An `update()` also changes the loaded models.** When a statement changes a row whose model is loaded in the block, SQLAlchemy updates the model. With a
+  bind, the model was detached, and kept its old values:
+
+    ```python
+    user = active_uow.users.get(user_id)
+    was_trial = user.is_trial  # read it before, if you need the old value
+    active_uow.users.start_plan(user_id)  # runs an `update()`: `user.is_trial` is now False
+    ```
+
 * **Nothing locks a row between two blocks**, so a change made by someone else in the meantime is overwritten. Use a single read-write
   transaction when that matters.
 * **Reading a row twice in one block returns the same object.** With a bind, each call returns a new object.
