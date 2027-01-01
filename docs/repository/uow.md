@@ -162,7 +162,7 @@ the event in an outbox table, in the same transaction as the data, and publish i
 ## Savepoints
 
 A failed write ends the transaction: the block raises `PendingRollbackError` when it exits, even if you catch the
-error. To recover from a failure and continue, run the call in a savepoint, and catch the error outside it:
+error. On databases such as PostgreSQL, so does any statement that fails, a query included. To recover from a failure and continue, run the call in a savepoint, and catch the error outside it:
 
 ```python
 async with uow.transaction() as active_uow:

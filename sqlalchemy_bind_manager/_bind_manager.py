@@ -25,8 +25,8 @@ from types import TracebackType
 from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import MetaData, create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy import MetaData, create_engine, event
+from sqlalchemy.engine import Engine, ExceptionContext
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -40,6 +40,15 @@ from sqlalchemy_bind_manager.exceptions import (
     NotInitializedBindError,
     UnsupportedBindError,
 )
+
+# In the `info` of a connection whose database reported an error
+DATABASE_ERROR_KEY = "sqlalchemy_bind_manager.database_error"
+
+
+def _mark_connection(context: ExceptionContext) -> None:
+    # A lost connection has no `info`, and its transaction can't be committed
+    if context.connection is not None and not context.is_disconnect:
+        context.connection.info[DATABASE_ERROR_KEY] = True
 
 
 class SQLAlchemyConfig(BaseModel):
@@ -234,6 +243,7 @@ class SQLAlchemyBindManager:
         metadata: MetaData | None,
     ) -> SQLAlchemyBind:
         engine = create_engine(engine_url, **engine_options)
+        event.listen(engine, "handle_error", _mark_connection)
         return SQLAlchemyBind(
             engine=engine,
             session_class=sessionmaker(
@@ -252,6 +262,7 @@ class SQLAlchemyBindManager:
         metadata: MetaData | None,
     ) -> SQLAlchemyAsyncBind:
         engine = create_async_engine(engine_url, **engine_options)
+        event.listen(engine.sync_engine, "handle_error", _mark_connection)
         return SQLAlchemyAsyncBind(
             engine=engine,
             session_class=async_sessionmaker(
