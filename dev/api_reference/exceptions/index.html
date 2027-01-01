@@ -13,7 +13,7 @@
       
       
       
-        <link rel="prev" href="../repository/">
+        <link rel="prev" href="../alembic/">
       
       
         <link rel="next" href="../../designs/v1-redesign/">
@@ -503,7 +503,7 @@
   <span class="md-ellipsis">
     
   
-    Repository
+    Unit of work and repositories
   
 
     
@@ -519,11 +519,39 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Repository
+    Unit of work and repositories
   
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -560,14 +588,98 @@
   
   
     <li class="md-nav__item">
-      <a href="../../repository/uow/" class="md-nav__link">
+      <a href="../../repository/relationships/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Unit of work
+    Relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read large results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/custom/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom repositories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/dependency_injection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Depend on the repositories you use
   
 
     
@@ -619,6 +731,60 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -632,10 +798,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -653,8 +819,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -699,6 +865,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Uow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../repository/" class="md-nav__link">
         
   
@@ -707,6 +901,62 @@
     
   
     Repository
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../alembic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Alembic
   
 
     
@@ -861,10 +1111,65 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#sqlalchemy_bind_manager.exceptions.RepositoryNotFoundError" class="md-nav__link">
+  <a href="#sqlalchemy_bind_manager.exceptions.InvalidCursorError" class="md-nav__link">
     <span class="md-ellipsis">
       
-        RepositoryNotFoundError
+        InvalidCursorError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.NoActiveTransactionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NoActiveTransactionError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.TransactionAlreadyActiveError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TransactionAlreadyActiveError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.ReadOnlyTransactionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ReadOnlyTransactionError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.AfterCommitHookError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AfterCommitHookError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.ConcurrentSessionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConcurrentSessionError
       
     </span>
   </a>
@@ -909,10 +1214,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
@@ -930,8 +1235,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1079,10 +1384,65 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#sqlalchemy_bind_manager.exceptions.RepositoryNotFoundError" class="md-nav__link">
+  <a href="#sqlalchemy_bind_manager.exceptions.InvalidCursorError" class="md-nav__link">
     <span class="md-ellipsis">
       
-        RepositoryNotFoundError
+        InvalidCursorError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.NoActiveTransactionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NoActiveTransactionError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.TransactionAlreadyActiveError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TransactionAlreadyActiveError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.ReadOnlyTransactionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ReadOnlyTransactionError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.AfterCommitHookError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AfterCommitHookError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sqlalchemy_bind_manager.exceptions.ConcurrentSessionError" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ConcurrentSessionError
       
     </span>
   </a>
@@ -1206,9 +1566,10 @@
 
 
 
-        <p>Raised when the internal session handler is given an unsupported bind object.
+        <p>Raised when a bind object is not of the required kind.
 Usually it happens when Async and Sync implementation are mixed up
-(i.e. initializing an <code>AsyncUnitOfWork</code> instance with a Sync bind)</p>
+(i.e. initializing an <code>AsyncUnitOfWork</code> instance with a Sync bind,
+or requesting an async bind using <code>get_sync_bind()</code>)</p>
 
 
 
@@ -1226,11 +1587,13 @@ Usually it happens when Async and Sync implementation are mixed up
 <span class="normal">34</span>
 <span class="normal">35</span>
 <span class="normal">36</span>
-<span class="normal">37</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">UnsupportedBindError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="normal">37</span>
+<span class="normal">38</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">UnsupportedBindError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Raised when the internal session handler is given an unsupported bind object.</span>
+<span class="sd">    Raised when a bind object is not of the required kind.</span>
 <span class="sd">    Usually it happens when Async and Sync implementation are mixed up</span>
-<span class="sd">    (i.e. initializing an `AsyncUnitOfWork` instance with a Sync bind)</span>
+<span class="sd">    (i.e. initializing an `AsyncUnitOfWork` instance with a Sync bind,</span>
+<span class="sd">    or requesting an async bind using `get_sync_bind()`)</span>
 <span class="sd">    """</span>
 
     <span class="k">pass</span>
@@ -1256,7 +1619,10 @@ Usually it happens when Async and Sync implementation are mixed up
 
 
 
-        <p>Raised when a class is initialized with an invalid configuration and/or parameters.</p>
+        <p>Raised when a class is initialized with an invalid configuration and/or parameters.
+Also raised when loading a relationship mapped as <code>lazy="dynamic"</code> or
+<code>lazy="write_only"</code>, which can't be loaded with its model, or whose <code>info</code> has
+an invalid <code>"bind_manager.load_strategy"</code>.</p>
 
 
 
@@ -1267,14 +1633,20 @@ Usually it happens when Async and Sync implementation are mixed up
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">40</span>
-<span class="normal">41</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">41</span>
 <span class="normal">42</span>
 <span class="normal">43</span>
 <span class="normal">44</span>
-<span class="normal">45</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">InvalidConfigError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="normal">45</span>
+<span class="normal">46</span>
+<span class="normal">47</span>
+<span class="normal">48</span>
+<span class="normal">49</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">InvalidConfigError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Raised when a class is initialized with an invalid configuration and/or parameters.</span>
+<span class="sd">    Also raised when loading a relationship mapped as `lazy="dynamic"` or</span>
+<span class="sd">    `lazy="write_only"`, which can't be loaded with its model, or whose `info` has</span>
+<span class="sd">    an invalid `"bind_manager.load_strategy"`.</span>
 <span class="sd">    """</span>
 
     <span class="k">pass</span>
@@ -1311,12 +1683,12 @@ Usually it happens when Async and Sync implementation are mixed up
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">48</span>
-<span class="normal">49</span>
-<span class="normal">50</span>
-<span class="normal">51</span>
-<span class="normal">52</span>
-<span class="normal">53</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ModelNotFoundError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">52</span>
+<span class="normal">53</span>
+<span class="normal">54</span>
+<span class="normal">55</span>
+<span class="normal">56</span>
+<span class="normal">57</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ModelNotFoundError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Raised when a Repository is not able to find a model using the provided primary key.</span>
 <span class="sd">    """</span>
@@ -1360,17 +1732,17 @@ Usually it happens when Async and Sync implementation are mixed up
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">56</span>
-<span class="normal">57</span>
-<span class="normal">58</span>
-<span class="normal">59</span>
-<span class="normal">60</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">60</span>
 <span class="normal">61</span>
 <span class="normal">62</span>
 <span class="normal">63</span>
 <span class="normal">64</span>
 <span class="normal">65</span>
-<span class="normal">66</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">InvalidModelError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="normal">66</span>
+<span class="normal">67</span>
+<span class="normal">68</span>
+<span class="normal">69</span>
+<span class="normal">70</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">InvalidModelError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Raised when an invalid model is passed to a Repository object or class.</span>
 
@@ -1405,7 +1777,8 @@ Usually it happens when Async and Sync implementation are mixed up
 
         <p>Raised when trying to execute queries using not mapped column names.
 (i.e. passing a non-existing column to <code>search_params</code>
-or <code>order_by</code> parameters when invoking <code>find()</code>)</p>
+or <code>order_by</code> parameters when invoking <code>find()</code>)
+Also raised when a name passed to <code>load</code> is not a relationship.</p>
 
 
 
@@ -1416,18 +1789,20 @@ or <code>order_by</code> parameters when invoking <code>find()</code>)</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">69</span>
-<span class="normal">70</span>
-<span class="normal">71</span>
-<span class="normal">72</span>
-<span class="normal">73</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">73</span>
 <span class="normal">74</span>
 <span class="normal">75</span>
-<span class="normal">76</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">UnmappedPropertyError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="normal">76</span>
+<span class="normal">77</span>
+<span class="normal">78</span>
+<span class="normal">79</span>
+<span class="normal">80</span>
+<span class="normal">81</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">UnmappedPropertyError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Raised when trying to execute queries using not mapped column names.</span>
 <span class="sd">    (i.e. passing a non-existing column to `search_params`</span>
 <span class="sd">    or `order_by` parameters when invoking `find()`)</span>
+<span class="sd">    Also raised when a name passed to `load` is not a relationship.</span>
 <span class="sd">    """</span>
 
     <span class="k">pass</span>
@@ -1442,8 +1817,8 @@ or <code>order_by</code> parameters when invoking <code>find()</code>)</p>
 
 
 
-<h3 id="sqlalchemy_bind_manager.exceptions.RepositoryNotFoundError" class="doc doc-heading">
-            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.RepositoryNotFoundError</span>
+<h3 id="sqlalchemy_bind_manager.exceptions.InvalidCursorError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.InvalidCursorError</span>
 
 
 </h3>
@@ -1453,8 +1828,9 @@ or <code>order_by</code> parameters when invoking <code>find()</code>)</p>
 
 
 
-        <p>Raised when trying to use a repository that has not been registered
-with the unit of work instance.</p>
+        <p>Raised when the cursor of <code>cursor_paginated_find()</code> is malformed, or was made
+for another query: another model, other filters or another order. No query
+runs. When cursors come from clients, it is an error of the client.</p>
 
 
 
@@ -1465,16 +1841,247 @@ with the unit of work instance.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">79</span>
-<span class="normal">80</span>
-<span class="normal">81</span>
-<span class="normal">82</span>
-<span class="normal">83</span>
-<span class="normal">84</span>
-<span class="normal">85</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">RepositoryNotFoundError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">84</span>
+<span class="normal">85</span>
+<span class="normal">86</span>
+<span class="normal">87</span>
+<span class="normal">88</span>
+<span class="normal">89</span>
+<span class="normal">90</span>
+<span class="normal">91</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">InvalidCursorError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Raised when trying to use a repository that has not been registered</span>
-<span class="sd">    with the unit of work instance.</span>
+<span class="sd">    Raised when the cursor of `cursor_paginated_find()` is malformed, or was made</span>
+<span class="sd">    for another query: another model, other filters or another order. No query</span>
+<span class="sd">    runs. When cursors come from clients, it is an error of the client.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.NoActiveTransactionError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.NoActiveTransactionError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when the session, a repository, a savepoint or <code>after_commit()</code> of a
+unit of work is used outside of a transaction.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 94</span>
+<span class="normal"> 95</span>
+<span class="normal"> 96</span>
+<span class="normal"> 97</span>
+<span class="normal"> 98</span>
+<span class="normal"> 99</span>
+<span class="normal">100</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">NoActiveTransactionError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when the session, a repository, a savepoint or `after_commit()` of a</span>
+<span class="sd">    unit of work is used outside of a transaction.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.TransactionAlreadyActiveError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.TransactionAlreadyActiveError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when a transaction is started on a unit of work that already has one active
+in the same task or thread.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">103</span>
+<span class="normal">104</span>
+<span class="normal">105</span>
+<span class="normal">106</span>
+<span class="normal">107</span>
+<span class="normal">108</span>
+<span class="normal">109</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">TransactionAlreadyActiveError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when a transaction is started on a unit of work that already has one active</span>
+<span class="sd">    in the same task or thread.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.ReadOnlyTransactionError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.ReadOnlyTransactionError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when a write is detected in a read-only transaction.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span>
+<span class="normal">115</span>
+<span class="normal">116</span>
+<span class="normal">117</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ReadOnlyTransactionError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when a write is detected in a read-only transaction.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.AfterCommitHookError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.AfterCommitHookError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when an after-commit hook fails. The transaction was committed and
+its data is saved, so the transaction must not be retried.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">120</span>
+<span class="normal">121</span>
+<span class="normal">122</span>
+<span class="normal">123</span>
+<span class="normal">124</span>
+<span class="normal">125</span>
+<span class="normal">126</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AfterCommitHookError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when an after-commit hook fails. The transaction was committed and</span>
+<span class="sd">    its data is saved, so the transaction must not be retried.</span>
+<span class="sd">    """</span>
+
+    <span class="k">pass</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="sqlalchemy_bind_manager.exceptions.ConcurrentSessionError" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">sqlalchemy_bind_manager.exceptions.ConcurrentSessionError</span>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Raised when two tasks or threads use the same transaction at the same time.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>sqlalchemy_bind_manager/exceptions.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">129</span>
+<span class="normal">130</span>
+<span class="normal">131</span>
+<span class="normal">132</span>
+<span class="normal">133</span>
+<span class="normal">134</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ConcurrentSessionError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Raised when two tasks or threads use the same transaction at the same time.</span>
 <span class="sd">    """</span>
 
     <span class="k">pass</span>

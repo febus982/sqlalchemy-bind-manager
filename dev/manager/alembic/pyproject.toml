@@ -1,0 +1,5 @@
+[tool.alembic]
+script_location = "%(here)s/migrations"
+prepend_sys_path = ["."]
+# Run env.py for every revision: it gives the bind names to script.py.mako
+revision_environment = true
