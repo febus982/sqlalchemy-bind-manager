@@ -27,11 +27,17 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, ClassVar, Generic, Self, TypeVar
 
-from sqlalchemy import Result, event
+from sqlalchemy import Connection, Result, event, select
+from sqlalchemy.exc import DBAPIError, PendingRollbackError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import ORMExecuteState, Session
+from sqlalchemy.orm import ORMExecuteState, Session, SessionTransaction
 
-from sqlalchemy_bind_manager._bind_manager import SQLAlchemyAsyncBind, SQLAlchemyBind
+from sqlalchemy_bind_manager._bind_manager import (
+    DATABASE_ERROR_KEY,
+    ROLLED_BACK_KEY,
+    SQLAlchemyAsyncBind,
+    SQLAlchemyBind,
+)
 from sqlalchemy_bind_manager._unit_of_work.guard import (
     NO_TRANSACTION_MESSAGE,
     OperationGuard,
@@ -123,6 +129,71 @@ def guard_statements(
             return result
 
     event.listen(session, "do_orm_execute", run_as_operation)
+
+
+_CONNECTION_KEY = "sqlalchemy_bind_manager.connection"
+
+
+def _track_connection(
+    session: Session, transaction: SessionTransaction, connection: Connection
+) -> None:
+    # Also runs for savepoints: starting one proves that the transaction works,
+    # but not that it is the one that the block started
+    connection.info.pop(DATABASE_ERROR_KEY, None)
+    if not transaction.nested:
+        connection.info.pop(ROLLED_BACK_KEY, None)
+    session.info[_CONNECTION_KEY] = connection
+
+
+def track_connection(session: Session) -> None:
+    """
+    Records the connection of the session, for `refuse_lost_transaction()`.
+
+    :param session: the session of the transaction, `session.sync_session`
+        for async sessions
+    """
+    event.listen(session, "after_begin", _track_connection)
+
+
+def refuse_lost_transaction(session: Session) -> None:
+    """
+    Raises if the database can't commit the transaction, because of an error that
+    the caller caught. PostgreSQL turns the commit of a failed transaction into a
+    rollback and reports no error. MySQL rolls back after a deadlock, and commits
+    only what follows.
+
+    The transaction is tested with a query, only if the database reported an error.
+    After a deadlock on MySQL, it raises without a query.
+
+    :param session: the session of the transaction, `session.sync_session`
+        for async sessions
+    :raises PendingRollbackError: if the transaction refuses the query
+    """
+    connection: Connection | None = session.info.get(_CONNECTION_KEY)
+    # After a failed flush, or without a connection, committing already raises
+    if (
+        connection is None
+        or not session.is_active
+        or connection.closed
+        or connection.invalidated
+    ):
+        return
+    if ROLLED_BACK_KEY in connection.info:
+        raise PendingRollbackError(
+            "The database rolled back the transaction because of a deadlock, and the "
+            "error was caught: nothing can be committed. A savepoint() can't recover "
+            "from a deadlock: let the error leave the transaction, and run it again."
+        )
+    if not connection.info.pop(DATABASE_ERROR_KEY, False):
+        return
+    try:
+        connection.execute(select(1))
+    except DBAPIError as error:
+        raise PendingRollbackError(
+            "An error of the database was caught, and it ended the transaction: "
+            "nothing can be committed. To continue after an error, run the call in "
+            "a savepoint() and catch the error outside it."
+        ) from error
 
 
 @dataclass

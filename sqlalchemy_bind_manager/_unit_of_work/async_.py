@@ -34,7 +34,9 @@ from sqlalchemy_bind_manager._unit_of_work.base import (
     cleanup_errors_as_notes,
     guard_statements,
     hook_errors,
+    refuse_lost_transaction,
     refuse_writes,
+    track_connection,
 )
 from sqlalchemy_bind_manager._unit_of_work.guard import OperationGuard
 
@@ -105,6 +107,8 @@ class AsyncUnitOfWork(
         :raises ConcurrentSessionError: if the block ends while another task or
             thread is running an operation: the transaction is rolled back
             once it finishes
+        :raises PendingRollbackError: if the block caught an error that ended the
+            transaction, and not outside a savepoint: nothing is committed
         :raises AfterCommitHookError: if a hook fails: the transaction is committed
         """
         guard = OperationGuard()
@@ -112,6 +116,7 @@ class AsyncUnitOfWork(
         async with _closing(session, lambda: not guard.in_use):
             await session.begin()
             guard_statements(session.sync_session, guard, _close_in_greenlet)
+            track_connection(session.sync_session)
             if read_only:
                 refuse_writes(session.sync_session)
             with self._activate(session, guard, read_only=read_only) as active:
@@ -120,6 +125,7 @@ class AsyncUnitOfWork(
                 # Raises if there are changes that were never flushed
                 await session.flush()
             else:
+                await session.run_sync(refuse_lost_transaction)
                 await session.commit()
         for hook in active._hooks:
             with hook_errors():
@@ -162,9 +168,10 @@ class AsyncUnitOfWork(
         inside the block. Models changed inside a savepoint that rolls back
         are expired.
 
-        The caller must catch the exception **outside** the block. Catching a
-        failed flush inside it leaves the savepoint rolled back, so the block
-        raises `PendingRollbackError` when it exits.
+        The caller must catch the exception **outside** the block. Catching an
+        error that ended the savepoint inside it, such as a failed flush, leaves
+        the savepoint rolled back, so the block raises `PendingRollbackError`
+        when it exits.
 
         Entering the block flushes the changes already pending. If that flush
         fails, the outer transaction is lost, even if the caller catches the
@@ -210,4 +217,5 @@ class AsyncUnitOfWork(
             async with _closing(session, guard.leave), savepoint:
                 # Leaving begin_nested() is not enough: after a swallowed flush
                 # error it exits cleanly although it rolled the savepoint back
+                await session.run_sync(refuse_lost_transaction)
                 await nested.commit()

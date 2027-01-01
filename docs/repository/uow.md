@@ -162,7 +162,7 @@ the event in an outbox table, in the same transaction as the data, and publish i
 ## Savepoints
 
 A failed write ends the transaction: the block raises `PendingRollbackError` when it exits, even if you catch the
-error. To recover from a failure and continue, run the call in a savepoint, and catch the error outside it:
+error. On databases such as PostgreSQL, so does any statement that fails, a query included. To recover from a failure and continue, run the call in a savepoint, and catch the error outside it:
 
 ```python
 async with uow.transaction() as active_uow:
@@ -173,6 +173,9 @@ async with uow.transaction() as active_uow:
     except IntegrityError:
         logger.warning("audit entry skipped")
 ```
+
+A savepoint can't recover from a deadlock on MySQL, which rolls back the whole transaction: the block raises
+`PendingRollbackError`. Let the error leave the block, and run the transaction again.
 
 Hooks registered inside a savepoint that rolls back are discarded with it.
 

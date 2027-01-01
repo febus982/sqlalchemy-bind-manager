@@ -683,8 +683,10 @@ with uow.transaction() as active_uow:
         ...  # `book` is committed at the end of the transaction
 ```
 
-Without the savepoint, a constraint error rolls back the whole transaction, and the block raises
-`PendingRollbackError` when it ends.
+Without the savepoint, a constraint error of `save()` rolls back the whole transaction, and the block raises
+`PendingRollbackError` when it ends. An error of a statement you run with `session.execute()` does the same on databases
+that end the transaction after an error, such as PostgreSQL. SQLite and MySQL keep the rest of the transaction, and commit
+it.
 
 Other errors can leave part of the work done, and the commit stores it without an error. For example,
 `delete_many([book, never_saved])` raises `InvalidRequestError` because `never_saved` is not in the database, but
