@@ -3,7 +3,7 @@ name = "sqlalchemy-bind-manager"
 dynamic = ["version"]
 description = "A manager to easily handle multiple SQLAlchemy configurations"
 authors = [{ name = "Federico Busetti", email = "729029+febus982@users.noreply.github.com" }]
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.11,<3.16"
 readme = "README.md"
 license = "MIT"
 keywords = [
@@ -26,6 +26,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Database",
     "Topic :: Database :: Front-Ends",
     "Topic :: Software Development :: Libraries :: Python Modules",
@@ -33,8 +34,11 @@ classifiers = [
 ]
 dependencies = [
     "pydantic>=2.1.1,<3",
-    "SQLAlchemy[asyncio, mypy]~=2.0.0",
+    "SQLAlchemy[asyncio]>=2.0.38,<3",
 ]
+
+[project.optional-dependencies]
+alembic = ["alembic>=1.10"]
 
 [project.urls]
 Homepage = "https://febus982.github.io/sqlalchemy-bind-manager"
@@ -42,7 +46,10 @@ Repository = "https://github.com/febus982/sqlalchemy-bind-manager"
 
 [dependency-groups]
 dev = [
+    "aiomysql>=0.2.0",
     "aiosqlite>=0.18.0",
+    "asyncpg>=0.30.0",
+    "cryptography>=44.0.0",
     "coverage>=6.5.0",
     "mike>=2.0.0",
     "mkdocs>=1.4.3",
@@ -51,14 +58,17 @@ dev = [
     "mkdocs-gen-files>=0.5.0",
     "mkdocs-material>=9.1.16",
     "mypy>=0.990",
-    "poetry-plugin-export",
+    "psycopg[binary]>=3.2.0",
     "pymdown-extensions>=10.0.1",
+    "pymysql>=1.1.0",
     "pytest>=9.0.3,<10",
     "pytest-asyncio>=0.20.3",
     "pytest-cov>=4.0.0",
     "pytest-factoryboy>=2.5.0",
+    "pytest-timeout>=2.3.0",
     "pytest-xdist>=3.0.2",
     "ruff>=0.0.263",
+    "testcontainers[mysql,postgres]>=4.9.0",
     "tox>=4.14.1,<5",
     "tox-uv>=1.26.0",
     "uv-dynamic-versioning>=0.8.2",
@@ -109,7 +119,12 @@ plugins = "pydantic.mypy"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 minversion = "6.0"
-addopts = "-n auto --cov-report=term-missing"
+# loadgroup: the tests of one database server run on one worker, which
+# starts the server's container once
+addopts = "-n auto --dist loadgroup --cov-report=term-missing"
+# A hang (e.g. closing an async connection outside its event loop) fails the
+# test instead of blocking the run. Includes starting a database container.
+timeout = 180
 testpaths = [
     "tests",
 ]
@@ -128,6 +143,11 @@ select = [
     "S",  # flake8-bandit
     "UP",  # pyupgrade
     "RUF",  # ruff-specific-rules
+    "C901",  # mccabe: complexity
+    "CPY001",  # flake8-copyright: missing copyright notice
+    "PLR0911",  # pylint: too many return statements
+    "PLR0912",  # pylint: too many branches
+    "PLR0915",  # pylint: too many statements
 ]
 # Ignoring rules problematic with formatter
 # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
@@ -151,4 +171,10 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
 "repository.py" = ["F401"]
-"tests/**/*.py" = ["S101"]  # Allow assert usage on tests
+"uow.py" = ["F401"]
+# Allow assert usage on tests. They aren't in the package: LICENSE covers them
+"tests/**/*.py" = ["S101", "CPY001"]
+
+[tool.ruff.lint.flake8-copyright]
+# The year of the first publication, so that it never needs an update
+notice-rgx = "Copyright \\(c\\) 2022 Federico Busetti"

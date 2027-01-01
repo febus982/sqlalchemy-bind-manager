@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy_bind_manager.exceptions import UnmappedPropertyError
 
 
-async def test_find(repository_class, model_class, sa_bind, sync_async_wrapper):
+async def test_find(repository_class, model_class, active_uow, sync_async_wrapper):
     model = model_class(
         name="Someone",
     )
@@ -13,7 +13,7 @@ async def test_find(repository_class, model_class, sa_bind, sync_async_wrapper):
     model3 = model_class(
         name="StillSomeoneElse",
     )
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     await sync_async_wrapper(repo.save_many({model, model2, model3}))
 
     results = await sync_async_wrapper(repo.find())
@@ -21,7 +21,7 @@ async def test_find(repository_class, model_class, sa_bind, sync_async_wrapper):
 
 
 async def test_find_filtered(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
     model = model_class(
         name="Someone",
@@ -32,7 +32,7 @@ async def test_find_filtered(
     model3 = model_class(
         name="StillSomeoneElse",
     )
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     await sync_async_wrapper(repo.save_many({model, model2, model3}))
 
     results = await sync_async_wrapper(repo.find(search_params={"name": "Someone"}))
@@ -40,21 +40,23 @@ async def test_find_filtered(
 
 
 async def test_find_filtered_fails_if_invalid_filter(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     with pytest.raises(UnmappedPropertyError):
         await sync_async_wrapper(repo.find(search_params={"somename": "Someone"}))
 
 
-async def test_find_ordered(repository_class, model_class, sa_bind, sync_async_wrapper):
+async def test_find_ordered(
+    repository_class, model_class, active_uow, sync_async_wrapper
+):
     model = model_class(
         name="Abbott",
     )
     model2 = model_class(
         name="Costello",
     )
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     await sync_async_wrapper(repo.save_many({model, model2}))
 
     results = await sync_async_wrapper(repo.find(order_by=("name",)))
@@ -71,9 +73,9 @@ async def test_find_ordered(repository_class, model_class, sa_bind, sync_async_w
 
 
 async def test_find_ordered_fails_if_invalid_column(
-    repository_class, model_class, sa_bind, sync_async_wrapper
+    repository_class, model_class, active_uow, sync_async_wrapper
 ):
-    repo = repository_class(bind=sa_bind, model_class=model_class)
+    repo = repository_class(uow=active_uow, model_class=model_class)
     with pytest.raises(UnmappedPropertyError):
         await repo.find(order_by=("unexisting",))
     with pytest.raises(UnmappedPropertyError):

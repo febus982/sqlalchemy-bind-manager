@@ -1,4 +1,4 @@
-#  Copyright (c) 2024 Federico Busetti <729029+febus982@users.noreply.github.com>
+#  Copyright (c) 2022 Federico Busetti <729029+febus982@users.noreply.github.com>
 #
 #  Permission is hereby granted, free of charge, to any person obtaining a
 #  copy of this software and associated documentation files (the "Software"),
@@ -19,17 +19,31 @@
 #  DEALINGS IN THE SOFTWARE.
 
 from ._repository import (
+    CursorCodec,
     CursorPageInfo,
     CursorPaginatedResult,
-    CursorReference,
+    CursorPosition,
+    LooseCursorCodec,
     PageInfo,
     PaginatedResult,
     SQLAlchemyAsyncRepository,
     SQLAlchemyAsyncRepositoryInterface,
     SQLAlchemyRepository,
     SQLAlchemyRepositoryInterface,
+    StrictCursorCodec,
 )
-from ._unit_of_work import (
-    AsyncUnitOfWork,
-    UnitOfWork,
-)
+
+__all__ = [
+    "CursorCodec",
+    "CursorPageInfo",
+    "CursorPaginatedResult",
+    "CursorPosition",
+    "LooseCursorCodec",
+    "PageInfo",
+    "PaginatedResult",
+    "SQLAlchemyAsyncRepository",
+    "SQLAlchemyAsyncRepositoryInterface",
+    "SQLAlchemyRepository",
+    "SQLAlchemyRepositoryInterface",
+    "StrictCursorCodec",
+]

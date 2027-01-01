@@ -1,21 +1,29 @@
-Using the session is the same as standard SQLAlchemy. The recommended approach
-is using the `get_session()` context manager, so you don't need to manage the
-session life cycle.
+`get_session()` returns a session that can be used exactly like a plain SQLAlchemy session, except that you have
+to begin the transaction explicitly. The recommendation, however, is to use a [unit of work](../repository/uow.md):
+it creates and closes the session for you, with typed repositories, read-only transactions and after-commit hooks.
+
+When you need a plain session, use the `get_session()` and `session.begin()` context managers, so you don't need to
+manage the session life cycle:
 
 ```python
 # Persist an object
-o = ImperativeModel()
-o.name = "John"
-with sa_manager.get_session() as session:
+o = MyModel(name="John")
+with sa_manager.get_session() as session, session.begin():
     session.add(o)
-    session.commit()
 
 # We can also get the `session_class` property of the bind,
 # but this is not recommended.
-with sa_manager.get_bind().session_class()() as session:
+with sa_manager.get_sync_bind().session_class() as session, session.begin():
     session.add(o)
-    session.commit()
 ```
+
+`session.begin()` commits when the block ends, and rolls back if it raises an exception.
+
+/// note | Why is `session.begin()` required?
+
+The bind manager sets `autobegin=False`, unless you provide a value in `session_options`. Using a session
+without beginning a transaction, also only to read, raises `InvalidRequestError`.
+///
 
 ## Note on multithreaded applications
 
@@ -39,8 +47,8 @@ session = sa_manager.get_session()
 ```python
 from db import session
 
-session.add(model)
-session.commit()
+with session.begin():
+    session.add(model)
 ```
 ///
 
@@ -58,10 +66,8 @@ sa_manager = SQLAlchemyBindManager(some_config)
 from db import sa_manager
 
 def do_something():
-    session = sa_manager.get_session()
-    session.add(model)
-    session.commit()
-    session.close()
+    with sa_manager.get_session() as session, session.begin():
+        session.add(model)
 
 do_something()
 ```
@@ -69,23 +75,6 @@ do_something()
 As long as the `session` variable has no global scope it will be safe.
 ///
 
-/// tip | Using the `get_session()` context manager is much easier
-
-///
-
-If you truly need to have a long-lived session in a variable with global scope,
-you'll need to use a scoped session like this:
-
-```python
-from sqlalchemy.orm import scoped_session
-
-session = scoped_session(sa_manager.get_bind().session_class())
-```
-
-Handling the life cycle of scoped sessions is not supported by this documentations.
-Please refer to [SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/contextual.html)
-about this.
-
-/// tip | The repository implementation will handle the session life cycle for you
-
-///
+To share a session between the functions of one operation, use a [unit of work](../repository/uow.md): each
+`transaction()` block has its own session, also when blocks run concurrently in different threads or tasks, and
+closes it when the block ends.

@@ -1,4 +1,4 @@
-#  Copyright (c) 2024 Federico Busetti <729029+febus982@users.noreply.github.com>
+#  Copyright (c) 2022 Federico Busetti <729029+febus982@users.noreply.github.com>
 #
 #  Permission is hereby granted, free of charge, to any person obtaining a
 #  copy of this software and associated documentation files (the "Software"),
@@ -29,9 +29,10 @@ class NotInitializedBindError(Exception):
 
 class UnsupportedBindError(Exception):
     """
-    Raised when the internal session handler is given an unsupported bind object.
+    Raised when a bind object is not of the required kind.
     Usually it happens when Async and Sync implementation are mixed up
-    (i.e. initializing an `AsyncUnitOfWork` instance with a Sync bind)
+    (i.e. initializing an `AsyncUnitOfWork` instance with a Sync bind,
+    or requesting an async bind using `get_sync_bind()`)
     """
 
     pass
@@ -40,6 +41,9 @@ class UnsupportedBindError(Exception):
 class InvalidConfigError(Exception):
     """
     Raised when a class is initialized with an invalid configuration and/or parameters.
+    Also raised when loading a relationship mapped as `lazy="dynamic"` or
+    `lazy="write_only"`, which can't be loaded with its model, or whose `info` has
+    an invalid `"bind_manager.load_strategy"`.
     """
 
     pass
@@ -71,15 +75,60 @@ class UnmappedPropertyError(Exception):
     Raised when trying to execute queries using not mapped column names.
     (i.e. passing a non-existing column to `search_params`
     or `order_by` parameters when invoking `find()`)
+    Also raised when a name passed to `load` is not a relationship.
     """
 
     pass
 
 
-class RepositoryNotFoundError(Exception):
+class InvalidCursorError(Exception):
     """
-    Raised when trying to use a repository that has not been registered
-    with the unit of work instance.
+    Raised when the cursor of `cursor_paginated_find()` is malformed, or was made
+    for another query: another model, other filters or another order. No query
+    runs. When cursors come from clients, it is an error of the client.
+    """
+
+    pass
+
+
+class NoActiveTransactionError(Exception):
+    """
+    Raised when the session, a repository, a savepoint or `after_commit()` of a
+    unit of work is used outside of a transaction.
+    """
+
+    pass
+
+
+class TransactionAlreadyActiveError(Exception):
+    """
+    Raised when a transaction is started on a unit of work that already has one active
+    in the same task or thread.
+    """
+
+    pass
+
+
+class ReadOnlyTransactionError(Exception):
+    """
+    Raised when a write is detected in a read-only transaction.
+    """
+
+    pass
+
+
+class AfterCommitHookError(Exception):
+    """
+    Raised when an after-commit hook fails. The transaction was committed and
+    its data is saved, so the transaction must not be retried.
+    """
+
+    pass
+
+
+class ConcurrentSessionError(Exception):
+    """
+    Raised when two tasks or threads use the same transaction at the same time.
     """
 
     pass

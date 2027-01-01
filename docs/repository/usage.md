@@ -1,135 +1,215 @@
-## Repository / Unit of work
+# Repository usage
 
-The `SQLAlchemyRepository` and `SQLAlchemyAsyncRepository` class can be used directly or by extending them.
+/// admonition | Version 1
+    type: note
 
-```python
-from sqlalchemy_bind_manager.repository import SQLAlchemyRepository
-
-
-class MyModel(declarative_base):
-    pass
-
-# Direct usage
-repo_instance = SQLAlchemyRepository(
-    sa_manager.get_bind(),
-    model_class=MyModel
-)
-
-# Child class usage (when you need to implement custom repository methods)
-class ModelRepository(SQLAlchemyRepository[MyModel]):
-    _model = MyModel
-    
-    def _some_custom_method_implemented(self):
-        ...
-
-repo_instance_2 = ModelRepository(sa_manager.get_bind())
-```
-
-The classes provide some common use methods:
-
-* `get`: Retrieve a model by identifier
-* `save`: Persist a model
-* `save_many`: Persist multiple models in a single transaction
-* `delete`: Delete a model
-* `find`: Search for a list of models (basically an adapter for SELECT queries)
-* `paginated_find`: Search for a list of models, with pagination support
-* `cursor_paginated_find`: Search for a list of models, with cursor based pagination support
-
-/// details | Typing and Interfaces
-    type: tip
-
-The repository classes are fully typed (as the rest of this package). The repositories
-implement interface classes that are available to allow better code decoupling
-and inversion of control patterns such as
-[dependency injection](https://en.wikipedia.org/wiki/Dependency_injection).
-
-```python
-from sqlalchemy_bind_manager.repository import SQLAlchemyRepositoryInterface, SQLAlchemyAsyncRepositoryInterface
-
-
-def some_function(repository: SQLAlchemyRepositoryInterface[MyModel]):
-    model = repository.get(123)
-    ...
-
-
-async def some_async_function(repository: SQLAlchemyAsyncRepositoryInterface[MyModel]):
-    model = await repository.get(123)
-    ...
-```
-
-Both repository and related interface are Protocols, accepting the model class as a typing argument. You can also
-extend the protocols with your custom methods.
-
-```python
-from typing import Protocol
-from sqlalchemy_bind_manager.repository import SQLAlchemyRepositoryInterface, SQLAlchemyRepository
-
-# SQLAlchemy model
-class MyModel:
-    ...
-
-class MyCustomRepositoryInterface(SQLAlchemyRepositoryInterface[MyModel], Protocol):
-    def some_custom_method(self, model: MyModel) -> MyModel:
-        ...
-
-class MyCustomRepository(SQLAlchemyRepository[MyModel]):
-    def some_custom_method(self, model: MyModel) -> MyModel:
-        return model
-```
+This page describes version 1, still in development. See the [migration guide](../migration-v1.md).
 ///
+
+A repository reads and writes the models of one class. `SQLAlchemyRepository` and `SQLAlchemyAsyncRepository` work
+the same way, with and without `await`.
+
+Use repositories through a [unit of work](uow.md), which decides where each transaction starts and ends:
+
+```python
+class AppUnitOfWork(AsyncUnitOfWork):
+    books = async_repository(BookModel)
+
+
+uow = AppUnitOfWork([sa_manager.get_async_bind()])
+
+async with uow.transaction() as active_uow:
+    book = await active_uow.books.get(1)
+```
+
+## Methods
+
+| Method | Does |
+|---|---|
+| `get(identifier)` | return the model with this primary key, or raise `ModelNotFoundError` |
+| `get_many(identifiers)` | return the models with these primary keys, skipping the ones that don't exist, in no guaranteed order |
+| `save(instance)` | store a model, and return it |
+| `save_many(instances)` | store several models, and return them in a list |
+| `delete(instance)` | delete a model |
+| `delete_many(instances)` | delete several models |
+| `find(search_params, order_by)` | return the models matching the filters, in the given order |
+| `stream_find(search_params, order_by, *, batch_size)` | yield the same models as `find()` in lists, without loading them all at once |
+| `paginated_find(search_params, order_by, items_per_page, page)` | return one page of results, with the page information |
+| `cursor_paginated_find(search_params, order_by, items_per_page, cursor, *, find_before_cursor, count_total)` | return the results after or before a cursor, with the cursors of the page, see [Cursor pages](#cursor-pages) |
+
+In a unit of work, repositories never begin, commit, roll back or close a transaction. The writes flush at once, so primary keys and
+column defaults are populated, and constraint errors are raised by the call. The reads write the
+pending changes of the transaction before they query, which is SQLAlchemy's autoflush, and `get()` is no exception.
+
+`get()` takes the value of the primary key. If the key is composite, it takes a tuple of values in the order of the key, or
+a dictionary by attribute name. `get_many()` takes a list of them:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    line = await active_uow.order_lines.get((1, 2))
+    lines = await active_uow.order_lines.get_many([(1, 2), {"order_id": 3, "line": 1}])
+```
+
+A model mapped to a view, a query or an outer join can have rows with a `NULL` in a composite key: use `None` for that
+value, as in `(2, None)`. Cursor pages include these rows too.
+
+An identifier that doesn't match the key raises SQLAlchemy's `InvalidRequestError`. With a composite key, `get_many()`
+needs a database that compares several columns at once, as SQLite, PostgreSQL, MySQL and MariaDB do, and SQL Server
+doesn't.
+
+The other methods support composite keys too.
+
+Filters are a dictionary of column names and values, and the order is a list of column names, each one optionally in a
+tuple with `"asc"` or `"desc"`:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    books = await active_uow.books.find(
+        search_params={"author_id": 1},
+        order_by=[("published", "desc"), "title"],
+    )
+```
+
+Define in the model how to load the relationships you always need, with `lazy="joined"` or `lazy="selectin"`. For the
+others, the methods that return models from a query accept `load=`, the names of the relationships to load with them:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    book = await active_uow.books.get(1, load=["author"])
+```
+
+The parameters after `*` in the table, and `load`, are keyword-only.
+
+Relationships that are not loaded can't be read after the transaction. In asynchronous code, reading them inside it
+needs an `await`. See [Relationships](relationships.md).
+
+`find()` loads all its results in memory. To read more than fits, use `stream_find()`, see
+[Read large results](streaming.md).
+
+### Cursor pages
+
+`cursor_paginated_find()` returns the page after a row, instead of a page number. The rows added or deleted in the
+meantime don't move the pages, and the last page is as fast as the first. The position of the row is a string, the cursor:
+
+```python
+async with uow.transaction(read_only=True) as active_uow:
+    page = await active_uow.books.cursor_paginated_find(order_by=["title"])
+
+    # The next page
+    end = page.page_info.end_cursor
+    page = await active_uow.books.cursor_paginated_find(order_by=["title"], cursor=end)
+
+    # Back to the first one
+    start = page.page_info.start_cursor
+    page = await active_uow.books.cursor_paginated_find(
+        order_by=["title"], cursor=start, find_before_cursor=True
+    )
+```
+
+`page_info.total_items` is `None`, because counting the models of all the pages is another query, much slower than the page
+in a large table. Ask for it if you need it, for example only on the first page:
+
+```python
+page = await active_uow.books.cursor_paginated_find(count_total=True)
+```
+
+The items are always in the order you ask for, also with `find_before_cursor=True`. `has_next_page` and
+`has_previous_page` tell when to stop. No row is skipped if the values of a column repeat, because the primary key is
+always added to the order, in the direction of the last column.
+
+A cursor belongs to its query. Repeat the same `search_params` and `order_by` in each call: the page size, the direction,
+`load` and `count_total` can change. Otherwise the call raises `InvalidCursorError` before any query runs, as it does for a malformed
+cursor. A changed filter is noticed if its value is a `None`, `bool`, `int`, `float`, `str`, `UUID`, `date`, `datetime`, `time`,
+`Decimal` or enum. For other types, only a changed name is. If the cursors come from the clients of an API, answer with a client error, such as HTTP 400.
+
+**Cursors are not secret.** Anyone can decode the values of the row they contain, and change them. A changed value can also
+be refused by the database, such as a number too large for the column, which raises an error of SQLAlchemy or of the driver:
+signed cursors prevent it. To sign or encrypt
+them, to change the filters between pages, or to order by a type they don't support, such as `float`, see
+[Change how cursors are encoded](custom.md#change-how-cursors-are-encoded).
+
+**On MySQL and MariaDB, native `ENUM` columns are sorted by position**, the order of the values in the definition of the
+column. Pages follow it, but get slower the further they are, because the database reads the index from its start.
+If the values of the column are reordered, or one is added before others, the cursors issued before mark another position.
+`Enum(..., native_enum=False)` in the model avoids both, and sorts by text. `SET` columns are refused with
+`InvalidConfigError`.
+
+**Order cursor pages by columns that can't be `NULL`.** Nullable columns work, and no rows are skipped, but:
+
+* **The position of the `NULL` rows depends on the database.** In ascending order, they come first on SQLite, MySQL and
+  MariaDB, and last on PostgreSQL. In descending order, it's the opposite. `find()` orders them the same way.
+* **Some pages are slower.** When the `NULL` rows are still to come, in either direction, the database can't go straight
+  to the cursor's position in the index. On a database the library doesn't know, it sorts the rows on every page.
+
+For any column, create an index on the `order_by` columns followed by the primary key, such as `(created_at, id)`. Without
+it, the database sorts the rows on every page. Columns in different directions, such as
+`[("created_at", "desc"), "title"]`, need an index with the same directions, and on MySQL they are slower even with it.
 
 ### Maximum query limit
 
-Repositories have a maximum limit for paginated queries defaulting to 50 to
-avoid pulling pages with too many items by mistake. You can override this limit
-by overriding the `_max_query_limit` repository property. E.g.:
+Paginated queries return at most 50 items per page, to avoid loading large pages by mistake. A larger `items_per_page` is
+reduced to the limit, and `page_info.items_per_page` is the size used. Override `_max_query_limit` in a
+[custom repository](custom.md) to change it:
 
 ```python
-class ModelRepository(SQLAlchemyRepository[MyModel]):
-    _model = MyModel
-    _max_query_limit: int = 2000
+class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
+    _model = BookModel
+    _max_query_limit = 2000
 ```
 
-The query limit does not apply to the non paginated `find()`
+`items_per_page` is still 50 by default: pass it to read larger pages.
 
-## Session lifecycle in repositories
+The limit does not apply to `find()` and `stream_find()`, which are not paginated.
 
-[SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/session_basics.html#when-do-i-construct-a-session-when-do-i-commit-it-and-when-do-i-close-it)
-recommends we create `Session` object at the beginning of a logical operation where
-database access is potentially anticipated.
+## Repositories built with a bind
 
-Doing this too soon might cause unexpected effects, like unexpected updates being committed,
-if the initialised session is shared among different repositories.
+A repository can also be built with a bind, without a unit of work. Each call of a public method is then a complete
+transaction, committed before it returns:
 
-A `Repository` represents a generic interface to persist data object to a storage, not necessarily
-using SQLAlchemy. It makes sense that the lifecycle of a `Session` follows the one of the Repository
-(The assumption is: if we create a Repository, we're going to do a DB operation,
-otherwise we wouldn't need one).
+```python
+books = SQLAlchemyAsyncRepository(model_class=BookModel, bind=sa_manager.get_async_bind())
 
-Each Repository instance create an internal scoped session. The session gets
-automatically closed when the Repository instance is not referenced by any variable (and the
-garbage collector cleans it up)
+book = await books.get(1)  # a transaction, committed
+book.title = "New title"
+await books.save(book)  # another transaction, committed
+```
 
-In this way we ensure the `Session` we use is isolated, and the same for all the operations we do with the
-same Repository. 
+This is a shortcut, for scripts or code where each call stands alone. Compared with a unit of work:
 
-This approach has a consequence: We can't use SQLAlchemy lazy loading, so we'll need to make sure relationship are always loaded eagerly,
-using either approach:
-* Setup your model/table relationships to always use always eager loading
-* Implement ad-hoc methods to deal with relationships as necessary
+| | Unit of work | Repository built with a bind |
+|---|---|---|
+| A transaction is | the `transaction()` block | each call |
+| Several calls, or several repositories, commit together | yes | no: if the second call fails, the first stays committed |
+| Read-only transactions | `transaction(read_only=True)` | no: reads commit too |
+| After-commit hooks, savepoints, `use_session()` | yes | no |
+| Tests without a database | [`FakeUnitOfWork`](../testing.md) | a mock of the repository |
 
-Note that `AsyncSession` has [the same limitation on lazy loading](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#asyncio-orm-avoid-lazyloads),
-even when keeping the session opened, so it makes sense that the two Repository implementations behave consistently.
+`stream_find()` is the exception: its transaction lasts until the loop ends, and its models belong to it. Read
+[Streams with a bind](streaming.md#repositories-built-with-a-bind) before using it.
 
-/// details | Lazy loading using `AsyncAttrs`
+Prefer a unit of work, even for code that uses only one repository: adding a second repository, a read-only block or
+a transaction that spans two calls doesn't change how the code receives it.
 
-SQLAlchemy has recently added the `AsyncAttrs` model class mixin to allow lazy loading model attributes 
-with `AsyncSession`, however having to `await` a model property introduce a coupling between the
-application logic and the storage layer.
+Calling a repository built with a bind inside a unit of work block opens a second, independent transaction. Inside a
+block, use the repositories of `active_uow`.
 
-This would mean the application logic has to know about the storage layer and make a distinction
-between sync and async models. This doesn't feel right, at least for now,
-therefore it's not enabled by default.
+Models returned by the other methods of a repository built with a bind are detached: their loaded attributes stay
+readable, but relationships that were not loaded raise when read. [Name them in `load=`](relationships.md).
 
-If you want to attempt lazy loading refer to [SQLAlchemy documentation](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#synopsis-orm)
-///    
+## Typing and interfaces
+
+The repositories are fully typed. `SQLAlchemyRepositoryInterface` and `SQLAlchemyAsyncRepositoryInterface` are
+protocols with their methods, for code that should not depend on the implementation:
+
+```python
+from sqlalchemy_bind_manager.repository import SQLAlchemyAsyncRepositoryInterface
+
+
+async def publish(books: SQLAlchemyAsyncRepositoryInterface[BookModel], book_id: int) -> None:
+    book = await books.get(book_id)
+    book.published = True
+    await books.save(book)
+```
+
+To pass only the repositories a function uses, typed with a protocol, see
+[Depend on the repositories you use](dependency_injection.md).
