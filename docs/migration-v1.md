@@ -181,9 +181,12 @@ The module containing the mapping must be imported before the models are used in
 remove it as unused: mark it, for example with `# noqa: F401`.
 
 **Decide** if you keep a function that maps the models. By default, move its content to module level, also when it is long: most of the
-change is indentation, so put it in a commit of its own, and review it without whitespace. A unit of work needs it, because
+change is indentation, so review it without whitespace. A unit of work needs it, because
 `books = repository(BookModel)` raises `InvalidModelError` if the model isn't mapped when the class is defined, which is when its module is
-imported.
+imported. Import the mapping in the package of your repositories or of your unit of work, so that it always runs first.
+
+To have that change in a commit of its own, keep the function for now, with your registry, and call it once at the end of its module. Remove the
+function in the next commit.
 
 If you stop after part 1, you can keep the function instead. Use your registry in it, and make sure that it runs only once in each process. Decorate it with [`functools.cache`](https://docs.python.org/3/library/functools.html#functools.cache),
 so that calling it again has no effect:
@@ -921,12 +924,14 @@ class BooksUnitOfWork(Protocol):
 ```
 
 Your unit of work class satisfies both. With asynchronous engines, use `AbstractAsyncContextManager`. Add `savepoint()` to the active one if the
-domain needs it. See [Depend on the repositories you use](repository/dependency_injection.md).
+domain needs it, with the type `AbstractContextManager[object]`. Type checkers don't compare the providers of a container with the protocols. To
+check your unit of work, assign it once with the type of the protocol, for example in a test. See [Depend on the repositories you use](repository/dependency_injection.md).
 
 #### Tests
 
 A mock or a fake unit of work must now yield an object with the repositories. One that yields a session or `None` breaks every service, because
-they use `active_uow`. Two ways to fix it:
+they use `active_uow`. To find those written by hand, search your tests for `yield` without a value: `grep -rnE -B 8 'yield *(None)?$' tests`. Two
+ways to fix it:
 
 * Replace it with `FakeUnitOfWork` from `sqlalchemy_bind_manager.testing`, which builds a fake from your unit of work class, without a
   database and without patching. See [Testing](testing.md).
@@ -957,7 +962,9 @@ books = BookRepository(uow=active_uow)
 
 These changes of behaviour can also affect the units of work you already have: writes in a read-only transaction now raise, one
 transaction can't be used by two tasks at the same time, and constraint errors are raised by the call. Each `save()` is written at once, so a row
-must be saved after the rows that its foreign keys point to. SQLite doesn't find a wrong order, unless you enable its foreign keys. Read
+must be saved after the rows that its foreign keys point to. SQLite doesn't find a wrong order, unless you enable its foreign keys. For the same
+reason, reading a column computed by the database on update, such as `onupdate=func.now()`, after `save()` can raise `MissingGreenlet`: see
+[how to load it](repository/uow.md#columns-computed-by-the-database-on-update). Read
 [What behaves differently](#what-behaves-differently) now if you have units of work.
 
 **Check.** The search finds no v0 form of the table, and the type checker reports no error.
@@ -1031,11 +1038,13 @@ done. The default is wrong only when the code shows one of these:
 | a write that must stay when a later one fails, such as a log of attempts or a payment already taken | one block rolls back both | use one block for each commit, as v0, and ask the owner |
 | a write, then a call to another service, then another write | the order of the three can matter | keep two blocks, in the same order as v0 |
 | an email, a message or a task sent after a write | it could be sent before the commit | send it after the block, or with `active_uow.after_commit()`, which an `AsyncUnitOfWork` accepts as a plain or an `async` function |
+| an error raised on purpose after a write that must stay, such as a log of the failure | the error rolls back the write | raise the error after the block |
 | `SELECT ... FOR UPDATE`, or a value computed from what was just read, such as a balance | somebody can change the row between the two blocks | read and write in one block |
 | reads that must see the same state of the database | another commit can happen between two blocks | read in one block |
 
-A loop that commits after each item, such as a job that updates every user, is also intentional: keep one block for each item. List the writes
-that you put together, so that the owner of the code can confirm them.
+A loop that commits after each item, such as a job that updates every user, is also intentional: keep one block for each item. If
+the loop uses values read before it started, as in v0, read them again in the block of the item, when another task can change them. List the
+writes that you put together, so that the owner of the code can confirm them.
 
 **Check.** For each service, you know its blocks, and which calls of v0 are now in the same transaction.
 
@@ -1097,7 +1106,8 @@ async def checkout(book_id: int, uow: Annotated[AppUnitOfWork, Depends(get_uow)]
 
 The dependency returns the unit of work, and doesn't open the transaction: the service does.
 
-A unit of work class that overrides `transaction()`, for example to translate errors, can stay a class of its own, used by the services that need it.
+A unit of work class that overrides `transaction()`, for example to translate errors, can stay a class of its own, used by the services that need it. The same is true for a group of repositories
+that only one service uses, if their names would collide with the others.
 
 **Change** then each service. It receives the unit of work, opens the transaction, and uses the repositories of `active_uow`:
 
@@ -1195,7 +1205,8 @@ grep -rnE --include='*.py' -A 30 '\.transaction\(' src
 **Decide.** For the rows without an error, take the third column only if you are sure of what the code intends. Otherwise ask its owner.
 
 **Check.** Every row was compared with every block. For each row without an error that applied, add a test that fails if the block is wrong, with
-a real database: mocks can't reproduce it.
+a real database: mocks can't reproduce it. If that database is SQLite and the block uses a savepoint, [configure its driver](#savepoints-with-sqlite)
+first.
 
 ### Checkpoint B
 
@@ -1307,3 +1318,21 @@ Other errors can leave part of the work done, and the commit stores it without a
 `book` is already marked as deleted. If you catch the error without a savepoint, the commit deletes `book`.
 
 `ModelNotFoundError` doesn't need a savepoint, because its query succeeded and found nothing.
+
+#### Savepoints with SQLite
+
+By default, the SQLite drivers of Python begin a transaction only at the first write. A savepoint opened before it is committed by itself when it
+ends, and isn't rolled back with the transaction. Tests of correct code can then fail on SQLite, and pass on your real database. Let SQLAlchemy
+begin the transactions, before you use the engine:
+
+```python
+engine = sa_manager.get_sync_bind().engine  # get_async_bind().engine.sync_engine if it's asynchronous
+
+@event.listens_for(engine, "connect")
+def disable_driver_transactions(dbapi_connection, connection_record):
+    dbapi_connection.isolation_level = None
+
+@event.listens_for(engine, "begin")
+def begin(connection):
+    connection.exec_driver_sql("BEGIN")
+```

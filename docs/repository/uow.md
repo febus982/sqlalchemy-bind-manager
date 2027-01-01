@@ -182,7 +182,7 @@ Hooks registered inside a savepoint that rolls back are discarded with it.
 /// warning | SQLite with `pysqlite` and `aiosqlite`
 
 By default these drivers don't send `BEGIN` until the first write, so a savepoint opened before any write is not
-rolled back with the transaction. Write first, or see
+rolled back with the transaction. Write first, or [let SQLAlchemy begin the transactions](../migration-v1.md#savepoints-with-sqlite). See also
 [SQLAlchemy's notes on SQLite transactions](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#sqlite-transactions).
 ///
 

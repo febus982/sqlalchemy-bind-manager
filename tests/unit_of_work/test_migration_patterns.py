@@ -5,9 +5,10 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Self
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import event, update
 from sqlalchemy.exc import IntegrityError
 
+from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
 from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyRepository,
@@ -188,3 +189,62 @@ async def test_bulk_update_changes_the_loaded_models(
             )
 
         assert model.name == "new"
+
+
+@pytest.mark.parametrize("configured", [True, False])
+@pytest.mark.parametrize("is_async", [True, False])
+async def test_savepoint_before_the_first_write_on_sqlite(
+    tmp_path,
+    model_class,
+    is_async,
+    configured,
+    sync_async_wrapper,
+    sync_async_cm_wrapper,
+):
+    driver = "sqlite+aiosqlite" if is_async else "sqlite"
+    sa_manager = SQLAlchemyBindManager(
+        SQLAlchemyConfig(
+            engine_url=f"{driver}:///{tmp_path / 'test.db'}", async_engine=is_async
+        )
+    )
+    if is_async:
+        bind = sa_manager.get_async_bind()
+        engine = bind.engine.sync_engine
+    else:
+        bind = sa_manager.get_sync_bind()
+        engine = bind.engine
+
+    if configured:
+
+        @event.listens_for(engine, "connect")
+        def disable_driver_transactions(dbapi_connection, connection_record):
+            dbapi_connection.isolation_level = None
+
+        @event.listens_for(engine, "begin")
+        def begin(connection):
+            connection.exec_driver_sql("BEGIN")
+
+    if is_async:
+        async with bind.engine.begin() as connection:
+            await connection.run_sync(model_class.metadata.create_all)
+        uow = AsyncUnitOfWork([bind])
+        repo = SQLAlchemyAsyncRepository(bind=bind, model_class=model_class)
+    else:
+        model_class.metadata.create_all(engine)
+        uow = UnitOfWork([bind])
+        repo = SQLAlchemyRepository(bind=bind, model_class=model_class)
+
+    async with sa_manager:
+        with pytest.raises(RuntimeError):
+            async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+                async with sync_async_cm_wrapper(active_uow.savepoint()):
+                    async with sync_async_cm_wrapper(
+                        active_uow.use_session()
+                    ) as session:
+                        session.add(model_class(model_id=1, name="inside"))
+                        await sync_async_wrapper(session.flush())
+                raise RuntimeError
+
+        # Without the configuration, the savepoint committed by itself
+        stored = await sync_async_wrapper(repo.find())
+        assert len(stored) == (0 if configured else 1)
