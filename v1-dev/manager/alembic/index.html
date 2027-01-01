@@ -1452,7 +1452,8 @@ neither used nor closed, so you can run migrations from your application, for ex
 <ul>
 <li>Event listeners you registered on your engines, for example to set a schema or a password when
   connecting, are not on these engines. Configure them with <code>engine_options</code> instead, for example
-  <code>connect_args</code>, or with the <code>creator</code> and <code>pool</code> options.</li>
+  <code>connect_args</code>, or with the <code>creator</code> and <code>pool</code> options. A listener that you need can be registered in
+  <code>env.py</code> on the <code>Engine</code> class of SQLAlchemy, instead of on one engine.</li>
 <li>An in-memory SQLite database exists only in your engine's connection, so <code>run_migrations()</code> uses
   your engine for it, and doesn't dispose it. If your manager also has asynchronous binds, and you
   run migrations from asynchronous code, they run in another thread: give the in-memory database

@@ -493,6 +493,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#dependency-injector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        dependency-injector
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#without-a-context-manager" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1319,6 +1330,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#dependency-injector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        dependency-injector
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#without-a-context-manager" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1522,6 +1544,57 @@ for example in tests.</p>
 
 <span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span><span class="n">lifespan</span><span class="o">=</span><span class="n">lifespan</span><span class="p">)</span>
 </code></pre></div>
+<h3 id="dependency-injector">dependency-injector</h3>
+<p>Declare the manager as a <code>Singleton</code>, and enter it in a separate
+<a href="https://python-dependency-injector.ets-labs.org/providers/resource.html"><code>Resource</code></a>:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">asynccontextmanager</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">dependency_injector.containers</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeclarativeContainer</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dependency_injector.providers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Object</span><span class="p">,</span> <span class="n">Resource</span><span class="p">,</span> <span class="n">Singleton</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyBindManager</span><span class="p">,</span> <span class="n">SQLAlchemyConfig</span>
+
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">open_bind_manager</span><span class="p">(</span><span class="n">manager</span><span class="p">:</span> <span class="n">SQLAlchemyBindManager</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">manager</span><span class="p">:</span>
+        <span class="k">yield</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Container</span><span class="p">(</span><span class="n">DeclarativeContainer</span><span class="p">):</span>
+    <span class="n">bind_manager</span> <span class="o">=</span> <span class="n">Singleton</span><span class="p">(</span>
+        <span class="n">SQLAlchemyBindManager</span><span class="p">,</span>
+        <span class="n">config</span><span class="o">=</span><span class="n">Object</span><span class="p">(</span>
+            <span class="n">SQLAlchemyConfig</span><span class="p">(</span>
+                <span class="n">engine_url</span><span class="o">=</span><span class="s2">"postgresql+asyncpg://scott:tiger@localhost/test"</span><span class="p">,</span>
+                <span class="n">async_engine</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">database_connections</span> <span class="o">=</span> <span class="n">Resource</span><span class="p">(</span><span class="n">open_bind_manager</span><span class="p">,</span> <span class="n">bind_manager</span><span class="p">)</span>
+
+
+<span class="n">container</span> <span class="o">=</span> <span class="n">Container</span><span class="p">()</span>
+
+
+<span class="nd">@asynccontextmanager</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lifespan</span><span class="p">(</span><span class="n">app</span><span class="p">:</span> <span class="n">FastAPI</span><span class="p">):</span>
+    <span class="c1"># Awaitable because the container has an asynchronous resource.</span>
+    <span class="c1"># Type checkers can't know it: they need a `# type: ignore` here.</span>
+    <span class="k">await</span> <span class="n">container</span><span class="o">.</span><span class="n">init_resources</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">await</span> <span class="n">container</span><span class="o">.</span><span class="n">shutdown_resources</span><span class="p">()</span>
+
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span><span class="n">lifespan</span><span class="o">=</span><span class="n">lifespan</span><span class="p">)</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Don't make the manager itself an asynchronous resource</p>
+<p><code>dependency-injector</code> gives a <code>Future</code> to everything that depends on an asynchronous resource, so your
+repositories and units of work could not be created by synchronous code.</p>
+</div>
 <h3 id="without-a-context-manager">Without a context manager</h3>
 <p>If the application never enters the manager, the engines are still disposed when:</p>
 <ul>

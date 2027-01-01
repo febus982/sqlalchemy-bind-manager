@@ -1512,6 +1512,13 @@ repositories              queries and model mapping              the same block
 that sets <code>_model</code>, see <a href="../custom/">Custom repositories</a>. Its synchronous mirror is <code>repository()</code>.</p>
 <p>The unit of work you create holds only the bind, and has no session. Create it once, in a module or in your
 dependency injection container, and share it between threads and asyncio tasks.</p>
+<div class="admonition warning">
+<p class="admonition-title">Don't add attributes to the class</p>
+<p>Declare only repositories on your class. The object is shared, so every transaction would see the value of any other attribute: data of one
+request could reach another. Keep that data in the code that opens the transaction, and use <a href="#after-commit-hooks">after-commit hooks</a>
+for what must happen once it is saved.</p>
+<p>Overriding <code>transaction()</code> is fine, for example to translate the errors of the database.</p>
+</div>
 <div class="admonition note">
 <p class="admonition-title">One bind for each unit of work</p>
 <p>The constructor takes a list with exactly one bind. Writing to several databases atomically needs two-phase commit,
@@ -1627,7 +1634,7 @@ error. On databases such as PostgreSQL, so does any statement that fails, a quer
 <div class="admonition warning">
 <p class="admonition-title">SQLite with <code>pysqlite</code> and <code>aiosqlite</code></p>
 <p>By default these drivers don't send <code>BEGIN</code> until the first write, so a savepoint opened before any write is not
-rolled back with the transaction. Write first, or see
+rolled back with the transaction. Write first, or <a href="../../migration-v1/#savepoints-with-sqlite">let SQLAlchemy begin the transactions</a>. See also
 <a href="https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#sqlite-transactions">SQLAlchemy's notes on SQLite transactions</a>.</p>
 </div>
 <h2 id="run-your-own-sql">Run your own SQL</h2>
