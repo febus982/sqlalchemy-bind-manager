@@ -1064,7 +1064,8 @@ writes that you put together, so that the owner of the code can confirm them.
 session, so threads and asyncio tasks can share it.
 
 If your class keeps data of one transaction in an attribute, such as a list of events, all the transactions would now share it: one request would
-see the events of another. Create that data for each transaction, in [an override of `transaction()`](#a-class-that-overrides-transaction):
+see the events of another. To publish something after the commit, use `active_uow.after_commit()`: each transaction has its own hooks.
+Otherwise, create the data for each transaction, in [an override of `transaction()`](#a-class-that-overrides-transaction):
 
 ```python
 @asynccontextmanager
