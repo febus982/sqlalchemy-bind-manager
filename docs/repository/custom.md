@@ -209,6 +209,9 @@ In a unit of work, that is the transaction of the block. A [repository built wit
 runs each call of a public method in a transaction of its own, so `rename()` commits once, or rolls back both calls
 if one fails.
 
+Don't keep a value in `self`, such as a cache. With a bind, each call runs on a copy of the repository, so the attributes it sets are lost. In a
+unit of work, the repository lasts for one transaction.
+
 To support both, the methods must match the kind of repository:
 
 * Every public method of an async repository must be async, a coroutine or an async generator. Every public method of

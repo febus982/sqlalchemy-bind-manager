@@ -174,6 +174,62 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 ```
 
+### dependency-injector
+
+Declare the manager as a `Singleton`, and enter it in a separate
+[`Resource`](https://python-dependency-injector.ets-labs.org/providers/resource.html):
+
+```python
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from dependency_injector.containers import DeclarativeContainer
+from dependency_injector.providers import Object, Resource, Singleton
+from fastapi import FastAPI
+from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
+
+
+async def open_bind_manager(manager: SQLAlchemyBindManager) -> AsyncIterator[None]:
+    async with manager:
+        yield
+
+
+class Container(DeclarativeContainer):
+    bind_manager = Singleton(
+        SQLAlchemyBindManager,
+        config=Object(
+            SQLAlchemyConfig(
+                engine_url="postgresql+asyncpg://scott:tiger@localhost/test",
+                async_engine=True,
+            )
+        ),
+    )
+    database_connections = Resource(open_bind_manager, bind_manager)
+
+
+container = Container()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Awaitable because the container has an asynchronous resource.
+    # Type checkers can't know it: they need a `# type: ignore` here.
+    await container.init_resources()
+    try:
+        yield
+    finally:
+        await container.shutdown_resources()
+
+
+app = FastAPI(lifespan=lifespan)
+```
+
+/// warning | Don't make the manager itself an asynchronous resource
+
+`dependency-injector` gives a `Future` to everything that depends on an asynchronous resource, so your
+repositories and units of work could not be created by synchronous code.
+///
+
 ### Without a context manager
 
 If the application never enters the manager, the engines are still disposed when:

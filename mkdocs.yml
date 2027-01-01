@@ -85,3 +85,4 @@ markdown_extensions:
   - pymdownx.blocks.details
   - pymdownx.snippets
   - pymdownx.superfences
+  - pymdownx.tasklist

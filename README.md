@@ -47,6 +47,10 @@ pip install "sqlalchemy-bind-manager[alembic]"
 
 The complete documentation can be found [here](https://febus982.github.io/sqlalchemy-bind-manager)
 
+To upgrade an application from v0, follow the
+[migration guide](https://febus982.github.io/sqlalchemy-bind-manager/stable/migration-v1/). It is written for people and
+for coding agents.
+
 ## SQLAlchemy manager
 
 Declare your models with SQLAlchemy, and initialise the manager providing an instance of `SQLAlchemyConfig`:

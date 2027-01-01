@@ -52,6 +52,15 @@ that sets `_model`, see [Custom repositories](custom.md). Its synchronous mirror
 The unit of work you create holds only the bind, and has no session. Create it once, in a module or in your
 dependency injection container, and share it between threads and asyncio tasks.
 
+/// warning | Don't add attributes to the class
+
+Declare only repositories on your class. The object is shared, so every transaction would see the value of any other attribute: data of one
+request could reach another. Keep that data in the code that opens the transaction, and use [after-commit hooks](#after-commit-hooks)
+for what must happen once it is saved.
+
+Overriding `transaction()` is fine, for example to translate the errors of the database.
+///
+
 /// note | One bind for each unit of work
 
 The constructor takes a list with exactly one bind. Writing to several databases atomically needs two-phase commit,
@@ -182,7 +191,7 @@ Hooks registered inside a savepoint that rolls back are discarded with it.
 /// warning | SQLite with `pysqlite` and `aiosqlite`
 
 By default these drivers don't send `BEGIN` until the first write, so a savepoint opened before any write is not
-rolled back with the transaction. Write first, or see
+rolled back with the transaction. Write first, or [let SQLAlchemy begin the transactions](../migration-v1.md#savepoints-with-sqlite). See also
 [SQLAlchemy's notes on SQLite transactions](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#sqlite-transactions).
 ///
 

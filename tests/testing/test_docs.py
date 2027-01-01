@@ -2,8 +2,10 @@
 
 # Modules, not their tests: pytest would collect imported test functions here
 from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
+from sqlalchemy_bind_manager.repository import SQLAlchemyAsyncRepository
 from tests.type_checks import (
     dependency_injection,
+    migration_docs,
     relationship_docs,
     streaming_docs,
     testing_docs,
@@ -66,3 +68,52 @@ async def test_cursor_page_examples(tmp_path):
             await connection.run_sync(user_guide_docs.Base.metadata.create_all)
         pages = await user_guide_docs.read_cursor_pages(sa_manager)
     assert pages == [["a", "b"], ["b"], ["a", "b"], ["a", "b", "b"], ["b", "b"]]
+
+
+async def test_migration_guide_examples():
+    await migration_docs.test_checkout()
+    await migration_docs.test_method_with_a_mocked_session()
+
+    config = SQLAlchemyConfig(engine_url="sqlite://")
+    with SQLAlchemyBindManager(config) as sa_manager:
+        bind = sa_manager.get_sync_bind()
+        migration_docs.Base.metadata.create_all(bind.engine)
+        done = migration_docs.run_examples(sa_manager)
+
+    assert done == {
+        "added": True,
+        "added_again": False,
+        "after": [2],
+        "translated": True,
+        "title": "new",
+        "orders": 2,
+        "clock": True,
+        "deleted": 3,
+        "count": 0,
+    }
+
+
+async def test_migration_guide_checkout_before_and_after(tmp_path):
+    config = SQLAlchemyConfig(
+        engine_url=f"sqlite+aiosqlite:///{tmp_path}/checkout.db", async_engine=True
+    )
+    async with SQLAlchemyBindManager(config) as sa_manager:
+        bind = sa_manager.get_async_bind()
+        async with bind.engine.begin() as connection:
+            await connection.run_sync(migration_docs.Base.metadata.create_all)
+        uow = migration_docs.AsyncAppUnitOfWork([bind])
+        async with uow.transaction() as active_uow:
+            await active_uow.books.save(migration_docs.BookModel(id=1))
+
+        before = migration_docs.RepositoriesCheckoutService(
+            SQLAlchemyAsyncRepository(bind=bind, model_class=migration_docs.BookModel),
+            SQLAlchemyAsyncRepository(bind=bind, model_class=migration_docs.OrderModel),
+        )
+        after = migration_docs.CheckoutService(uow)
+        async for book in migration_docs.AsyncBookRepository(
+            bind=bind
+        ).iterate_available():
+            assert book.id == 1
+        orders = [await before.checkout(1), await after.checkout(1)]
+
+    assert [order.book_id for order in orders] == [1, 1]
