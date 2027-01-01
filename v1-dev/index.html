@@ -1292,10 +1292,11 @@
 
 <h1 id="sqlalchemy-bind-manager">SQLAlchemy bind manager</h1>
 <blockquote>
-<p><strong>🚧 Version 1 is in development.</strong> Bugs in v0 are no longer being fixed. All work now goes into v1,
-which brings a redesigned unit of work and includes breaking changes. Read the
-<a href="https://github.com/febus982/sqlalchemy-bind-manager/blob/main/docs/designs/v1-redesign.md">design document</a>
-or follow the <a href="https://github.com/febus982/sqlalchemy-bind-manager/issues?q=label%3Av1-redesign">progress</a>. Stay tuned!</p>
+<p><strong>🧪 Version 1 is in beta.</strong> It brings a redesigned unit of work and includes breaking changes. Try it, and
+<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues">report any problem</a>. To upgrade from v0, follow the
+<a href="https://febus982.github.io/sqlalchemy-bind-manager/dev/migration-v1/">migration guide</a>.</p>
+<p>This page describes v1. The latest stable release is still <a href="https://github.com/febus982/sqlalchemy-bind-manager/tree/v0.15.0">v0.15</a>,
+whose bugs are no longer being fixed.</p>
 </blockquote>
 <p><img alt="Static Badge" src="https://img.shields.io/badge/Python-3.11_%7C_3.12_%7C_3.13_%7C_3.14_%7C_3.15-blue?logo=python&amp;logoColor=white" />
 <a href="https://pypi.org/project/sqlalchemy-bind-manager/"><img alt="Stable Version" src="https://img.shields.io/pypi/v/sqlalchemy-bind-manager?color=blue" /></a>
@@ -1314,10 +1315,11 @@ without depending on frameworks.</p>
 <li>A typed unit of work, with repositories for model retrieval and persistence</li>
 </ul>
 <h2 id="installation">Installation</h2>
-<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>sqlalchemy-bind-manager
+<p>Name the version to install the beta. Without it, you get v0 on most versions of Python:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"sqlalchemy-bind-manager&gt;=1.0.0b1"</span>
 </code></pre></div>
-<p>To run migrations with <a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/alembic/">Alembic</a>:</p>
-<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"sqlalchemy-bind-manager[alembic]"</span>
+<p>To run migrations with <a href="https://febus982.github.io/sqlalchemy-bind-manager/dev/manager/alembic/">Alembic</a>:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"sqlalchemy-bind-manager[alembic]&gt;=1.0.0b1"</span>
 </code></pre></div>
 <h2 id="components-maturity">Components maturity</h2>
 <ul>
@@ -1325,9 +1327,9 @@ without depending on frameworks.</p>
 <li><a href="https://github.com/mkenney/software-guides/blob/master/STABILITY-BADGES.md#beta"><img alt="stability-beta" src="https://img.shields.io/badge/stability-beta-33bbff.svg" /></a> <strong>Unit of work and repositories:</strong> Implementation is mostly finalised, needs testing in production. A unit of work covers a single database: distributed transactions across different engines are not supported.</li>
 </ul>
 <h2 id="documentation">Documentation</h2>
-<p>The complete documentation can be found <a href="https://febus982.github.io/sqlalchemy-bind-manager">here</a></p>
+<p>The complete documentation can be found <a href="https://febus982.github.io/sqlalchemy-bind-manager/dev/">here</a></p>
 <p>To upgrade an application from v0, follow the
-<a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/migration-v1/">migration guide</a>. It is written for people and
+<a href="https://febus982.github.io/sqlalchemy-bind-manager/dev/migration-v1/">migration guide</a>. It is written for people and
 for coding agents.</p>
 <h2 id="sqlalchemy-manager">SQLAlchemy manager</h2>
 <p>Declare your models with SQLAlchemy, and initialise the manager providing an instance of <code>SQLAlchemyConfig</code>:</p>
@@ -1368,8 +1370,8 @@ context manager to close the connections on shutdown.</p>
 <li>The <code>engine_url</code> and <code>engine_options</code> accept the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine">create_engine()</a></li>
 <li>The <code>session_options</code> dictionary accepts the same parameters as SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker">sessionmaker()</a></li>
 <li><code>async_engine=True</code> creates an asynchronous engine, with <code>AsyncSession</code></li>
-<li>A dictionary of configurations, by name, configures <a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/config/">multiple databases</a></li>
-<li><a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/manager/models/">Imperative model declaration</a> is also supported</li>
+<li>A dictionary of configurations, by name, configures <a href="https://febus982.github.io/sqlalchemy-bind-manager/dev/manager/config/">multiple databases</a></li>
+<li><a href="https://febus982.github.io/sqlalchemy-bind-manager/dev/manager/models/">Imperative model declaration</a> is also supported</li>
 </ul>
 <h2 id="unit-of-work">Unit of work</h2>
 <p>Declare a unit of work class with the repositories your application uses, and create it once with the bind:</p>
@@ -1424,7 +1426,7 @@ context manager to close the connections on shutdown.</p>
 </ul>
 <p>A repository can also be built with a bind, <code>BookRepository(bind=sa_manager.get_sync_bind())</code>, to run each call
 in a transaction of its own. See
-<a href="https://febus982.github.io/sqlalchemy-bind-manager/stable/repository/usage/#repositories-built-with-a-bind">Repositories built with a bind</a>
+<a href="https://febus982.github.io/sqlalchemy-bind-manager/dev/repository/usage/#repositories-built-with-a-bind">Repositories built with a bind</a>
 for the differences.</p>
 
 
