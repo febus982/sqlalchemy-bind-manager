@@ -5,9 +5,9 @@ name: Python tests
 
 on:
   push:
-    branches: [ "main", "v1" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "main", "v1" ]
+    branches: [ "main" ]
   # Run tests on Friday to check if tests pass with updated dependencies
   schedule:
     - cron: '0 0 * * 5'
