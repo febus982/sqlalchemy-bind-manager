@@ -1,0 +1,4168 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A manager to easily handle multiple SQLAlchemy configurations">
+      
+      
+        <meta name="author" content="Federico Busetti">
+      
+      
+      
+        <link rel="prev" href="../../api_reference/exceptions/">
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>V1 redesign: typed, explicit unit of work - SQLAlchemy bind manager</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#v1-redesign-typed-explicit-unit-of-work" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  You're not viewing the latest version.
+  <a href="../../..">
+    <strong>Click here to go to latest.</strong>
+  </a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="SQLAlchemy bind manager" class="md-header__button md-logo" aria-label="SQLAlchemy bind manager" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            SQLAlchemy bind manager
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              V1 redesign: typed, explicit unit of work
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="teal" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="indigo"  aria-label="Switch to auto mode"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to auto mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/febus982/sqlalchemy-bind-manager" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    febus982/sqlalchemy-bind-manager
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="SQLAlchemy bind manager" class="md-nav__button md-logo" aria-label="SQLAlchemy bind manager" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    SQLAlchemy bind manager
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/febus982/sqlalchemy-bind-manager" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    febus982/sqlalchemy-bind-manager
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bind manager
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bind manager
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../manager/config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../manager/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Models setup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../manager/session/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session usage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../manager/alembic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Alembic integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work and repositories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Unit of work and repositories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository usage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/relationships/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read large results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/custom/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom repositories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repository/dependency_injection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Depend on the repositories you use
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components life cycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api_reference/bind_manager/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bind manager
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api_reference/uow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Uow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api_reference/repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api_reference/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api_reference/alembic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Alembic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api_reference/exceptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Designs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    V1 redesign: typed, explicit unit of work
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    V1 redesign: typed, explicit unit of work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why change
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Why change">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#save-means-two-different-things" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        save() means two different things
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#operations-cannot-be-composed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operations cannot be composed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#some-read-methods-committed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Some read methods committed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-unit-of-work-registered-once-and-used-per-request-is-broken" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A unit of work registered once and used per request is broken
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-async-session-registry-grows-without-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The async session registry grows without bound
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repositories-in-a-unit-of-work-are-stringly-typed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repositories in a unit of work are stringly typed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-new-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The new model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The new model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bind-manager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bind manager
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Bind manager">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#models-and-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models and metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unit of work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Unit of work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-active-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The active unit of work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repository-slots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repository slots
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repository
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#loading-relationships" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loading relationships
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#composite-primary-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Composite primary keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cursor-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cursor pages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repositories-built-with-a-bind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repositories built with a bind
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transaction-semantics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transaction semantics
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Transaction semantics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-opens-the-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who opens the transaction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-clean-exit-commits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A clean exit commits
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-only-transactions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read-only transactions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#after-commit-hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        After-commit hooks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#one-call-one-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One call, one transaction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#concurrency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Concurrency
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#new-exceptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New exceptions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#using-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Using it
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Using it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#recommended-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recommended structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#synchronous-applications" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Synchronous applications
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#request-scoped-transactions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request-scoped transactions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#extending-the-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extending the repository
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Extending the repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#methods-that-yield-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Methods that yield results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#breaking-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limitations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#delivery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Delivery
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why change
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Why change">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#save-means-two-different-things" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        save() means two different things
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#operations-cannot-be-composed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operations cannot be composed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#some-read-methods-committed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Some read methods committed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-unit-of-work-registered-once-and-used-per-request-is-broken" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A unit of work registered once and used per request is broken
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-async-session-registry-grows-without-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The async session registry grows without bound
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repositories-in-a-unit-of-work-are-stringly-typed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repositories in a unit of work are stringly typed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-new-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The new model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The new model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bind-manager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bind manager
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Bind manager">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#models-and-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models and metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unit of work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Unit of work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-active-unit-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The active unit of work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repository-slots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repository slots
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repository
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#loading-relationships" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loading relationships
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#composite-primary-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Composite primary keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cursor-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cursor pages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repositories-built-with-a-bind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repositories built with a bind
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transaction-semantics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transaction semantics
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Transaction semantics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-opens-the-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who opens the transaction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-clean-exit-commits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A clean exit commits
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-only-transactions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read-only transactions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#after-commit-hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        After-commit hooks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#one-call-one-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One call, one transaction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#concurrency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Concurrency
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#new-exceptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New exceptions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#using-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Using it
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Using it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#recommended-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recommended structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#synchronous-applications" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Synchronous applications
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#request-scoped-transactions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request-scoped transactions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#extending-the-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extending the repository
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Extending the repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#methods-that-yield-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Methods that yield results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#breaking-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limitations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#delivery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Delivery
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="v1-redesign-typed-explicit-unit-of-work">V1 redesign: typed, explicit unit of work</h1>
+<p>This document describes the planned redesign of session and transaction management
+for the V1 release. V1 is a new major version and a clean break: the current session, unit of
+work and repository construction APIs are replaced, not deprecated.</p>
+<p>The short version: <strong>the repository stops deciding when to commit.</strong> A unit of work declares its
+repositories as typed class attributes, and can be created once and shared. Its <code>transaction()</code>
+method is the only way to run a transaction, and each call gets its own session:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">)</span>                     <span class="c1"># SQLAlchemyAsyncRepository[BookModel]</span>
+    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderRepository</span><span class="p">)</span>              <span class="c1"># OrderRepository, sets _model</span>
+
+<span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">bind</span><span class="p">])</span>                                 <span class="c1"># can be global</span>
+
+<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>                            <span class="c1"># BookModel</span>
+    <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">))</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="n">publish_order_created</span><span class="p">)</span>
+</code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">This replaces an earlier plan</p>
+<p>The first version of this document proposed an application-lifetime <code>TransactionScope</code>,
+found by repositories through a <code>ContextVar</code>. See
+<a href="#design-decisions">Why not an ambient transaction scope?</a> for what changed.</p>
+</div>
+<h2 id="goals">Goals</h2>
+<ul>
+<li>Short write transactions owned by the application layer, not by the HTTP request, so
+  slow I/O can happen outside them.</li>
+<li>Atomic operations across several domains of a monolith, sharing one transaction.</li>
+<li>Domain code that is typed and does not depend on SQLAlchemy.</li>
+<li>Side effects (events, jobs) dispatched only after the commit succeeded.</li>
+</ul>
+<p><strong>Non-goals:</strong> cross-bind or distributed transactions, and an outbox implementation.</p>
+<h2 id="why-change">Why change</h2>
+<p>Today there are three ways to manage a transaction, and which one you get is decided by
+a constructor argument:</p>
+<div class="highlight"><pre><span></span><code><span class="n">SQLAlchemyRepository</span><span class="p">(</span><span class="n">bind</span><span class="o">=...</span><span class="p">)</span>      <span class="c1"># a session per operation, repository commits</span>
+<span class="n">UnitOfWork</span><span class="p">(</span><span class="n">bind</span><span class="p">)</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span>      <span class="c1"># a session per block, unit of work commits</span>
+<span class="n">SQLAlchemyRepository</span><span class="p">(</span><span class="n">session</span><span class="o">=...</span><span class="p">)</span>   <span class="c1"># undocumented; the caller owns everything</span>
+</code></pre></div>
+<p>That choice silently changes the contract of the methods you call.</p>
+<h3 id="save-means-two-different-things"><code>save()</code> means two different things</h3>
+<p>With a bind, <code>save()</code> returns a model with its primary key populated. With an external
+session it does not, because the repository calls <code>session.add()</code> without flushing:</p>
+<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">():</span>
+    <span class="n">model</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">my_model</span><span class="p">)</span>
+    <span class="n">model</span><span class="o">.</span><span class="n">model_id</span>            <span class="c1"># None</span>
+
+<span class="n">model</span><span class="o">.</span><span class="n">model_id</span>                <span class="c1"># 2 - only after the block committed</span>
+</code></pre></div>
+<p>Same method, same signature, same <code>-&gt; MODEL</code> return type. Code cannot be written to work
+in both modes. It also means an <code>IntegrityError</code> surfaces at the end of the transaction
+rather than at the call that caused it.</p>
+<h3 id="operations-cannot-be-composed">Operations cannot be composed</h3>
+<p>Two <code>save()</code> calls against a bind-constructed repository are two transactions. If the
+second fails, the first stays committed. There is no way to opt into atomicity without
+switching to a different class entirely.</p>
+<h3 id="some-read-methods-committed">Some read methods committed</h3>
+<div class="admonition success">
+<p class="admonition-title">Fixed ahead of this redesign</p>
+<p>This one was self-contained and shipped separately in
+<a href="https://github.com/febus982/sqlalchemy-bind-manager/pull/94">#94</a>. It is recorded here
+because it illustrates the underlying problem: the repository deciding when to commit.
+Under the new model it cannot recur, because the repository has no commit path at all.</p>
+</div>
+<p>The repository already had the mechanism to avoid this. <code>_get_session(commit=False)</code>
+resolves to <code>SessionHandler.get_session(read_only=True)</code>, which skips the commit, and
+<code>get()</code> and <code>get_many()</code> used it correctly.</p>
+<p>The three <code>find</code> variants simply never passed the flag, so they took the default
+<code>commit=True</code> path and committed a read:</p>
+<div class="highlight"><pre><span></span><code>save():                  BEGIN, FLUSH, COMMIT
+get():                   BEGIN                &lt;- commit=False, correct
+get_many():              BEGIN                &lt;- commit=False, correct
+find():                  BEGIN, COMMIT        &lt;- flag not passed
+paginated_find():        BEGIN, COMMIT        &lt;- flag not passed
+cursor_paginated_find(): BEGIN, COMMIT        &lt;- flag not passed
+</code></pre></div>
+<p>The fix was to pass <code>commit=False</code> at those three call sites in each of the sync and
+async repositories.</p>
+<h3 id="a-unit-of-work-registered-once-and-used-per-request-is-broken">A unit of work registered once and used per request is broken</h3>
+<p><code>register_repository()</code> captures a session at registration time, while <code>transaction()</code>
+resolves one again at call time. Register at startup and use from a request, and they are
+different sessions:</p>
+<div class="highlight"><pre><span></span><code>repo session is the transaction session: False
+InvalidRequestError: Autobegin is disabled on this Session
+</code></pre></div>
+<p>This fails for <code>UnitOfWork</code> across threads and <code>AsyncUnitOfWork</code> across asyncio tasks —
+which is the natural way to wire either into a web framework.</p>
+<h3 id="the-async-session-registry-grows-without-bound">The async session registry grows without bound</h3>
+<p><code>AsyncSessionHandler</code> scopes sessions on <code>asyncio.current_task</code> and never calls
+<code>remove()</code>, so both the <code>AsyncSession</code> and the <code>Task</code> handle are retained forever:</p>
+<div class="highlight"><pre><span></span><code>after  50 requests: registry holds  50 sessions
+after 100 requests: registry holds 100 sessions
+after 150 requests: registry holds 150 sessions
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">The current documentation makes this worse</p>
+<p><code>Components life cycle</code> advises storing repositories in global variables, which is
+exactly the usage that triggers the retention.</p>
+</div>
+<h3 id="repositories-in-a-unit-of-work-are-stringly-typed">Repositories in a unit of work are stringly typed</h3>
+<p><code>uow.repository("name")</code> takes a string and returns an untyped generic. A typo is a runtime
+error, and neither the type checker nor the editor knows which models or custom methods the
+repository offers.</p>
+<h2 id="the-new-model">The new model</h2>
+<div class="highlight"><pre><span></span><code>SQLAlchemyBindManager     engines, pools, config          application lifetime
+        |  get_sync_bind() / get_async_bind()
+        v
+UnitOfWork                binds, declared repositories    as long as you like,
+AsyncUnitOfWork           no session                      safe to share
+        |  transaction()
+        v
+same class, active        one session, one transaction,   one `with` block
+                          after-commit hooks
+        |  typed attribute, built on first access
+        v
+SQLAlchemyRepository      queries, model mapping          same as its transaction
+SQLAlchemyAsyncRepository never begins, commits or closes
+</code></pre></div>
+<p>The sync and async APIs mirror each other. Examples are async unless stated otherwise.</p>
+<h3 id="bind-manager">Bind manager</h3>
+<p>The manager owns engines and sessions, and no longer takes part in mapping the models. Two typed
+accessors replace <code>get_bind()</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()</span>               <span class="c1"># SQLAlchemyBind</span>
+<span class="n">bind</span> <span class="o">=</span> <span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">(</span><span class="s2">"analytics"</span><span class="p">)</span>   <span class="c1"># SQLAlchemyAsyncBind</span>
+</code></pre></div>
+<p><code>get_bind()</code> returned a union of the two bind types, so passing its result to a unit of work
+did not type check. The new methods raise <code>UnsupportedBindError</code> if the named bind is of
+the other kind. <code>get_bind()</code> is removed from the public API. Code that handles both kinds, such as an
+Alembic environment, uses <code>get_binds()</code>.</p>
+<h4 id="models-and-metadata">Models and metadata</h4>
+<p>Models are plain SQLAlchemy, mapped by the application, usually at module level. The manager receives
+their metadata, and only uses it to answer <code>get_bind_mappers_metadata()</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Base</span><span class="p">(</span><span class="n">DeclarativeBase</span><span class="p">):</span> <span class="o">...</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">BookModel</span><span class="p">(</span><span class="n">Base</span><span class="p">):</span> <span class="o">...</span>
+
+<span class="n">sa_manager</span> <span class="o">=</span> <span class="n">SQLAlchemyBindManager</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">)</span>
+</code></pre></div>
+<ul>
+<li>With several binds, <code>metadata</code> is a dictionary by bind name, like <code>config</code>. Several binds can share
+  the same metadata, for example a main database and a replica.</li>
+<li><code>metadata</code> is optional, and engines and sessions work without it. <code>get_bind_mappers_metadata()</code>
+  raises <code>InvalidConfigError</code> if a configured bind has none, so Alembic never sees a database without
+  tables by mistake.</li>
+<li>Metadata for a bind that is not configured is ignored, so an application can always pass its
+  metadata, even in tests that configure no database.</li>
+<li>The binds expose it as <code>bind.metadata</code>. <code>bind.declarative_base</code>, <code>bind.registry_mapper</code> and
+  <code>get_mapper()</code> are removed.</li>
+</ul>
+<p>See <a href="#design-decisions">Why does the application own the mapping?</a></p>
+<h3 id="unit-of-work">Unit of work</h3>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AsyncUnitOfWork</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">binds</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">SQLAlchemyAsyncBind</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+
+    <span class="nd">@asynccontextmanager</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">transaction</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Self</span><span class="p">]:</span> <span class="o">...</span>
+
+    <span class="c1"># available on the object yielded by transaction()</span>
+    <span class="nd">@asynccontextmanager</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">use_session</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">AsyncSession</span><span class="p">]:</span> <span class="o">...</span>
+
+    <span class="nd">@asynccontextmanager</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">savepoint</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">after_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hook</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Awaitable</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+</code></pre></div>
+<p><code>UnitOfWork</code> is the sync mirror: <code>with</code> instead of <code>async with</code>, and hooks are
+<code>Callable[[], None]</code>.</p>
+<ul>
+<li>The constructor takes a <strong>list of binds</strong>, which in V1 must contain exactly one. An empty
+  list, more than one bind, or a bare bind raises <code>InvalidConfigError</code>. Writing to several
+  databases needs two-phase commit, see <a href="#limitations">Limitations</a>.</li>
+<li>The object you construct only holds binds. It is cheap to create, has no session, and can be
+  shared by threads and asyncio tasks.</li>
+<li><code>transaction()</code> yields a <strong>new object of the same class</strong> that owns one session and one
+  transaction, so <code>active_uow.books</code> is as precisely typed as the class declares it. The session is a
+  <strong>plain</strong> one, created from the bind's <code>session_class</code>. There is no session registry.</li>
+<li><code>use_session()</code> is the escape hatch for raw SQL and bulk operations: it yields the transaction's
+  session for one operation, under the <a href="#concurrency">concurrency guard</a>, the same way repositories
+  get it. It belongs to the same transaction, so it composes rather than bypasses. Never <code>yield</code>
+  inside its block. There is no unguarded <code>session</code> property: it would be a second way to reach
+  the session, and the one that lets two tasks use it at once.</li>
+<li>Using <code>use_session()</code>, <code>savepoint()</code>, <code>after_commit()</code> or any repository on an object without an
+  active transaction raises <code>NoActiveTransactionError</code>. That covers the shared object, and <code>active_uow</code>
+  after its block. The message says to use the object yielded by <code>transaction()</code>.</li>
+</ul>
+<h4 id="the-active-unit-of-work">The active unit of work</h4>
+<p>There is one class, with two kinds of objects:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>The unit of work you create</th>
+<th>The object yielded by <code>transaction()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Called in the examples</td>
+<td><code>uow</code></td>
+<td><code>active_uow</code></td>
+</tr>
+<tr>
+<td>Lifetime</td>
+<td>the application, shared by threads and tasks</td>
+<td>one <code>transaction()</code> block</td>
+</tr>
+<tr>
+<td>Session, repositories, hooks, savepoints</td>
+<td>raise <code>NoActiveTransactionError</code></td>
+<td>available until the block ends</td>
+</tr>
+<tr>
+<td><code>transaction()</code></td>
+<td>opens a transaction; refused with <code>TransactionAlreadyActiveError</code> inside a block of the same unit of work</td>
+<td>the same: a second unit of work gives an independent transaction</td>
+</tr>
+</tbody>
+</table>
+<p>The yielded object is an active copy of the unit of work, not a separate transaction class, so the
+repositories declared on the application's unit of work stay typed on it. Pass it to the code that
+runs inside the block, and repositories take it as <code>uow=</code>.</p>
+<details class="tip">
+<summary>Why <code>active_uow</code>, and not <code>uow</code> or <code>tx</code></summary>
+<ul>
+<li><code>tx</code> suggests a separate transaction object, with its own class and members. There is none.</li>
+<li><code>as uow</code> in a function that uses a module-level <code>uow</code> makes <code>uow</code> local to the whole function, so
+  <code>uow.transaction()</code> raises <code>UnboundLocalError</code> before the block starts (ruff reports it as F823).
+  At module level, it replaces the shared object with a copy that is inactive after the block.</li>
+<li><code>as _uow</code> reads as an unused variable, and ruff's RUF052, in preview, flags reading it.</li>
+</ul>
+</details>
+<p>These are the same API, so use whichever suits the application:</p>
+<div class="highlight"><pre><span></span><code><span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">bind</span><span class="p">])</span>                             <span class="c1"># module global, or container singleton</span>
+<span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span> <span class="o">...</span>
+
+<span class="k">async</span> <span class="k">with</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">bind</span><span class="p">])</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span> <span class="o">...</span>   <span class="c1"># one-liner, for scripts and tests</span>
+</code></pre></div>
+<details class="tip">
+<summary>Implementation note</summary>
+<p><code>transaction()</code> yields a shallow copy of the unit of work with its own session, repository cache
+and hooks. It does not call <code>__init__</code> again, so subclasses can take extra constructor arguments.</p>
+</details>
+<h3 id="repository-slots">Repository slots</h3>
+<p><code>repository()</code> and <code>async_repository()</code> declare a repository on a unit of work class. They
+take one argument, a mapped model or a repository class that sets <code>_model</code>, so the model is
+given in exactly one place. They return a descriptor, so the attribute has a precise static type:</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@overload</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">R</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">R</span><span class="p">]:</span> <span class="o">...</span>  <span class="c1"># R bound to BaseRepository</span>
+<span class="nd">@overload</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">async_repository</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">M</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">M</span><span class="p">]]:</span> <span class="o">...</span>
+</code></pre></div>
+<p>They are exported, with <code>RepositorySlot</code>, <code>UnitOfWork</code> and <code>AsyncUnitOfWork</code>, from
+<code>sqlalchemy_bind_manager.uow</code>.</p>
+<ul>
+<li><strong>Lazy.</strong> A repository is built on first access. A transaction that never touches
+  <code>orders</code> never builds an <code>OrderRepository</code>.</li>
+<li><strong>Cached per transaction.</strong> <code>active_uow.books is active_uow.books</code>.</li>
+<li><strong>Replaceable by subclassing.</strong> Redeclaring the attribute on a subclass replaces the slot.
+  This is the supported way to swap a repository in an integration test. There is no
+  override API.</li>
+<li><strong>Extensible.</strong> When a repository needs extra constructor arguments, or a generic custom
+  repository is used for one model, use the underlying class with a factory:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">build_orders</span><span class="p">(</span><span class="n">uow</span><span class="p">:</span> <span class="n">AsyncUnitOfWork</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderRepository</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">OrderRepository</span><span class="p">(</span><span class="n">uow</span><span class="o">=</span><span class="n">uow</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
+    <span class="n">orders</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span><span class="n">build_orders</span><span class="p">,</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>A lambda works too. With mypy older than 2.0, an async lambda also needs the attribute to be
+  annotated, otherwise mypy reports a false <code>arg-type</code> error:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
+    <span class="n">orders</span><span class="p">:</span> <span class="n">RepositorySlot</span><span class="p">[</span><span class="n">OrderRepository</span><span class="p">]</span> <span class="o">=</span> <span class="n">RepositorySlot</span><span class="p">(</span>
+        <span class="k">lambda</span> <span class="n">uow</span><span class="p">:</span> <span class="n">OrderRepository</span><span class="p">(</span><span class="n">uow</span><span class="o">=</span><span class="n">uow</span><span class="p">,</span> <span class="n">clock</span><span class="o">=</span><span class="n">clock</span><span class="p">),</span> <span class="n">is_async</span><span class="o">=</span><span class="kc">True</span>
+    <span class="p">)</span>
+</code></pre></div>
+<p>Mistakes fail as early as possible:</p>
+<table>
+<thead>
+<tr>
+<th>Mistake</th>
+<th>Raises</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>async slot on a sync unit of work, or the reverse</td>
+<td><code>TypeError</code></td>
+<td>class creation</td>
+</tr>
+<tr>
+<td>slot named like a unit of work member, such as <code>use_session</code></td>
+<td><code>TypeError</code></td>
+<td>class creation</td>
+</tr>
+<tr>
+<td>a model that is not mapped, or a repository class without a mapped <code>_model</code></td>
+<td><code>InvalidModelError</code></td>
+<td>slot declaration</td>
+</tr>
+<tr>
+<td>an async repository class in <code>repository()</code>, or the reverse</td>
+<td><code>TypeError</code></td>
+<td>slot declaration</td>
+</tr>
+</tbody>
+</table>
+<details class="tip">
+<summary>Two implementation notes</summary>
+<p>The class creation checks belong in the unit of work's <code>__init_subclass__</code>, not in the
+descriptor's <code>__set_name__</code>: Python 3.11 wraps anything raised from <code>__set_name__</code> in a
+<code>RuntimeError</code>.</p>
+<p>mypy can't tell whether a repository class sets <code>_model</code>, because <code>BaseRepository</code> declares it,
+so a missing <code>_model</code> is caught when the slot is declared, at import time.</p>
+</details>
+<h3 id="repository">Repository</h3>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SQLAlchemyAsyncRepository</span><span class="p">(</span><span class="n">Generic</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span> <span class="n">BaseRepository</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">uow</span><span class="p">:</span> <span class="n">AsyncUnitOfWork</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">model_class</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">bind</span><span class="p">:</span> <span class="n">SQLAlchemyAsyncBind</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">MODEL</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MODEL</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+            <span class="n">session</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
+            <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">instance</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save_many</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instances</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">MODEL</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">]:</span>
+        <span class="n">instances</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">instances</span><span class="p">)</span>         <span class="c1"># validation would consume a generator</span>
+        <span class="o">...</span>
+</code></pre></div>
+<p>The repository holds the transaction it was given with <code>uow=</code>, as <code>self._uow</code>, not a session. Its
+methods follow one rule everywhere:</p>
+<ul>
+<li><strong>never</strong> begin, commit, roll back or close</li>
+<li><strong>always</strong> flush on write (<code>save</code>, <code>save_many</code>, <code>delete</code>, <code>delete_many</code>), so primary keys
+  are populated and integrity errors raise at the call site</li>
+<li>reads neither commit nor flush beyond SQLAlchemy's autoflush</li>
+</ul>
+<p>A repository built with <code>bind=</code> holds a unit of work of its own in <code>self._uow</code> instead, and the bind
+in <code>self._bind</code>, which is <code>None</code> otherwise. Its public methods then run in transactions of their
+own, see <a href="#repositories-built-with-a-bind">Repositories built with a bind</a>.</p>
+<p><code>save_many()</code> and <code>delete_many()</code> turn their input into a list before validating it. Today,
+validation consumes a generator, so nothing is saved or deleted and no error is raised.</p>
+<p><code>SQLAlchemyRepositoryInterface</code> and <code>SQLAlchemyAsyncRepositoryInterface</code> gain <code>stream_find()</code>, see
+<a href="#methods-that-yield-results">Methods that yield results</a>. Every method that returns models gains the
+<code>load</code> parameter, see <a href="#loading-relationships">Loading relationships</a>.</p>
+<p>The methods that find models start with the same parameters, <code>search_params</code> and <code>order_by</code>, followed by those of the
+page: <code>items_per_page</code>, then <code>page</code> or <code>cursor</code>. Options are keyword-only, so that a call never contains an unexplained
+<code>True</code> (<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues/191">#191</a>). <code>items_per_page</code> is 50 by default,
+because it follows optional parameters.</p>
+<h4 id="loading-relationships">Loading relationships</h4>
+<p>The data a caller needs must be loaded before the transaction ends, and async sessions can't load it
+lazily even before that. Every method that returns models from a query takes the names of the
+relationships to load:</p>
+<div class="highlight"><pre><span></span><code><span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">load</span><span class="o">=</span><span class="p">[</span><span class="s2">"author.publisher"</span><span class="p">,</span> <span class="s2">"tags"</span><span class="p">])</span>
+</code></pre></div>
+<p><code>load: Iterable[str] | None = None</code> is a keyword-only parameter of <code>get()</code>, <code>get_many()</code>, <code>find()</code>,
+<code>stream_find()</code>, <code>paginated_find()</code> and <code>cursor_paginated_find()</code>, sync and async, in the repositories
+and in their interfaces. A dot loads a relationship of a related model.</p>
+<p>The caller says which data it needs, and the repository decides how to fetch it. Callers and
+interfaces contain no SQLAlchemy types, as with <code>search_params</code> and <code>order_by</code>, so a repository that
+doesn't use SQLAlchemy can implement the same interface.</p>
+<p>The model decides the strategy, separately for each name in a path. The first row that matches applies:</p>
+<table>
+<thead>
+<tr>
+<th>The relationship is mapped as</th>
+<th>Strategy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lazy="dynamic"</code> or <code>"write_only"</code></td>
+<td>none: it raises <code>InvalidConfigError</code>, because SQLAlchemy can't load them eagerly</td>
+</tr>
+<tr>
+<td><code>info={"bind_manager.load_strategy": ...}</code></td>
+<td>the one it says, <code>"joined"</code> or <code>"selectin"</code>. Any other value raises <code>InvalidConfigError</code></td>
+</tr>
+<tr>
+<td><code>lazy="joined"</code>, <code>"selectin"</code> or <code>"subquery"</code></td>
+<td>the one of the mapping</td>
+</tr>
+<tr>
+<td>anything else, such as <code>"select"</code>, the default, <code>"raise"</code> or <code>"immediate"</code>, to an object the model has a foreign key to</td>
+<td><code>joinedload()</code></td>
+</tr>
+<tr>
+<td>the same, to a collection, or to a single object that has the foreign key</td>
+<td><code>selectinload()</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>lazy=</code> says both when a relationship is loaded and how, so it can't express "join it, but only when asked".
+<code>"bind_manager.load_strategy"</code> says only how <code>load</code> loads it. SQLAlchemy ignores <code>info</code>, so plain queries don't change.</p>
+<ul>
+<li>The key has a prefix because <code>info</code> is shared with the application and other libraries, and unknown values raise.</li>
+<li>It is a plain dictionary key, not a function of this library, so that models don't have to import it. The cost is that
+  a misspelled key is ignored: the best effort applies, which can cost a query but loads the right data.</li>
+<li>It wins over an eager mapping, so that it always means the same: the mapping is for the other queries.</li>
+<li><code>"joined"</code> is trusted. If several rows match a single object, pages miss models and <code>stream_find()</code> repeats
+  them, as with <code>lazy="joined"</code>.</li>
+</ul>
+<p>An eager mapping is still named in the query, because SQLAlchemy ignores it when it leads back to a model
+already in the path: a <code>parent</code> of the same class, or the <code>books</code> of a book's author.</p>
+<p>A single object that has the foreign key, <code>uselist=False</code>, is not joined, because several rows can match
+it, such as the latest order of a customer. The join would repeat the customer, and push others out of
+the page. A real one-to-one relationship read from that side costs one more query, unless the model says
+<code>"joined"</code>.</p>
+<p>Without either, the choice is a best effort: the repository sees which side has the foreign
+key, not how many rows match or how large they are. The documentation recommends defining eager loading
+in the relationship, and <code>load</code> for what only some callers need, with <code>"bind_manager.load_strategy"</code> where the best
+effort isn't the best choice.</p>
+<p><code>"immediate"</code> is not kept, because it takes an object already in the session as it is: for
+<code>"author.publisher"</code>, it would skip the publisher with no error.</p>
+<p>So <code>"author.awards"</code> joins the author, then selects the awards of all the authors with one more query.</p>
+<ul>
+<li>A name that is not a relationship of the model, including a column, raises <code>UnmappedPropertyError</code>,
+  before any query runs. In <code>stream_find()</code>, it raises when the iteration starts.</li>
+<li><code>get()</code> always runs a <code>SELECT</code> by primary key, with or without <code>load</code>. <code>session.get()</code> would return a
+  model that is already loaded without a query, but it ignores the options, doesn't flush pending changes,
+  and returns models deleted in the session. With the <code>SELECT</code>, <code>get()</code> behaves as the other methods, and
+  costs one more query when the model is already loaded. The <code>SELECT</code> loads what is missing on that model,
+  and keeps its unsaved changes. The identifiers are those <code>session.get()</code> accepts, composite keys included.</li>
+<li>A relationship that is already loaded is not refreshed.</li>
+<li><code>cursor_paginated_find()</code> finds the page in a subquery, then selects the models by joining it on every
+  primary key column, in the order of the page. Selecting an alias of the model, as before, drops
+  the loader options with no error. The change is in <code>_cursor_paginated_query()</code>, so custom methods can
+  add options to its result too.</li>
+<li>Counts ignore <code>load</code>. Pages keep their size, because collections are never joined unless the mapping
+  or <code>"bind_manager.load_strategy"</code> asks for it, and then the page is limited in a subquery.</li>
+<li>Every read that runs a query, except the streaming ones, calls <code>unique()</code> on the result. Without it, a
+  model with a collection mapped as <code>lazy="joined"</code> can't be read at all by <code>get_many()</code>, <code>find()</code> and
+  the paginated methods, with or without <code>load</code>.</li>
+<li><code>stream_find()</code> still refuses collections mapped as <code>lazy="joined"</code>, or joined by
+  <code>"bind_manager.load_strategy"</code>. Everything <code>load</code> chooses by
+  itself can be streamed.</li>
+</ul>
+<p>Out of scope, for a <a href="#extending-the-repository">custom method</a> with the loader options it needs: another
+strategy for one query, filtered collections, a subset of the columns, and relationships that only a
+subclass of the model has.</p>
+<details class="tip">
+<summary>Why names, and not SQLAlchemy options?</summary>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>options=[selectinload(BookModel.author)]</code></td>
+<td>The most flexible, but every caller has to know SQLAlchemy and the kind of each relationship, and its types enter the interfaces. Replacing the repository means changing its callers</td>
+</tr>
+<tr>
+<td>Named sets declared on the repository, <code>load="detail"</code></td>
+<td>Every model that needs loading needs a subclass, and a custom method does the same</td>
+</tr>
+<tr>
+<td>Custom methods only</td>
+<td>Each one builds again the query of <code>get()</code>, <code>find()</code> or a paginated method</td>
+</tr>
+</tbody>
+</table>
+<p>The cost is that type checkers can't find a wrong name, only the error at runtime can.</p>
+</details>
+<details class="tip">
+<summary>Why not one strategy for every relationship?</summary>
+<p>Measured on SQLAlchemy 2.0.49 with 50 books, 10 tags and 10 reviews each. The rows are those of the
+main query:</p>
+<table>
+<thead>
+<tr>
+<th>Load</th>
+<th><code>joinedload()</code></th>
+<th><code>selectinload()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>author</code></td>
+<td>1 query, 50 rows</td>
+<td>2 queries, 50 rows</td>
+</tr>
+<tr>
+<td><code>author.publisher</code></td>
+<td>1 query, 50 rows</td>
+<td>3 queries, 50 rows</td>
+</tr>
+<tr>
+<td><code>tags</code></td>
+<td>1 query, 500 rows</td>
+<td>2 queries, 50 rows</td>
+</tr>
+<tr>
+<td><code>tags</code> and <code>reviews</code></td>
+<td>1 query, 5000 rows</td>
+<td>3 queries, 50 rows</td>
+</tr>
+</tbody>
+</table>
+<p>Joining an object the model has a foreign key to saves a query and adds no rows. Joining collections multiplies the rows, and
+can't be streamed. A join is worse for a large object shared by many rows, because its columns are sent
+again with each one: set <code>"bind_manager.load_strategy"</code> to <code>"selectin"</code> there.</p>
+</details>
+<h4 id="composite-primary-keys">Composite primary keys</h4>
+<p><code>get()</code> accepts composite keys, so <code>get_many()</code> accepts the same identifiers: a value, a tuple in the order
+of the key, or a dictionary by attribute name. Both read them with the same function, so a malformed
+one raises the same <code>InvalidRequestError</code>, before any query runs.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Condition of <code>get_many()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One column</td>
+<td><code>id IN (1, 2)</code></td>
+</tr>
+<tr>
+<td>Composite</td>
+<td><code>(a, b) IN ((1, 2), (3, 4))</code>, built with <code>tuple_()</code></td>
+</tr>
+<tr>
+<td>Composite, with a <code>None</code> in the identifier, or with a type that has a <code>bind_expression()</code></td>
+<td><code>a = 1 AND b IS NULL</code>, joined to the others with <code>OR</code></td>
+</tr>
+</tbody>
+</table>
+<p>A <code>NULL</code> never matches inside an <code>IN</code>, so identifiers that contain a <code>None</code> need a condition of their own.
+The primary key of a normal table never has one. They are for models mapped to a view, a query or an outer
+join, where no constraint backs the key, and for SQLite, which allows a <code>NULL</code> in a primary key. SQLAlchemy doesn't apply the SQL function of a type to the values of a
+tuple, so these types need it too. SQLite refuses about 1,000 of these conditions in a query. No identifiers
+return no models.</p>
+<p>Cursor pages have a problem with the same rows. They select the models by joining the page on the primary key,
+and <code>NULL = NULL</code> is not true, so a row with a <code>NULL</code> in its key is missing from the page, with no error.
+The nullable columns of the key are compared with <code>is_not_distinct_from()</code>, and the others still with
+<code>=</code>, so the query of most models doesn't change. In a model mapped to a query or to an outer join, every column
+counts as nullable, because these return a <code>NULL</code> also for columns that can't be <code>NULL</code> in their table. A row
+whose key is all <code>NULL</code> is left out of the page, because SQLAlchemy has no model for it.</p>
+<p><code>get_model_pk_names()</code> is the only function that reads the key of a model. <code>_model_pk()</code> keeps returning
+one name, because custom repositories use it as a string, and refuses composite keys.</p>
+<p>Out of scope: splitting a long list of identifiers into several queries.</p>
+<p>The queries are tested on SQLite, PostgreSQL and MySQL, on sync and async repositories, with and without
+<code>load</code>. The rows with a <code>NULL</code> in the key are tested on SQLite, because PostgreSQL and MySQL refuse them in
+the primary key of a table.</p>
+<details class="tip">
+<summary>Why <code>tuple_()</code>, and not <code>OR</code>?</summary>
+<p>An <code>OR</code> of <code>AND</code> conditions also works on databases without row values, such as SQL Server, but it fails on
+SQLite with a long list. Measured on SQLAlchemy 2.1.10, with an <code>(int, UUID)</code> key and 20,000 rows, the best of 3 runs:</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Keys</th>
+<th><code>tuple_().in_()</code></th>
+<th><code>OR</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQLite 3.50</td>
+<td>900</td>
+<td>2.2 ms</td>
+<td>13.2 ms</td>
+</tr>
+<tr>
+<td>SQLite 3.50</td>
+<td>1100</td>
+<td>2.7 ms</td>
+<td>error: expression tree is too large</td>
+</tr>
+<tr>
+<td>PostgreSQL 17</td>
+<td>5000</td>
+<td>122.8 ms</td>
+<td>203.4 ms</td>
+</tr>
+<tr>
+<td>MySQL 8.4</td>
+<td>5000</td>
+<td>37.2 ms</td>
+<td>1690.5 ms</td>
+</tr>
+</tbody>
+</table>
+<p>With two keys, all three databases use the index of the primary key for <code>tuple_().in_()</code>. The cost is that <code>get_many()</code>
+with a composite key doesn't work on databases without row values.</p>
+</details>
+<h4 id="cursor-pages">Cursor pages</h4>
+<p><code>cursor_paginated_find()</code> accepts any <code>order_by</code>, and its cursors are strings
+(<a href="https://github.com/febus982/sqlalchemy-bind-manager/issues/186">#186</a>). v0 used a <code>CursorReference</code>, one column and one value:
+repeated values skipped rows with no error, and composite keys didn't fit.</p>
+<div class="highlight"><pre><span></span><code><span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">])</span>
+<span class="n">end</span> <span class="o">=</span> <span class="n">page</span><span class="o">.</span><span class="n">page_info</span><span class="o">.</span><span class="n">end_cursor</span>
+<span class="n">page</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">cursor_paginated_find</span><span class="p">(</span><span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"created_at"</span><span class="p">],</span> <span class="n">cursor</span><span class="o">=</span><span class="n">end</span><span class="p">)</span>
+</code></pre></div>
+<ul>
+<li>The order is <code>order_by</code>, followed by the primary key columns it doesn't name, in the direction of its last column, so
+  that an index on <code>(created_at, id)</code> can be read backwards. Every position is then unique.</li>
+<li>A cursor holds the values of the row in these columns, and a hash of the model name, <code>search_params</code> and the order. If the
+  hash is not the one of the call, <code>InvalidCursorError</code> is raised before any query. The order and the filters always
+  come from the call: a cursor can come from a client, who could otherwise sort by any column.</li>
+<li>Filters whose type has no text that is the same in every process are hashed by name only. A changed value is not
+  noticed, but a valid cursor is never refused.</li>
+<li>The values come from the database, as columns of the query, and not from the models. A model already in the session
+  keeps the value it was given, which can be rounded when stored: the cursor would mark another position.</li>
+<li>MySQL and MariaDB sort <code>ENUM</code> by position, but compare it as text, so <code>level &gt; 'low'</code> would lose rows. There the cursor
+  contains the position, read from the database, and the query compares it. <code>SET</code> has the same problem, and is refused.</li>
+<li>A cursor contains the text that the database stores for an enum, not the member. The repository converts it, because it
+  knows the column: a codec would need the class of the enum, and its value is often not what is stored and sorted.</li>
+<li>The models of all the pages are only counted with <code>count_total=True</code>: in a large table the count is much slower than the
+  page. Another page is found by reading one more row, not by the count.</li>
+<li>The database says on which side of the cursor each row is, with a second column in the query. Comparing the values in
+  Python was wrong when the database compares text in another way, such as MySQL, which ignores the case.</li>
+<li>The codec that translates a position to a string is a class in <code>_cursor_codec</code>, with no instances.
+  <code>StrictCursorCodec</code> is the default. <code>LooseCursorCodec</code> has no hash, to change the filters between pages, and the
+  repository doesn't compute it (<code>uses_query_hash = False</code>). An application can write its own, to sign cursors or support
+  other types.</li>
+</ul>
+<p>The rows after <code>(1, 2)</code> are <code>a &gt;= 1 AND (a &gt; 1 OR a = 1 AND b &gt; 2)</code>. The first condition is redundant, but without it SQLite
+and PostgreSQL read the index from its start.</p>
+<p><code>NULL</code> is sorted as the database does, as in <code>find()</code>: the lowest value on SQLite, MySQL, MariaDB and SQL Server, the highest on
+PostgreSQL and Oracle. The conditions follow the dialect. On an unknown one, the query sorts <code>NULL</code> last itself, which can't use an index.</p>
+<details class="tip">
+<summary>Why not another design?</summary>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The order in the cursor, instead of a hash</td>
+<td>It reveals the names of the columns, and doesn't notice changed filters</td>
+</tr>
+<tr>
+<td>Only the values, for every repository</td>
+<td>Changing the sorting returns wrong pages with no error</td>
+</tr>
+<tr>
+<td>A hash of the SQL</td>
+<td>A new column in the model, or a new version of SQLAlchemy, would refuse the cursors clients hold</td>
+</tr>
+<tr>
+<td><code>(a, b) &gt; (1, 2)</code></td>
+<td>MySQL reads the index from its start, and it can't mix directions</td>
+</tr>
+<tr>
+<td><code>NULL</code> always last</td>
+<td>The database has to sort the rows on every page</td>
+</tr>
+<tr>
+<td><code>level IN (&lt;the next values&gt;)</code> for <code>ENUM</code> on MySQL</td>
+<td>Faster, but the order would come from the model: if the column has another one, such as after a migration, rows are lost with no error</td>
+</tr>
+<tr>
+<td>Refusing nullable columns</td>
+<td>In models mapped to a view, every column can be <code>NULL</code></td>
+</tr>
+</tbody>
+</table>
+</details>
+<details class="tip">
+<summary>How fast are the pages?</summary>
+<p>Median time of a page of 50 models, with its previous row, far from both ends of 200,000 rows with an index on the ordering
+columns. The slowest of a page forwards and one backwards, on local containers:</p>
+<table>
+<thead>
+<tr>
+<th>Order</th>
+<th>SQLite</th>
+<th>PostgreSQL 17</th>
+<th>MySQL 8.4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A column that can't be <code>NULL</code></td>
+<td>0.2 ms</td>
+<td>2.6 ms</td>
+<td>5.7 ms</td>
+</tr>
+<tr>
+<td>Two columns in different directions</td>
+<td>0.2 ms</td>
+<td>1.5 ms</td>
+<td>91 ms</td>
+</tr>
+<tr>
+<td>A nullable column</td>
+<td>87 ms</td>
+<td>8.4 ms</td>
+<td>9.5 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Only the first row, and the second on SQLite and PostgreSQL, don't depend on the size of the table. The slow part is finding the
+row on the other side of the cursor: SQLite sorts all the rows before it when they can be <code>NULL</code>, and MySQL doesn't stop at the first
+one with mixed directions. Splitting the query in two avoids it for <code>NULL</code>, and was left out because the SQL is more complex: the
+documentation recommends columns that can't be <code>NULL</code>.</p>
+</details>
+<h4 id="repositories-built-with-a-bind">Repositories built with a bind</h4>
+<p>A repository can be built with <code>bind=</code> instead of a unit of work, when each call is a complete
+operation on its own:</p>
+<div class="highlight"><pre><span></span><code><span class="n">books</span> <span class="o">=</span> <span class="n">SQLAlchemyAsyncRepository</span><span class="p">(</span><span class="n">model_class</span><span class="o">=</span><span class="n">BookModel</span><span class="p">,</span> <span class="n">bind</span><span class="o">=</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_async_bind</span><span class="p">())</span>
+
+<span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>       <span class="c1"># a transaction, committed</span>
+<span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"New title"</span>
+<span class="k">await</span> <span class="n">books</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>          <span class="c1"># another transaction, committed</span>
+</code></pre></div>
+<p>The repository creates a unit of work of its own, and each call of a public method runs in a
+transaction of it: committed when the method returns, rolled back if it raises. Reads commit too:
+with no writes, a commit and a rollback leave the database the same. The method runs on a copy of
+the repository bound to that transaction, so the calls it makes on <code>self</code> join it. Custom methods
+are therefore atomic without doing anything, see
+<a href="#extending-the-repository">Extending the repository</a>. The methods are the same code in both modes,
+so <code>save()</code> flushes in both, and only the moment of the commit differs.</p>
+<p>Read-only transactions are a capability of the unit of work: <code>transaction(read_only=True)</code> rolls
+back at the end and refuses writes, for every repository used in the block. A repository built
+with a bind always commits, and a custom method that writes inside a read method is the
+repository author's responsibility.</p>
+<ul>
+<li>Two calls are two transactions, with two snapshots: if the second fails, the first stays
+  committed, and they may see different data. Use a unit of work when the calls must succeed or
+  fail together, or a custom method that makes both calls, see
+  <a href="#extending-the-repository">Extending the repository</a>.</li>
+<li>Returned models are detached. Their loaded attributes stay readable, because binds default to
+  <code>expire_on_commit=False</code>; lazy relationships that were never loaded raise.</li>
+<li>Calling it inside a transaction of a unit of work opens a second, independent transaction:
+  its own unit of work is not the one whose transaction is active, so the nesting guard can't
+  see it. Inside a transaction, use the repositories of <code>active_uow</code>.</li>
+<li>Each call returns its connection to the pool when it ends, also when it fails or its task is
+  cancelled.</li>
+<li>Passing both <code>uow</code> and <code>bind</code>, or neither, raises <code>InvalidConfigError</code>. A bind of the wrong kind
+  raises <code>UnsupportedBindError</code>. <code>session=</code> is still refused.</li>
+</ul>
+<h2 id="transaction-semantics">Transaction semantics</h2>
+<h3 id="who-opens-the-transaction">Who opens the transaction</h3>
+<p>A repository never decides alone what a transaction contains. There are two ways to run one:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Unit of work</th>
+<th>Repository built with a bind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Code</td>
+<td><code>async with uow.transaction() as active_uow:</code> then <code>active_uow.books.save(...)</code></td>
+<td><code>BookRepository(bind=bind).save(...)</code></td>
+</tr>
+<tr>
+<td>A transaction is</td>
+<td>the block</td>
+<td>each call of a public method, including the calls it makes on <code>self</code></td>
+</tr>
+<tr>
+<td>Opened and committed by</td>
+<td>the unit of work</td>
+<td>a unit of work the repository creates</td>
+</tr>
+<tr>
+<td>Several repositories in one transaction</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>after_commit()</code>, <code>savepoint()</code>, <code>active_uow.use_session()</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Read-only</td>
+<td><code>transaction(read_only=True)</code></td>
+<td>no: every call commits</td>
+</tr>
+</tbody>
+</table>
+<p>Both end the same way: the semantics below, from the commit to closing the session and returning
+its connection, are those of <code>transaction()</code>, which the repository calls.</p>
+<p>Prefer the unit of work when an operation spans several calls or several repositories. A repository
+built with a bind suits code where each call is a complete operation, such as scripts or simple
+endpoints. See <a href="#repositories-built-with-a-bind">Repositories built with a bind</a>.</p>
+<h3 id="a-clean-exit-commits">A clean exit commits</h3>
+<table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Database</th>
+<th>Hooks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>clean exit</td>
+<td><code>COMMIT</code></td>
+<td>run, in registration order</td>
+</tr>
+<tr>
+<td>clean exit, <code>read_only=True</code></td>
+<td><code>ROLLBACK</code></td>
+<td>none can be registered</td>
+</tr>
+<tr>
+<td>clean exit, <code>read_only=True</code>, with unflushed changes</td>
+<td><code>ROLLBACK</code>, <code>ReadOnlyTransactionError</code></td>
+<td>none can be registered</td>
+</tr>
+<tr>
+<td>exception in the block</td>
+<td><code>ROLLBACK</code>, exception propagates</td>
+<td>do not run</td>
+</tr>
+<tr>
+<td><code>COMMIT</code> fails</td>
+<td><code>ROLLBACK</code>, exception propagates</td>
+<td>do not run</td>
+</tr>
+<tr>
+<td>clean exit while another task or thread is using the transaction</td>
+<td><code>ROLLBACK</code> when that operation ends, <code>ConcurrentSessionError</code> at once</td>
+<td>do not run</td>
+</tr>
+</tbody>
+</table>
+<p>The session is closed in every case, before any hook runs. The exception is a block that ends, cleanly
+or not, while another task or thread is using the transaction: there, the operation still running
+closes the session when it ends. See <a href="#concurrency">Concurrency</a>.</p>
+<details class="tip">
+<summary>Roll back with <code>session.close()</code>, not <code>session.rollback()</code></summary>
+<p>Closing the session rolls back the database transaction and leaves loaded models readable.
+<code>session.rollback()</code> also expires every model, whatever <code>expire_on_commit</code> says, so reading
+<code>book.title</code> after a read-only block would raise <code>DetachedInstanceError</code>.</p>
+<p>The exception is a failed flush, in the block or at the start of the commit: SQLAlchemy then rolls
+back by itself and expires the loaded models, also with <code>expire_on_commit=False</code>. When the flush
+succeeds and the database refuses the <code>COMMIT</code>, such as for a deferred constraint, they stay readable.</p>
+</details>
+<p>There is no attempt to guess whether anything was written. A block that only reads, and does
+not say so, ends with a <code>COMMIT</code> that has nothing in it. See
+<a href="#design-decisions">Why not commit only when something was written?</a></p>
+<h3 id="read-only-transactions">Read-only transactions</h3>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+</code></pre></div>
+<p><code>read_only=True</code> replaces the final commit with a rollback. Nothing persists, whatever ran
+inside the block. Models loaded inside it stay readable afterwards.</p>
+<p>The unit of work owns the commit and the rollback, so code in any block must not call
+<code>commit()</code> or <code>rollback()</code> on the session yielded by <code>use_session()</code>. In a read-only block, such a commit would persist
+textual SQL.</p>
+<p>So that a mistaken write is an error rather than a silent rollback, these raise
+<code>ReadOnlyTransactionError</code>:</p>
+<ul>
+<li>a flush with pending changes, which covers every repository write (<code>before_flush</code>)</li>
+<li><code>session.execute()</code> with an <code>insert()</code>, <code>update()</code> or <code>delete()</code> (<code>do_orm_execute</code>)</li>
+<li>leaving the block with changes that were never flushed, such as a modified model</li>
+<li>registering an <code>after_commit()</code> hook, since there will be no commit</li>
+</ul>
+<p>Textual SQL, <code>session.connection()</code> and the <code>bulk_*</code> methods do not trigger those events.
+They are rolled back without an error.</p>
+<div class="admonition tip">
+<p class="admonition-title">This is not a database-level guarantee</p>
+<p>No dialect option such as <code>SET TRANSACTION READ ONLY</code> is issued. If the database itself must
+refuse writes, configure a second bind that points at a read-only role or a replica, and create
+a second unit of work from the same class: <code>AppUnitOfWork([replica])</code>.</p>
+</div>
+<h3 id="after-commit-hooks">After-commit hooks</h3>
+<p>A hook lets code deep in the domain register a side effect without opening the transaction
+itself, and without every caller having to pass events back up:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrdersUnitOfWork</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">orders</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span><span class="p">[</span><span class="n">OrderModel</span><span class="p">]:</span> <span class="o">...</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">after_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hook</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Awaitable</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+
+<span class="c1"># domain service, possibly several calls below the use case that opened the transaction</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">active_uow</span><span class="p">:</span> <span class="n">OrdersUnitOfWork</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="n">OrderModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">publisher</span><span class="o">.</span><span class="n">order_created</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+</code></pre></div>
+<ul>
+<li>Hooks run only after a successful commit, sequentially, in registration order.</li>
+<li>The transaction is finished by then. A hook that needs the database opens a new one.</li>
+<li>If a hook fails, <code>AfterCommitHookError</code> is raised with the original as <code>__cause__</code>, and the
+  remaining hooks do not run. It tells "committed, but a side effect failed" apart from "the
+  transaction failed". <strong>Do not retry the transaction on this error.</strong></li>
+<li>Hooks registered inside a <code>savepoint()</code> that rolls back are discarded with it.</li>
+<li>Cancellation and other <code>BaseException</code>s propagate unchanged, and the remaining hooks do not
+  run.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Hooks are not durable</p>
+<p>If the process dies between the commit and the hook, the side effect is lost. When that is not
+acceptable, use a transactional outbox: declare the outbox table as an ordinary slot, and save
+the event in the same transaction as the data.</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
+    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderRepository</span><span class="p">)</span>
+    <span class="n">outbox</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OutboxMessage</span><span class="p">)</span>
+</code></pre></div>
+<p>The relay that reads and publishes those rows is outside the scope of this library.</p>
+</div>
+<details class="tip">
+<summary>Why not SQLAlchemy's <code>after_commit</code> event?</summary>
+<p>Hooks are a plain list on the active unit of work, run by <code>transaction()</code> once the session is
+committed and closed. SQLAlchemy's event listeners are synchronous, so they cannot await a
+publisher, and they run while the session is still completing its commit, when it cannot emit
+SQL.</p>
+</details>
+<h3 id="one-call-one-transaction">One call, one transaction</h3>
+<p>Every <code>uow.transaction()</code> call opens a separate session and a separate transaction. Opening one
+inside another is refused with <code>TransactionAlreadyActiveError</code>, whether it is called on <code>active_uow</code> or
+on the shared <code>uow</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">await</span> <span class="n">some_service</span><span class="p">()</span>        <span class="c1"># calls uow.transaction() inside: TransactionAlreadyActiveError</span>
+</code></pre></div>
+<p>Without this, the inner writes would commit separately, and could block on locks held by the outer
+transaction.</p>
+<p>Three rules follow:</p>
+<ul>
+<li><strong>Boundaries belong to entry points by default</strong>, meaning use cases, CLI commands and worker
+  handlers, and a service receives <code>active_uow</code>. Transactions hold a connection, so keep them short. The
+  design can move a boundary into a service when the requirements call for it, as long as the
+  service is never called inside another transaction of the same unit of work.</li>
+<li><strong>An independent transaction means a second unit of work instance.</strong> For example, an audit row
+  that must survive a rollback. The guard is per instance, so <code>AppUnitOfWork([bind])</code> created for
+  that purpose is allowed, and makes the intent visible.</li>
+<li><strong>Partial rollback means <code>savepoint()</code>.</strong></li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">savepoint</span><span class="p">():</span>
+            <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">audit</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>      <span class="c1"># can fail without losing the order</span>
+    <span class="k">except</span> <span class="n">IntegrityError</span><span class="p">:</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"audit entry skipped"</span><span class="p">)</span>
+</code></pre></div>
+<p>Catch the exception outside the <code>savepoint()</code> block. If a failed flush is swallowed inside it,
+the exit of the block raises <code>PendingRollbackError</code>.</p>
+<p>The outer transaction stays usable after a failed savepoint, with three exceptions. Entering the
+block flushes the changes already pending: if that flush fails, the outer transaction is lost,
+even when the error is caught outside the block. Cancelling a task, or a timeout, while a
+statement is running invalidates the connection: the outer block raises <code>PendingRollbackError</code>
+when it exits, its rows are lost and its hooks do not run. Cancelling between statements is safe.
+The last one is a savepoint that ends while another task or thread is using the transaction, see
+<a href="#concurrency">Concurrency</a>.</p>
+<p>A model changed inside a savepoint that rolls back is expired. Reading it in async code raises
+<code>MissingGreenlet</code>. A model not changed inside the savepoint stays readable.</p>
+<div class="admonition warning">
+<p class="admonition-title">SQLite with <code>pysqlite</code> and <code>aiosqlite</code></p>
+<p>By default these drivers do not send <code>BEGIN</code> until the first write. A savepoint opened before any
+write therefore survives a rollback of the outer transaction, and a textual <code>INSERT</code> in it
+persists even after a <code>read_only=True</code> block. Write first, or see
+<a href="https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#sqlite-transactions">SQLAlchemy's notes on SQLite transactions</a>.</p>
+</div>
+<details class="tip">
+<summary>How nesting is detected, and what is not caught</summary>
+<p>The unit of work keeps a marker in a <code>ContextVar</code>: an identifier of the unit of work, and the task
+or thread that opened the transaction. <code>transaction()</code> refuses when the marker is active and has
+the same owner. The marker is only used to refuse, never to find a session, so a missed case
+opens an independent transaction rather than using the wrong session.</p>
+<p>On exit, make the marker inactive instead of relying on a <code>ContextVar</code> reset token. A framework
+can run the exit in a different context, where resetting the token fails.</p>
+<p>These cases are not caught:</p>
+<ul>
+<li><strong>A child task or another thread</strong>, when the block is still open. A background job may open its
+  own transaction legitimately, and cannot be told apart from a mistake. This includes
+  <code>asyncio.gather()</code> and, on Python 3.11, <code>asyncio.wait_for()</code>, which run coroutines in new tasks.</li>
+<li><strong>A handler whose transaction was opened by a sync FastAPI <code>yield</code> dependency</strong>, because the
+  handler runs in a different context.</li>
+<li><strong>A nested one-liner</strong>, <code>AppUnitOfWork([bind]).transaction()</code>, because it is a new instance.</li>
+</ul>
+<p>Passing <code>active_uow</code> down to services, rather than importing <code>uow</code>, avoids all of them.</p>
+</details>
+<details class="tip">
+<summary>Why savepoints are not optional sugar</summary>
+<p>A savepoint is a marker inside an open transaction. You can undo back to it without
+destroying the whole transaction:</p>
+<div class="highlight"><pre><span></span><code><span class="k">BEGIN</span><span class="p">;</span>
+<span class="w">  </span><span class="k">INSERT</span><span class="w"> </span><span class="k">INTO</span><span class="w"> </span><span class="n">orders</span><span class="w"> </span><span class="p">...;</span><span class="w">        </span><span class="c1">-- (1)</span>
+<span class="w">  </span><span class="n">SAVEPOINT</span><span class="w"> </span><span class="n">sp1</span><span class="p">;</span>
+<span class="w">    </span><span class="k">INSERT</span><span class="w"> </span><span class="k">INTO</span><span class="w"> </span><span class="n">audit_log</span><span class="w"> </span><span class="p">...;</span><span class="w">   </span><span class="c1">-- (2)</span>
+<span class="w">  </span><span class="k">ROLLBACK</span><span class="w"> </span><span class="k">TO</span><span class="w"> </span><span class="n">SAVEPOINT</span><span class="w"> </span><span class="n">sp1</span><span class="p">;</span><span class="w">     </span><span class="c1">-- undoes (2), keeps (1)</span>
+<span class="k">COMMIT</span><span class="p">;</span>
+</code></pre></div>
+<p>Once a <code>flush()</code> fails, SQLAlchemy refuses further work until something rolls back. Catching
+the exception of a failed <code>save()</code> without a savepoint therefore does not rescue the
+transaction: the exit tries to commit, raises <code>PendingRollbackError</code>, and no hook runs.</p>
+</details>
+<h3 id="concurrency">Concurrency</h3>
+<p>A session cannot serve two operations at once, and SQLAlchemy does not reliably detect it.
+The active unit of work marks itself as busy while a repository method runs, and raises
+<code>ConcurrentSessionError</code> if a second asyncio task, or a second thread, starts another:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span><span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>   <span class="c1"># ConcurrentSessionError</span>
+</code></pre></div>
+<p>Concurrent calls to <code>uow.transaction()</code> from different tasks or threads are fine, because each has
+its own session.</p>
+<p>Sequential use from a child task is fine, and a repository method calling another is
+re-entrant. The guard applies to the sync unit of work too, because an explicit object can be
+handed to a <code>ThreadPoolExecutor</code> worker.</p>
+<details class="tip">
+<summary>Why a transaction can't run two queries at once</summary>
+<p>A transaction runs on one database connection, and a connection runs one statement at a time.
+Queries that must run in parallel need several connections, so several transactions.</p>
+<p>SQLAlchemy only partly detects concurrent use of a session. Measured with <code>gather()</code> of three
+queries on one <code>AsyncSession</code>, with aiosqlite, and with asyncpg and psycopg on PostgreSQL:</p>
+<table>
+<thead>
+<tr>
+<th>The session</th>
+<th>SQLAlchemy 2.0.49</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>has not acquired its connection yet</td>
+<td>raises <code>InvalidRequestError</code> ("provisioning a new connection"), and the session is left broken: closing it raises <code>IllegalStateChangeError</code>, and the connection is not returned to the pool</td>
+</tr>
+<tr>
+<td>already has its connection</td>
+<td>raises nothing: the statements are queued one after another, three <code>pg_sleep(0.3)</code> take 0.9 seconds</td>
+</tr>
+</tbody>
+</table>
+<p>So the guard costs no parallelism, which a transaction never had. It replaces the broken
+session with a <code>ConcurrentSessionError</code> raised before the session is touched, so the transaction
+stays usable, and it refuses the silent case, where tasks would take turns on the same ORM state:
+one task's autoflush could write the half-finished changes of another.</p>
+</details>
+<p>What the guard covers, inside a transaction:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>await active_uow.books.get(1)</code>, then <code>await active_uow.books.get(2)</code>, in any tasks</td>
+<td>runs</td>
+</tr>
+<tr>
+<td><code>asyncio.gather(active_uow.books.get(1), active_uow.books.get(2))</code></td>
+<td><code>ConcurrentSessionError</code>. <code>gather()</code> doesn't cancel the first call: it runs to its end, then closes the session and returns the connection. A <code>TaskGroup</code> cancels it instead</td>
+</tr>
+<tr>
+<td><code>gather()</code> of repository calls inside a custom method's <code>_use_session()</code> block</td>
+<td><code>ConcurrentSessionError</code>: <code>gather()</code> runs each call in a child task, another owner</td>
+</tr>
+<tr>
+<td><code>gather()</code> of <code>session.execute()</code> calls, with the session of one <code>use_session()</code> block</td>
+<td><code>ConcurrentSessionError</code></td>
+</tr>
+<tr>
+<td>a lazy load, <code>book.tags</code> or <code>await book.awaitable_attrs.tags</code>, while another task or thread uses the transaction</td>
+<td><code>ConcurrentSessionError</code></td>
+</tr>
+<tr>
+<td><code>gather()</code> of a lazy load and any other operation</td>
+<td><code>ConcurrentSessionError</code> for the second one</td>
+</tr>
+<tr>
+<td>a lazy load inside the same task's own operation, or between the lists of <code>stream_find()</code></td>
+<td>runs</td>
+</tr>
+</tbody>
+</table>
+<p>To run queries in parallel, give each task its own transaction:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
+
+<span class="n">books</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span><span class="n">load</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">load</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>     <span class="c1"># two sessions, two connections</span>
+</code></pre></div>
+<p>A repository built with a bind already works this way: <code>gather(books.get(1), books.get(2))</code> runs
+each call in its own transaction. Inside a custom method, <code>self</code> is bound to the method's
+transaction, so calls gathered there are refused like in a unit of work.</p>
+<p>The same mark is checked when the block exits. If a repository method is still running in a child
+task or another thread, the block raises <code>ConcurrentSessionError</code> at once. Committing there would
+succeed silently, with no certainty about what was included. If the block is already failing, its
+own exception propagates instead, for example when one of several <code>gather()</code> calls fails. An
+operation held by the task that leaves the block, such as a suspended generator, is not concurrent
+use, and the block commits.</p>
+<p>The block never waits, and it never touches a session that is in use. The operation still running
+closes the session when it ends, and closing rolls back. Until then the transaction keeps its
+connection and its locks, but nothing can commit it. Any new operation raises
+<code>NoActiveTransactionError</code>. If an operation ends after its block, it does not raise an error because
+of that.</p>
+<details class="tip">
+<summary>Why the block does not close the session itself</summary>
+<p>Database drivers do not support closing a connection while a statement is running on it. Some
+raise an error, and <code>sqlite3</code> used from two threads can crash the interpreter. Waiting for the
+operation is not safe either, because a stuck task would block the exit forever.</p>
+</details>
+<p>The session is closed for good after every block, so an operation left running cannot open a new
+transaction and leak a connection. This needs SQLAlchemy 2.0.22 or later, below the minimum
+version of v1. If closing the session fails while an exception is already propagating, the error
+is added to that exception as a note, so it never replaces it. Without one, the error propagates.</p>
+<p>The guard covers each <code>use_session()</code> block, and each statement executed by the session. A
+<code>do_orm_execute</code> listener, registered on the session of each transaction, handles the statements that
+don't go through <code>use_session()</code>, such as lazy loads:</p>
+<table>
+<thead>
+<tr>
+<th>Who uses the transaction</th>
+<th>The statement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nobody</td>
+<td>runs as an operation of its own</td>
+</tr>
+<tr>
+<td>the same task or thread</td>
+<td>runs, as part of the operation in progress</td>
+</tr>
+<tr>
+<td>the block that just ended, flushing before its commit</td>
+<td>runs: a flush can lazy load too</td>
+</tr>
+<tr>
+<td>another task or thread</td>
+<td><code>ConcurrentSessionError</code></td>
+</tr>
+<tr>
+<td>nobody, because the transaction is over</td>
+<td><code>NoActiveTransactionError</code>, or SQLAlchemy's <code>InvalidRequestError</code> in the task or thread that ended the block</td>
+</tr>
+</tbody>
+</table>
+<p>A lazy load reads all its rows before its operation ends. If the block ended meanwhile, that operation
+closes the session, and rows not read yet would be lost. Other statements keep their result as it is,
+because it may be streamed.</p>
+<p>Work on a session that executes no statement through it stays outside the guard: <code>flush()</code>,
+<code>connection()</code> and the <code>bulk_*</code> methods. So does reading a result after <code>execute()</code> returned. Code that holds
+the session yielded by <code>use_session()</code>, or by a repository's <code>self._use_session()</code>, must not share it
+between tasks.</p>
+<p>Starting and ending a <code>savepoint()</code> are guarded like two short operations. The code inside the block is
+not, so child tasks can use the transaction there, one at a time. If another task or thread is running
+an operation:</p>
+<table>
+<thead>
+<tr>
+<th>Moment</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the savepoint starts</td>
+<td><code>ConcurrentSessionError</code>, and the transaction stays usable</td>
+</tr>
+<tr>
+<td>the savepoint ends cleanly</td>
+<td><code>ConcurrentSessionError</code>, and the whole transaction is over</td>
+</tr>
+<tr>
+<td>the savepoint block raises</td>
+<td>its own exception, and the whole transaction is over</td>
+</tr>
+</tbody>
+</table>
+<p>The whole transaction is over because the savepoint cannot be rolled back while its connection is in
+use. Going on could commit the changes it should undo. Catching the exception does not change this:</p>
+<ul>
+<li><code>active_uow</code> raises <code>NoActiveTransactionError</code> from then on.</li>
+<li>The enclosing savepoints and the transaction block raise <code>ConcurrentSessionError</code> when they end,
+  even if the other operation has finished. If they are already failing, their own exception
+  propagates.</li>
+<li>No hook runs, and the last operation to end closes the session.</li>
+</ul>
+<p>Wait for child tasks before leaving the transaction block: a savepoint they still have open is
+committed with it, if no operation is running. Leaving that savepoint cleanly afterwards raises
+<code>NoActiveTransactionError</code>. If its block raises, its own exception propagates, but the changes are
+already committed.</p>
+<h2 id="new-exceptions">New exceptions</h2>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>Raised when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NoActiveTransactionError</code></td>
+<td>a session, hook, savepoint or repository is used without an active transaction</td>
+</tr>
+<tr>
+<td><code>TransactionAlreadyActiveError</code></td>
+<td><code>transaction()</code> is called inside another transaction of the same unit of work</td>
+</tr>
+<tr>
+<td><code>ConcurrentSessionError</code></td>
+<td>two tasks or threads operate on one transaction simultaneously, or a transaction or savepoint block exits while another task or thread still runs an operation</td>
+</tr>
+<tr>
+<td><code>ReadOnlyTransactionError</code></td>
+<td>a write or a hook registration is detected in a read-only transaction</td>
+</tr>
+<tr>
+<td><code>AfterCommitHookError</code></td>
+<td>a hook failed after a successful commit</td>
+</tr>
+</tbody>
+</table>
+<h2 id="using-it">Using it</h2>
+<h3 id="recommended-structure">Recommended structure</h3>
+<p>Infrastructure declares one concrete unit of work:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">)</span>
+    <span class="n">orders</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">OrderRepository</span><span class="p">)</span>
+</code></pre></div>
+<p>The dependency injection container provides it, and is the only place that knows about binds.
+With <code>dependency-injector</code>, for example:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Container</span><span class="p">(</span><span class="n">DeclarativeContainer</span><span class="p">):</span>
+    <span class="n">bind_manager</span> <span class="o">=</span> <span class="n">Singleton</span><span class="p">(</span>
+        <span class="n">SQLAlchemyBindManager</span><span class="p">,</span>
+        <span class="n">config</span><span class="o">=...</span><span class="p">,</span>
+        <span class="n">metadata</span><span class="o">=</span><span class="n">Object</span><span class="p">(</span><span class="n">Base</span><span class="o">.</span><span class="n">metadata</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">unit_of_work</span> <span class="o">=</span> <span class="n">Singleton</span><span class="p">(</span>
+        <span class="n">AppUnitOfWork</span><span class="p">,</span>
+        <span class="n">binds</span><span class="o">=</span><span class="n">List</span><span class="p">(</span><span class="n">bind_manager</span><span class="o">.</span><span class="n">provided</span><span class="o">.</span><span class="n">get_async_bind</span><span class="o">.</span><span class="n">call</span><span class="p">()),</span>
+    <span class="p">)</span>
+    <span class="n">create_order</span> <span class="o">=</span> <span class="n">Factory</span><span class="p">(</span><span class="n">CreateOrder</span><span class="p">,</span> <span class="n">uow</span><span class="o">=</span><span class="n">unit_of_work</span><span class="p">)</span>
+</code></pre></div>
+<p>A container is not required. A module-level <code>uow = AppUnitOfWork([bind])</code> works the same way.</p>
+<p>The domain declares the slice it needs:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BooksUnitOfWork</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">books</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SQLAlchemyAsyncRepositoryInterface</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]:</span> <span class="o">...</span>
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">reserve_book</span><span class="p">(</span><span class="n">active_uow</span><span class="p">:</span> <span class="n">BooksUnitOfWork</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span> <span class="o">...</span>
+</code></pre></div>
+<p><code>AppUnitOfWork</code> satisfies every such slice structurally. To keep the library out of the
+domain completely, type the member with your own repository protocol.</p>
+<div class="admonition warning">
+<p class="admonition-title">Declare protocol members as <code>@property</code></p>
+<p>A plain attribute in a protocol means "settable". A slot is read-only, so it does not satisfy
+<code>books: SQLAlchemyAsyncRepositoryInterface[BookModel]</code>, and mypy rejects it.</p>
+</div>
+<p>In this structure, the application layer opens the transaction:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CreateOrder</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">uow</span><span class="p">:</span> <span class="n">AppUnitOfWork</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span> <span class="o">=</span> <span class="n">uow</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">OrderDTO</span><span class="p">:</span>
+        <span class="n">quote</span> <span class="o">=</span> <span class="k">await</span> <span class="n">pricing</span><span class="o">.</span><span class="n">get_quote</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>        <span class="c1"># slow I/O, no transaction open</span>
+
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">reserve_book</span><span class="p">(</span><span class="n">active_uow</span><span class="p">,</span> <span class="n">book_id</span><span class="p">)</span>
+            <span class="n">order</span> <span class="o">=</span> <span class="k">await</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">OrderModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">book_id</span><span class="p">,</span> <span class="n">price</span><span class="o">=</span><span class="n">quote</span><span class="p">))</span>
+            <span class="n">active_uow</span><span class="o">.</span><span class="n">after_commit</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">publisher</span><span class="o">.</span><span class="n">order_created</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
+
+        <span class="k">return</span> <span class="n">OrderDTO</span><span class="o">.</span><span class="n">from_model</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+</code></pre></div>
+<p>Both <code>order.order_id</code> in the hook and <code>OrderDTO.from_model(order)</code> read the model after the commit, when
+the session is already closed. This works because binds default to <code>expire_on_commit=False</code>.</p>
+<p>A domain service can also receive the unit of work and open its own transactions, through a protocol for
+<code>transaction()</code>. <a href="../../repository/dependency_injection/">Depend on the repositories you use</a> shows both
+structures.</p>
+<div class="admonition note">
+<p class="admonition-title">Applications can choose <code>expire_on_commit=True</code></p>
+<p>The unit of work respects the <code>session_options</code> of the bind, and does not enforce a value. With <code>True</code>,
+SQLAlchemy expires the models when it commits, and they can't be loaded again because the session is closed:</p>
+<table>
+<thead>
+<tr>
+<th>Reading a model</th>
+<th><code>False</code> (default)</th>
+<th><code>True</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>inside the block</td>
+<td>works</td>
+<td>works</td>
+</tr>
+<tr>
+<td>in an <code>after_commit()</code> hook</td>
+<td>works</td>
+<td><code>DetachedInstanceError</code></td>
+</tr>
+<tr>
+<td>after the block</td>
+<td>works</td>
+<td><code>DetachedInstanceError</code></td>
+</tr>
+<tr>
+<td>after a <code>read_only=True</code> block</td>
+<td>works</td>
+<td>works, because nothing is committed</td>
+</tr>
+</tbody>
+</table>
+<p><code>True</code> prevents models from being used outside their transaction. The application then reads what it needs
+inside the block, for example <code>order_id = order.order_id</code> before registering the hook.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Columns computed by the database on update</p>
+<p>After an <code>UPDATE</code>, SQLAlchemy does not read back a column with a server-side <code>onupdate</code>, such as
+<code>onupdate=func.now()</code>. Reading it raises <code>MissingGreenlet</code> inside an async block, and
+<code>DetachedInstanceError</code> after any block. Set <code>__mapper_args__ = {"eager_defaults": True}</code> on the model
+to load the value during the flush.</p>
+</div>
+<h3 id="synchronous-applications">Synchronous applications</h3>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">UnitOfWork</span><span class="p">):</span>
+    <span class="n">users</span> <span class="o">=</span> <span class="n">repository</span><span class="p">(</span><span class="n">UserModel</span><span class="p">)</span>
+
+<span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">sa_manager</span><span class="o">.</span><span class="n">get_sync_bind</span><span class="p">()])</span>
+
+<span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="n">active_uow</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">UserModel</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Federico"</span><span class="p">))</span>
+</code></pre></div>
+<h3 id="request-scoped-transactions">Request-scoped transactions</h3>
+<p>One transaction per HTTP request is possible, but is not the recommended default. It holds a
+connection for the whole request, including any slow I/O.</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">request_transaction</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">AppUnitOfWork</span><span class="p">]:</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">()</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="n">active_uow</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Check when your framework commits</p>
+<p>In FastAPI, depending on the version and the dependency's scope, the code after <code>yield</code> can
+run after the response was sent. A failed commit is then too late to change the response.</p>
+<p>Do not use <code>@app.middleware("http")</code> for the boundary: a handler exception may already have
+been converted to a 500 response, so the block exits cleanly and commits a failed request.</p>
+</div>
+<h3 id="testing">Testing</h3>
+<p><code>sqlalchemy_bind_manager.testing</code> ships <code>FakeUnitOfWork</code>, to test
+application code without a database and without patching. The runtime package never imports it.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy_bind_manager.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">FakeUnitOfWork</span>
+
+<span class="n">fake</span> <span class="o">=</span> <span class="n">FakeUnitOfWork</span><span class="p">(</span><span class="n">AppUnitOfWork</span><span class="p">)</span>
+<span class="n">fake</span><span class="o">.</span><span class="n">repos</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">get</span><span class="o">.</span><span class="n">return_value</span> <span class="o">=</span> <span class="n">BookModel</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+<span class="k">await</span> <span class="n">CreateOrder</span><span class="p">(</span><span class="n">fake</span><span class="o">.</span><span class="n">uow</span><span class="p">)(</span><span class="n">book_id</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+<span class="n">fake</span><span class="o">.</span><span class="n">repos</span><span class="o">.</span><span class="n">orders</span><span class="o">.</span><span class="n">save</span><span class="o">.</span><span class="n">assert_awaited_once</span><span class="p">()</span>
+<span class="k">assert</span> <span class="n">fake</span><span class="o">.</span><span class="n">commits</span> <span class="o">==</span> <span class="mi">1</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fake.uow</code></td>
+<td>the object to inject, statically typed as <code>AppUnitOfWork</code></td>
+</tr>
+<tr>
+<td><code>fake.repos.books</code></td>
+<td>the stand-in for the <code>books</code> slot; <code>fake.repos</code> is typed as <code>Any</code> so that mock attributes type check</td>
+</tr>
+<tr>
+<td><code>fake.commits</code>, <code>fake.rollbacks</code></td>
+<td>how many transactions ended each way, a read-only exit being a rollback</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Repositories are mocked automatically</strong>, with <code>create_autospec</code> on the class each slot declares.
+  Custom and async methods work, while a misspelled method or a wrong call signature raises.</li>
+<li><strong>Return values are set by the test</strong>, <code>save()</code> and <code>save_many()</code> included. Their real
+  implementations can populate primary keys and column defaults, so a default that returns the
+  argument unchanged would mislead.</li>
+<li><strong>A stand-in can be supplied by slot name</strong>: <code>FakeUnitOfWork(AppUnitOfWork, books=my_fake)</code>.
+  This is required for a <code>RepositorySlot</code> with a custom factory, because its class is not known. Using
+  such a slot without one raises an error that says so.</li>
+<li><strong>An unknown slot name raises immediately</strong>: <code>ValueError</code> in the constructor, <code>AttributeError</code> from <code>fake.repos</code>.</li>
+<li><strong>Stand-ins are shared by all the transactions of one fake</strong>, so they can be inspected after the block.</li>
+</ul>
+<p><code>fake.uow</code> is an instance of a generated subclass of <code>AppUnitOfWork</code>, with its slots replaced and no
+database session. It runs the real <code>transaction()</code>, <code>savepoint()</code> and <code>after_commit()</code> code, so hooks,
+exits, nesting and active-state errors are not reimplemented. The class's <code>__init__</code> is not called, so
+no bind is needed, and attributes set by a custom <code>__init__</code> are missing.</p>
+<div class="admonition warning">
+<p class="admonition-title">What the fake cannot tell you</p>
+<p>Anything that depends on a real session is not reproduced: constraints, generated keys, queries,
+detection of writes in a read-only transaction, and the concurrency guard inside repository methods.
+<code>active_uow.use_session()</code> raises an error in a fake. Test that code with the real unit of work and a test database.</p>
+</div>
+<p>Code that receives a repository, such as one built with a bind, needs no unit of work:
+<code>create_autospec(BookRepository, instance=True)</code> builds the same mock the fakes use for a slot. A fake bind would not
+help, because a repository built with a bind creates a unit of work of its own, which requires a real one.</p>
+<p>Domain code needs even less: a dataclass holding the repository mocks satisfies a protocol
+slice. Test repositories themselves against a real database, with a unit of work subclass
+that declares only the repository under test.</p>
+<h2 id="extending-the-repository">Extending the repository</h2>
+<p>Subclassing the repository to add custom methods is a supported use case, but until now the
+API those methods need was never documented. V1 defines that contract:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">OrderModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">OrderModel</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">find_active</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderModel</span><span class="p">]:</span>
+        <span class="n">stmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_query</span><span class="p">({</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"active"</span><span class="p">})</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">list</span><span class="p">((</span><span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">stmt</span><span class="p">))</span><span class="o">.</span><span class="n">scalars</span><span class="p">())</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">archive</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">OrderModel</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_fail_if_invalid_models</span><span class="p">([</span><span class="n">instance</span><span class="p">])</span>
+        <span class="n">instance</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"archived"</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_use_session</span><span class="p">()</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+            <span class="k">await</span> <span class="n">session</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>self._use_session()</code></td>
+<td>context manager that lends the session of the transaction for one operation, from the unit of work's <code>use_session()</code>, under the concurrency guard</td>
+</tr>
+<tr>
+<td><code>self._model</code></td>
+<td>the mapped class</td>
+</tr>
+<tr>
+<td><code>self._max_query_limit</code></td>
+<td>pagination ceiling, overridable</td>
+</tr>
+<tr>
+<td><code>self._find_query(search_params, order_by)</code></td>
+<td>build a filtered <code>Select</code></td>
+</tr>
+<tr>
+<td><code>self._paginate_query_by_page(stmt, items_per_page, page)</code></td>
+<td>offset pagination</td>
+</tr>
+<tr>
+<td><code>self._cursor_paginated_query(...)</code></td>
+<td>cursor pagination</td>
+</tr>
+<tr>
+<td><code>self._count_query(stmt)</code></td>
+<td>wrap a query in a count</td>
+</tr>
+<tr>
+<td><code>self._model_pk()</code></td>
+<td>primary key attribute name, which can differ from the column name</td>
+</tr>
+<tr>
+<td><code>self._fail_if_invalid_models(instances)</code></td>
+<td>reject models from another repository</td>
+</tr>
+</tbody>
+</table>
+<p>Everything else is internal and may change without notice. A subclass that overrides
+<code>__init__</code> must accept the active unit of work as the <code>uow</code> keyword and pass it on with
+<code>super().__init__(uow=uow)</code> before it can be used in a slot, which builds the repository with
+<code>uow=</code>.</p>
+<p>A custom method can call the repository's other methods on <code>self</code>, and they share one transaction,
+whichever way the repository was built:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">BookModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">BookModel</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">rename</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">book_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">BookModel</span><span class="p">:</span>
+        <span class="n">book</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span>
+        <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">title</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
+</code></pre></div>
+<p>With a unit of work, the calls run in the caller's transaction. With a bind, the public methods of
+the class are wrapped when it is defined: each call runs in a transaction of the repository's own
+unit of work, on a copy of the repository bound to it, so <code>self</code> inside the method is that copy.
+<code>rename()</code> commits once, or rolls back both calls if one fails. Calling it inside another public
+method joins the outer one: it runs on the bound copy, which doesn't open transactions.</p>
+<ul>
+<li>Every public method of an async repository must be async: a coroutine or an async generator
+  function. A sync one would have to become a coroutine to run in an async transaction, which would
+  change what it returns, so defining it raises a <code>TypeError</code> that names the method.</li>
+<li>Every public method of a sync repository must be sync: a plain function or a generator. An async
+  one would block the event loop on every query, and an async application should extend
+  <code>SQLAlchemyAsyncRepository</code> instead. Defining it raises a <code>TypeError</code> too. A sync repository used
+  from async code runs in a worker thread, through <code>asyncio.to_thread()</code>, where its methods are sync.</li>
+<li>Protected methods, whose names start with <code>_</code>, are not wrapped and can be of either kind, such as a
+  sync helper that builds a query in an async repository.</li>
+<li>Methods inherited from mixins are wrapped too, on the class that inherits them.</li>
+<li>Generator methods use a new unit of work for each call instead of the repository's own, so that
+  a stream paused between results doesn't block the repository's other calls.</li>
+<li>A public method called from outside inside one of <code>self._use_session()</code>'s blocks raises
+  <code>TransactionAlreadyActiveError</code>, as in a unit of work. To group calls outside a public method, use
+  a unit of work, or write another public method.</li>
+</ul>
+<details class="tip">
+<summary>Why wrap the public methods, and not a reentrant <code>_use_session()</code> or explicit blocks</summary>
+<ul>
+<li>A <code>_use_session()</code> that joins the block it is nested in, like v0's scoped session, needs to know
+  that a block is open. Kept in a <code>ContextVar</code>, it leaks from generators: a generator runs in its
+  caller's context, so while one is paused inside <code>_use_session()</code>, the caller's other calls join its
+  transaction. Measured with a prototype, a save between the results of a read-only stream raised
+  <code>ReadOnlyTransactionError</code>, and a save after a stream abandoned without <code>close()</code> was never
+  committed, with no error. The wrapper writes nothing in the context: only the copy joins.</li>
+<li>An explicit context manager in each custom method, <code>async with self._atomic() as repo:</code>, yielding
+  the bound copy, works too, and was the previous design. But every method must remember it and use
+  <code>repo</code> instead of <code>self</code>, and forgetting it makes the method silently non-atomic with a bind.</li>
+<li>The wrapper is applied once, when the class is defined, not in <code>__getattribute__</code>, so attribute
+  access costs nothing. Measured on SQLite, a <code>get()</code> takes 115 µs wrapped against 113 µs before.</li>
+</ul>
+</details>
+<h3 id="methods-that-yield-results">Methods that yield results</h3>
+<p><code>stream_find()</code> reads a large table without loading it all in memory. It takes the filters and the
+order of <code>find()</code>, runs one query, and yields its results as lists of <code>batch_size</code> models:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">with</span> <span class="n">uow</span><span class="o">.</span><span class="n">transaction</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">active_uow</span><span class="p">:</span>
+    <span class="k">async</span> <span class="k">for</span> <span class="n">books</span> <span class="ow">in</span> <span class="n">active_uow</span><span class="o">.</span><span class="n">books</span><span class="o">.</span><span class="n">stream_find</span><span class="p">({</span><span class="s2">"genre"</span><span class="p">:</span> <span class="s2">"sci-fi"</span><span class="p">},</span> <span class="n">order_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"title"</span><span class="p">]):</span>
+        <span class="k">await</span> <span class="n">search_index</span><span class="o">.</span><span class="n">add_many</span><span class="p">(</span><span class="n">books</span><span class="p">)</span>      <span class="c1"># or `for book in books:`</span>
+</code></pre></div>
+<p>Custom methods stream a query of their own through the protected <code>_stream()</code>, which <code>stream_find()</code>
+uses too:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">LoanRepository</span><span class="p">(</span><span class="n">SQLAlchemyAsyncRepository</span><span class="p">[</span><span class="n">LoanModel</span><span class="p">]):</span>
+    <span class="n">_model</span> <span class="o">=</span> <span class="n">LoanModel</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_overdue</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">LoanModel</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span>
+        <span class="k">async</span> <span class="k">for</span> <span class="n">loans</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stream</span><span class="p">(</span><span class="n">select</span><span class="p">(</span><span class="n">LoanModel</span><span class="p">)</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">LoanModel</span><span class="o">.</span><span class="n">due</span> <span class="o">&lt;</span> <span class="n">func</span><span class="o">.</span><span class="n">now</span><span class="p">())):</span>
+            <span class="k">yield</span> <span class="n">loans</span>
+</code></pre></div>
+<p>The signatures, where the sync ones are plain generators returning <code>Generator</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_find</span><span class="p">(</span>
+    <span class="bp">self</span><span class="p">,</span>
+    <span class="n">search_params</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">order_by</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"asc"</span><span class="p">,</span> <span class="s2">"desc"</span><span class="p">]]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+    <span class="n">load</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">MODEL</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_stream</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stmt</span><span class="p">:</span> <span class="n">Select</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="kc">None</span><span class="p">]:</span> <span class="o">...</span>
+</code></pre></div>
+<ul>
+<li>
+<p><code>_stream()</code> doesn't infer the type of the results, so custom methods annotate what they yield. The
+  type of <code>select(BookModel)</code> is <code>Select[tuple[BookModel]]</code> in SQLAlchemy 2.0 and <code>Select[BookModel]</code>
+  in 2.1, and no single annotation accepts both.</p>
+</li>
+<li>
+<p>Every list has <code>batch_size</code> items, except the last one, which can be shorter. No list is empty: a
+  query with no results yields nothing.</p>
+</li>
+<li><code>_stream()</code> marks the transaction as in use only while it runs the query or fetches a batch, never
+  while it yields. Between two lists, other operations and other tasks can use the transaction.</li>
+<li>They are annotated as generators, not iterators, because type checkers reject <code>closing()</code> and
+  <code>aclosing()</code> on an iterator, which has no <code>close()</code>.</li>
+<li><code>stream_find()</code> is added to both repository interfaces. In the async one it is declared with <code>def</code>,
+  not <code>async def</code>, because calling an async generator returns the iterator without awaiting.</li>
+<li>With a unit of work, the stream runs in the caller's transaction. Fetching a batch after the block
+  raises <code>NoActiveTransactionError</code>.</li>
+<li>With a bind, the stream holds one transaction, and one connection, until the loop ends. A caller
+  that leaves the loop early uses <code>contextlib.aclosing()</code>, or <code>closing()</code> for the sync version, so that
+  the connection is returned at once rather than when the generator is garbage-collected.</li>
+<li>A <code>batch_size</code> lower than 1 raises <code>ValueError</code>, when the iteration starts. Without the check, 0
+  yields nothing, with no error.</li>
+<li>Eager loading that needs the whole result, <code>joinedload()</code> of a collection or <code>subqueryload()</code>, raises
+  SQLAlchemy's <code>InvalidRequestError</code>. <code>selectinload()</code> works, one query per batch.</li>
+<li>With a bind, the streamed models belong to the stream's transaction until it ends. It stores their
+  changes, and <code>save()</code> and <code>delete()</code>, which run in transactions of their own, refuse them. To change
+  streamed models, use a unit of work.</li>
+<li>On MySQL and MariaDB, the client reads all the rows at once, and only the models are created in
+  batches. Their drivers drop the unread rows of a server-side cursor when the connection runs another
+  statement, so the stream would end early with no error, even when only <code>selectinload()</code> runs one.</li>
+</ul>
+<p>Never <code>yield</code> inside <code>self._use_session()</code>. A generator pauses at each <code>yield</code>, so the transaction would stay
+marked as in use while nothing is running. The next operation, or the end of the block, could then raise
+a false <code>ConcurrentSessionError</code>. Nothing enforces this rule: <code>_stream()</code> is there so that custom
+methods don't need to yield inside the block.</p>
+<details class="tip">
+<summary>Why one streaming method, and not a streaming mode for every read?</summary>
+<p>Only <code>find()</code> has a result of unlimited size. A page has at most <code>_max_query_limit</code> models, 50 by
+default, and the cursors in its metadata need the first and the last one. <code>get_many()</code> returns at most
+one model per identifier, which the caller already holds.</p>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A flag, <code>find(stream=True)</code></td>
+<td>With a bind, the transaction ends when <code>find()</code> returns, before the rows are read. It needs a special case in the wrapper and overloads in every class and interface, and async callers write <code>async for book in await repo.find(stream=True)</code></td>
+</tr>
+<tr>
+<td>A view with the same methods, <code>repo.streaming.find()</code></td>
+<td>To be typed, it declares every method again, and custom methods are written twice</td>
+</tr>
+<tr>
+<td>A guard that ignores an owner that is a finished task or a dead thread</td>
+<td>It doesn't help while the task that paused the generator is alive, and a generator that resumes could run unguarded</td>
+</tr>
+<tr>
+<td>Yielding single models</td>
+<td>Code that needs a whole batch, such as a bulk API call, has to group them again. Code that handles one model at a time only adds a <code>for</code> loop over the list</td>
+</tr>
+</tbody>
+</table>
+</details>
+<details class="tip">
+<summary>When is pagination better than streaming?</summary>
+<p>Both keep one batch in memory. A stream runs one query, and all its results come from it. Pagination
+runs two queries per page, and <code>paginated_find()</code> can skip or repeat models that others add or delete
+in the meantime, depending on the isolation level.</p>
+<p>A stream keeps its transaction and its connection until it ends. When each batch is slow to process,
+or must be committed on its own, or the work must resume after a failure, use
+<code>cursor_paginated_find()</code>, with a transaction for each page.</p>
+</details>
+<h2 id="breaking-changes">Breaking changes</h2>
+<p>V1 has no compatibility layer and no deprecation period. Supporting both models would mean
+keeping a session registry and two meanings of the same classes, which is what this redesign
+removes.</p>
+<table>
+<thead>
+<tr>
+<th>V0</th>
+<th>V1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sa_manager.get_bind()</code></td>
+<td><code>sa_manager.get_sync_bind()</code> or <code>sa_manager.get_async_bind()</code></td>
+</tr>
+<tr>
+<td><code>sa_manager.dispose_engines()</code></td>
+<td><code>with sa_manager:</code> or <code>async with sa_manager:</code></td>
+</tr>
+<tr>
+<td><code>bind.declarative_base</code></td>
+<td>the application's own <code>DeclarativeBase</code> class</td>
+</tr>
+<tr>
+<td><code>bind.registry_mapper</code>, <code>sa_manager.get_mapper()</code></td>
+<td>the application's own <code>registry()</code></td>
+</tr>
+<tr>
+<td><code>bind.registry_mapper.metadata</code></td>
+<td><code>bind.metadata</code>, passed to the manager with <code>metadata=...</code></td>
+</tr>
+<tr>
+<td><code>Repository(bind)</code>, committing per operation</td>
+<td><code>Repository(bind=...)</code>, still committing per operation, or a slot on a unit of work, which commits on exit</td>
+</tr>
+<tr>
+<td><code>Repository(session=...)</code></td>
+<td>a slot on a unit of work</td>
+</tr>
+<tr>
+<td><code>UnitOfWork(bind)</code></td>
+<td><code>UnitOfWork([bind])</code></td>
+</tr>
+<tr>
+<td><code>with uow.transaction() as session:</code></td>
+<td><code>with uow.transaction() as active_uow:</code>, with the session from <code>active_uow.use_session()</code></td>
+</tr>
+<tr>
+<td><code>uow.transaction(read_only=True)</code></td>
+<td>same call, but it also raises on detected writes</td>
+</tr>
+<tr>
+<td><code>register_repository()</code> / <code>uow.repository(name)</code></td>
+<td><code>repository()</code> / <code>async_repository()</code> slots</td>
+</tr>
+<tr>
+<td><code>with self._get_session(commit=False) as session:</code> in subclasses</td>
+<td><code>with self._use_session() as session:</code>: renamed, no <code>commit</code> parameter</td>
+</tr>
+<tr>
+<td><code>RepositoryNotFoundError</code></td>
+<td>removed, a missing slot is an <code>AttributeError</code></td>
+</tr>
+<tr>
+<td><code>SessionHandler</code> / <code>AsyncSessionHandler</code> (private)</td>
+<td>removed</td>
+</tr>
+</tbody>
+</table>
+<p>Old code must fail loudly rather than behave differently. In particular, constructing a
+repository from a session raises <code>InvalidConfigError</code>, with a message that points to the
+unit of work. A repository built with <code>bind=</code> keeps the V0 behaviour, one transaction per call,
+so that code keeps working with the same meaning.</p>
+<details class="tip">
+<summary>Implementation note</summary>
+<p>The new constructor has no <code>session</code> parameter, so Python alone would raise a generic
+<code>TypeError</code>. Check for that keyword in <code>BaseRepository.__new__</code>, which runs before the constructor
+signature is applied and also covers subclasses with their own <code>__init__</code>. mypy still checks calls
+against <code>__init__</code>, so it reports the old keyword too.</p>
+<p>Every parameter is keyword-only: <code>uow=</code>, <code>bind=</code> and <code>model_class=</code>. A call always says which kind
+of repository it builds, and the name says what is expected: the object yielded by
+<code>transaction()</code>, not the unit of work. Arguments passed by position raise a <code>TypeError</code>.</p>
+</details>
+<p>The <a href="../../migration-v1/">V0 to V1 migration guide</a> is updated by every pull request that changes what
+an application has to do to upgrade.</p>
+<h2 id="design-decisions">Design decisions</h2>
+<details class="tip">
+<summary>Why does the application own the mapping?</summary>
+<p>Mapping a model changes the class itself, and SQLAlchemy allows it once per process. Engines and
+sessions can be created and disposed many times. In V0 every manager created its own registry, so a
+second manager in the same process, such as a restarted container or the next test, either failed to
+map the models again or silently had no tables to give to Alembic.</p>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An optional registry in the config, created by the manager if missing</td>
+<td>It keeps two ways to declare models, and the default one still has the defect</td>
+</tr>
+<tr>
+<td>A registry shared inside the package, by bind name</td>
+<td>Renaming a bind loses the tables, and unrelated managers using the same name share them</td>
+</tr>
+<tr>
+<td>A registry shared inside the package, by database URL</td>
+<td>A mapping describes models, not a database: a replica or a test database gets an empty registry</td>
+</tr>
+<tr>
+<td>Helpers on the manager that map a model only once</td>
+<td>They hide conflicting mappings, and models depend on a manager again</td>
+</tr>
+</tbody>
+</table>
+<p>The metadata is an argument of the manager, and not a field of <code>SQLAlchemyConfig</code>, because the
+configuration is often loaded from environment variables, which cannot contain Python objects.</p>
+</details>
+<details class="tip">
+<summary>Why keep <code>bind=</code> on repositories?</summary>
+<p>A repository used on its own, for example in a script or a simple CRUD endpoint, would otherwise
+need a unit of work class and a <code>with</code> block around every call. V0 code built with a bind keeps
+working, with the same meaning.</p>
+<p>The reasons V0's bind mode was a problem don't apply to it:</p>
+<ul>
+<li><code>save()</code> flushes in both modes, so the methods have one contract; only the moment of the commit
+  differs.</li>
+<li>There is no session registry: each block gets a new session from its own <code>transaction()</code>, with
+  the same commit, rollback and close handling.</li>
+<li>The mode is chosen by an explicit keyword, <code>uow=</code> or <code>bind=</code>, and a unit of work without an
+  active transaction is still refused, so passing <code>uow</code> where <code>active_uow</code> was meant still fails.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accept a bind as the first argument</td>
+<td>The first argument would mean two things, and mypy could not tell a forgotten unit of work from an intended bind. Every parameter is keyword-only instead</td>
+</tr>
+<tr>
+<td>A <code>standalone=True</code> slot on the unit of work</td>
+<td>Declarative, but a slot used outside a block would stop raising <code>NoActiveTransactionError</code>, and V0 code would still need rewriting</td>
+</tr>
+<tr>
+<td>A bind declared on the repository class</td>
+<td>Binds are created at runtime, after the classes: it needs a global registry of managers</td>
+</tr>
+</tbody>
+</table>
+</details>
+<details class="tip">
+<summary>Why not an ambient transaction scope?</summary>
+<p>The previous version of this design kept repositories as application-lifetime singletons that
+looked up the current session through a <code>ContextVar</code>.</p>
+<p>That hides the transaction from every signature: nothing tells you a function needs one until
+it raises. It also makes a request-wide transaction the path of least resistance, which is
+what this redesign moves away from. With an explicit object, the dependency is a typed
+argument, and nothing has to be looked up.</p>
+<p>Shipping both would recreate the "several ways to do it" problem described above.</p>
+</details>
+<details class="tip">
+<summary>Why <code>uow.transaction()</code> and not <code>with uow:</code>?</summary>
+<p><code>with uow:</code> followed by <code>uow.books</code> cannot say which transaction it means once <code>uow</code> is shared.</p>
+<p>Keeping the state on the object breaks as soon as two requests overlap, so the failure only shows
+under load. Keeping it in a <code>ContextVar</code> brings the ambient model back, with two gaps: a task
+started inside a block inherits the parent's transaction and cannot open its own, and a sync
+FastAPI <code>yield</code> dependency opens a transaction that the handler cannot see.</p>
+<p>An earlier draft made the unit of work single use instead, which forced every application to
+inject a factory. A method that yields a fresh object needs neither, and follows SQLAlchemy's own
+<code>with engine.begin() as conn:</code>.</p>
+</details>
+<details class="tip">
+<summary>Why does the unit of work take the binds, and not the repository?</summary>
+<p>The bind decides where the transaction opens, and the unit of work owns the transaction. With a
+bind on each slot, two slots could disagree, and one block would need two transactions that
+cannot commit atomically.</p>
+<p>It also keeps the database out of the class. The same unit of work can run on the main database,
+a replica or a test database, and the container can create binds at startup rather than at import
+time.</p>
+<p>For the same reason there is no check that a model belongs to the bind's metadata: it would
+reject a replica configured without it. A model used with the wrong database normally fails on its first query,
+because the table does not exist.</p>
+</details>
+<details class="tip">
+<summary>Why not commit only when something was written?</summary>
+<p>The previous version detected writes through session events plus the pending state at exit, and
+rolled back when it found none. Measured on SQLAlchemy 2.0.49, that loses data silently:</p>
+<table>
+<thead>
+<tr>
+<th>Inside the block</th>
+<th>Detected as a write</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>save()</code> with flush</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>session.execute(insert(...))</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>session.execute(text("INSERT ..."))</code></td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td><code>session.connection().execute(insert(...))</code></td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td><code>session.bulk_save_objects()</code> / <code>bulk_insert_mappings()</code></td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td><code>save()</code> fails and the caller swallows the error</td>
+<td><strong>no</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The middle rows are what the <code>use_session()</code> escape hatch is for. The last one is worse: the block
+would look successful and run its hooks, announcing a row that does not exist. Committing
+makes it fail loudly with <code>PendingRollbackError</code>.</p>
+<p>The cost of always committing is an empty <code>COMMIT</code> after a block that only reads, which
+<code>read_only=True</code> avoids.</p>
+</details>
+<details class="tip">
+<summary>Why not keep <code>scoped_session</code> as the registry?</summary>
+<p>A registry exists to find a session that was not passed to you. Repositories now receive their
+unit of work, so there is nothing to look up, no task or thread to key on, and no <code>remove()</code>
+to forget.</p>
+</details>
+<details class="tip">
+<summary>Why must repositories always flush?</summary>
+<p>It makes the postcondition of <code>save()</code> identical in every context: the primary key is
+populated when the call returns.</p>
+<p>It also fixes error locality. Without a flush, an <code>IntegrityError</code> surfaces wherever the
+transaction happens to commit, often far from the cause. With a flush, it raises at the
+offending line.</p>
+<p>The cost is a round trip per write, and SQL ordering within a transaction becomes visible to
+the caller. That is the correct trade for a repository.</p>
+</details>
+<details class="tip">
+<summary>Why is the fake built from the application's class?</summary>
+<p>A standalone fake is not an <code>AppUnitOfWork</code>, so mypy rejects passing it to
+<code>CreateOrder(uow: AppUnitOfWork)</code>. It would also need its own copy of the hook, savepoint and exit
+behaviour, kept equal to the real one.</p>
+<p>A public protocol for "something with a <code>transaction()</code> method" would fix the typing, but every use
+case would then import a library type. An abstract base class has the same problem, and requires
+inheritance as well. An application that wants this isolation can declare its own protocol, which
+<code>AppUnitOfWork</code> satisfies without inheriting from it:</p>
+<div class="highlight"><pre><span></span><code><span class="n">TX</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"TX"</span><span class="p">,</span> <span class="n">covariant</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Transactions</span><span class="p">(</span><span class="n">Protocol</span><span class="p">[</span><span class="n">TX</span><span class="p">]):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">transaction</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AbstractAsyncContextManager</span><span class="p">[</span><span class="n">TX</span><span class="p">]:</span> <span class="o">...</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CreateOrder</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">uow</span><span class="p">:</span> <span class="n">Transactions</span><span class="p">[</span><span class="n">OrdersUnitOfWork</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+</code></pre></div>
+<p>In-memory repositories are not provided either. They could not run custom queries or enforce
+constraints, so a test could pass on behaviour the database rejects.</p>
+</details>
+<details class="tip">
+<summary>Why two slot functions?</summary>
+<p>A single function that infers sync or async from the owner class cannot be expressed in static
+typing.</p>
+</details>
+<h2 id="limitations">Limitations</h2>
+<p>A unit of work covers exactly one bind, the same limitation as today. Writing to several
+databases atomically takes two-phase commit, which is not planned: a crash between <code>PREPARE</code> and
+<code>COMMIT</code> leaves locks held until something outside this library resolves them. When eventual
+consistency is enough, use an outbox.</p>
+<details class="tip">
+<summary>Could it be added later?</summary>
+<p>Yes, without changing slots, repositories or the type of <code>binds</code>. The table of a model belongs to
+its bind's metadata, so a unit of work given several binds can route each model to its database:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">AppUnitOfWork</span><span class="p">(</span><span class="n">AsyncUnitOfWork</span><span class="p">):</span>
+    <span class="n">books</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">BookModel</span><span class="p">)</span>    <span class="c1"># in the metadata of main</span>
+    <span class="n">stats</span> <span class="o">=</span> <span class="n">async_repository</span><span class="p">(</span><span class="n">StatModel</span><span class="p">)</span>    <span class="c1"># in the metadata of analytics</span>
+
+<span class="n">uow</span> <span class="o">=</span> <span class="n">AppUnitOfWork</span><span class="p">([</span><span class="n">main</span><span class="p">,</span> <span class="n">analytics</span><span class="p">],</span> <span class="n">two_phase</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>This is why the constructor takes a list from the start. Until two-phase commit exists, more than
+one bind is refused, because the block would look atomic without being so.</p>
+</details>
+<h2 id="delivery">Delivery</h2>
+<p>Each phase is one or more pull requests into the <code>v1</code> branch, tracked by issues labelled
+<code>v1-redesign</code>. Every pull request ends with <code>make check</code> passing and coverage at the configured 100%.</p>
+<ol>
+<li><strong>Unit of work core</strong>, sync and async: lifecycle, <code>read_only</code>, savepoints, hooks, the
+   concurrency guard, exceptions, and the typed bind accessors. It is built in a private module and
+   not exported, because the V0 repositories and unit of work depend on each other and must keep
+   working until phase 2.</li>
+<li><strong>Repositories</strong> on top of it: new constructor, <code>_use_session()</code>, flush on write.
+   The public names switch to the new unit of work, and the session handlers and the old
+   construction paths are deleted here.</li>
+<li><strong>Slots</strong>, with typing tests.</li>
+<li><strong>Testing module</strong>: the fakes, built on the real unit of work code, and automatic repository mocks.</li>
+<li><strong>User docs</strong>: rewrite the unit of work, repository usage and life cycle pages, and remove
+   the advice to keep repositories in global variables.</li>
+<li><strong>V0 to V1 migration guide</strong>: a final review of the page built up by the previous phases, against
+   the table above and the final API.</li>
+</ol>
+<p>V1 is released only when every phase is complete. The unit of work and the slot names are
+exported from <code>sqlalchemy_bind_manager.uow</code>, the repositories from
+<code>sqlalchemy_bind_manager.repository</code>.</p>
+<p>The release is done when, in addition to the semantics above:</p>
+<ul>
+<li>tests show that concurrent tasks and threads using one shared unit of work never share a
+  session, and that no session is retained after its block</li>
+<li>tests show that nested transactions are refused, and that overlapping tasks, reused worker threads
+  and transactions after an exception are not</li>
+<li>tests show that models stay readable after a read-only block, and that exiting while a child task is
+  using the transaction rolls back</li>
+<li>tests show that the V0 construction paths raise the documented errors</li>
+<li>mypy checks a module that uses <code>assert_type</code> to prove that <code>transaction()</code>
+  yields <code>AppUnitOfWork</code>, that <code>active_uow.books</code> is <code>SQLAlchemyAsyncRepository[BookModel]</code>, that
+  <code>await active_uow.books.get(1)</code> is <code>BookModel</code>, that a
+  custom repository resolves to its own class, that <code>FakeUnitOfWork(AppUnitOfWork).uow</code> is
+  <code>AppUnitOfWork</code>, and that <code>AppUnitOfWork</code> satisfies a protocol
+  with a <code>@property</code> member</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/febus982/sqlalchemy-bind-manager" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://www.linkedin.com/in/federico-b-a0b78232" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3M135.4 416H69V202.2h66.5V416zM102.2 96a38.5 38.5 0 1 1 0 77 38.5 38.5 0 1 1 0-77m282.1 320h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9z"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.expand", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "stable", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
