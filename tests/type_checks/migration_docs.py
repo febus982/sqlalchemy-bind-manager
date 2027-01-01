@@ -9,7 +9,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from typing import Literal, Protocol, Self
 from unittest.mock import Mock, create_autospec
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -217,6 +217,21 @@ async def test_method_with_a_mocked_session() -> None:
     active_uow.use_session.return_value.__aenter__.return_value = session
 
     assert await AsyncBookRepository(uow=active_uow).count() == 3
+
+
+# Lock a row
+class LockingBookRepository(SQLAlchemyRepository[BookModel]):
+    _model = BookModel
+
+    def get_locked(self, book_id: int) -> BookModel:
+        stmt = (
+            select(BookModel)
+            .where(BookModel.id == book_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        with self._use_session() as session:
+            return session.execute(stmt).scalar_one()
 
 
 # Step 7. Move one service at a time

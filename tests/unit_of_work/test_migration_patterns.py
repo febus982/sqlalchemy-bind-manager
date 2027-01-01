@@ -5,10 +5,15 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Self
 
 import pytest
-from sqlalchemy import event, update
+from sqlalchemy import String, event, insert, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from sqlalchemy_bind_manager import SQLAlchemyBindManager, SQLAlchemyConfig
+from sqlalchemy_bind_manager import (
+    SQLAlchemyAsyncBind,
+    SQLAlchemyBindManager,
+    SQLAlchemyConfig,
+)
 from sqlalchemy_bind_manager.repository import (
     SQLAlchemyAsyncRepository,
     SQLAlchemyRepository,
@@ -248,3 +253,151 @@ async def test_savepoint_before_the_first_write_on_sqlite(
         # Without the configuration, the savepoint committed by itself
         stored = await sync_async_wrapper(repo.find())
         assert len(stored) == (0 if configured else 1)
+
+
+class ServerBase(DeclarativeBase):
+    pass
+
+
+class ServerModel(ServerBase):
+    __tablename__ = "server_model"
+
+    model_id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(20))
+
+
+@pytest.fixture(params=[False, True], ids=["sync", "async"])
+async def any_bind(request, databases):
+    """A bind for each database engine, sync and async."""
+    config = SQLAlchemyConfig(
+        engine_url=databases.url("main", is_async=request.param),
+        async_engine=request.param,
+    )
+    async with SQLAlchemyBindManager(config) as manager:
+        if request.param:
+            bind = manager.get_async_bind()
+            async with bind.engine.begin() as connection:
+                await connection.run_sync(ServerModel.metadata.create_all)
+        else:
+            bind = manager.get_sync_bind()
+            ServerModel.metadata.create_all(bind.engine)
+        yield bind
+
+
+def _unit_of_work(bind):
+    return (AsyncUnitOfWork if isinstance(bind, SQLAlchemyAsyncBind) else UnitOfWork)(
+        [bind]
+    )
+
+
+@pytest.mark.parametrize("use_savepoint", [False, True])
+async def test_error_caught_from_execute_raises_nothing(
+    any_bind,
+    databases,
+    use_savepoint,
+    sync_async_wrapper,
+    sync_async_cm_wrapper,
+):
+    uow = _unit_of_work(any_bind)
+
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        async with sync_async_cm_wrapper(active_uow.use_session()) as session:
+            statement = insert(ServerModel).values(model_id=1, name="first")
+            await sync_async_wrapper(session.execute(statement))
+            with pytest.raises(IntegrityError):
+                if use_savepoint:
+                    async with sync_async_cm_wrapper(active_uow.savepoint()):
+                        await sync_async_wrapper(session.execute(statement))
+                else:
+                    await sync_async_wrapper(session.execute(statement))
+
+    async with (
+        sync_async_cm_wrapper(uow.transaction(read_only=True)) as active_uow,
+        sync_async_cm_wrapper(active_uow.use_session()) as session,
+    ):
+        rows = await sync_async_wrapper(session.execute(select(ServerModel.name)))
+    # PostgreSQL discards the whole transaction without an error
+    lost = databases.engine == "postgresql" and not use_savepoint
+    assert rows.scalars().all() == ([] if lost else ["first"])
+
+
+async def test_locking_a_row_again_refreshes_it_only_with_populate_existing(
+    any_bind, databases, sync_async_wrapper, sync_async_cm_wrapper
+):
+    if databases.engine == "sqlite":
+        pytest.skip("SQLite has no row locks")
+    uow, other = _unit_of_work(any_bind), _unit_of_work(any_bind)
+    lock = select(ServerModel).where(ServerModel.model_id == 1).with_for_update()
+
+    async def execute(unit_of_work, statement):
+        async with sync_async_cm_wrapper(unit_of_work.transaction()) as active:
+            async with sync_async_cm_wrapper(active.use_session()) as session:
+                await sync_async_wrapper(session.execute(statement))
+
+    await execute(uow, insert(ServerModel).values(model_id=1, name="old"))
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        async with sync_async_cm_wrapper(active_uow.use_session()) as session:
+            model = await sync_async_wrapper(session.get(ServerModel, 1))
+            await execute(other, update(ServerModel).values(name="new"))
+
+            result = await sync_async_wrapper(session.execute(lock))
+            assert result.scalar_one() is model
+            assert model.name == "old"
+            refresh = lock.execution_options(populate_existing=True)
+            result = await sync_async_wrapper(session.execute(refresh))
+            assert result.scalar_one() is model
+            assert model.name == "new"
+
+
+async def test_data_of_a_transaction_is_created_in_transaction(
+    uow_class, sa_bind, sync_async_cm_wrapper
+):
+    class SyncApp(UnitOfWork):
+        events: list[str]
+
+        @contextmanager
+        def transaction(
+            self, *, read_only: bool = False
+        ) -> Generator[Self, None, None]:
+            with super().transaction(read_only=read_only) as active_uow:
+                active_uow.events = []
+                yield active_uow
+
+    class AsyncApp(AsyncUnitOfWork):
+        events: list[str]
+
+        @asynccontextmanager
+        async def transaction(
+            self, *, read_only: bool = False
+        ) -> AsyncGenerator[Self, None]:
+            async with super().transaction(read_only=read_only) as active_uow:
+                active_uow.events = []
+                yield active_uow
+
+    uow = (AsyncApp if uow_class is AsyncUnitOfWork else SyncApp)([sa_bind])
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        active_uow.events.append("first")
+    async with sync_async_cm_wrapper(uow.transaction()) as active_uow:
+        assert active_uow.events == []
+    assert not hasattr(uow, "events")
+
+
+async def test_repository_with_a_bind_does_not_keep_attributes(
+    repository_class, sa_bind, model_class, sync_async_wrapper
+):
+    class SyncRepository(SQLAlchemyRepository):
+        def remember(self):
+            self.cache = "value"
+            return self.cache
+
+    class AsyncRepository(SQLAlchemyAsyncRepository):
+        async def remember(self):
+            self.cache = "value"
+            return self.cache
+
+    is_async = repository_class is SQLAlchemyAsyncRepository
+    repo = (AsyncRepository if is_async else SyncRepository)(
+        bind=sa_bind, model_class=model_class
+    )
+    assert await sync_async_wrapper(repo.remember()) == "value"
+    assert not hasattr(repo, "cache")

@@ -250,8 +250,8 @@ error at exit with asynchronous engines.
    your models. Replace the rest with `run_migrations(sa_manager)`, including code you added to close the
    connections or to choose a pool.
 3. Pass the options that your `env.py` gives to `context.configure()`, such as `compare_type`, as keyword
-   arguments. Our v0 example had `render_as_batch=True`, which SQLite needs to alter tables and which affects only the
-   new revisions you generate: keep it with `run_migrations(sa_manager, render_as_batch=True)`. If you set
+   arguments. For example, if yours has `render_as_batch=True`, which SQLite needs to alter tables, write
+   `run_migrations(sa_manager, render_as_batch=True)`. If you set
    `USE_TWOPHASE = True`, add `use_twophase=True`.
 4. Replace `script.py.mako` with the new one. Existing revision files keep working, because the
    functions they contain have the same names.
@@ -318,7 +318,7 @@ manager don't connect to a database.
 
 **Check.** The search of this step finds only your own code, and no attribute or method in the v0 column. On a development database
 that has all your migrations, `alembic check` gives the result you wrote down in step 0. If it proposes to drop tables, the models were not imported or mapped
-before `run_migrations()`.
+before `run_migrations()`. If `env.py` imports code that still uses v0, run it at [checkpoint A](#checkpoint-a).
 
 ### Step 3. Replace `get_bind()` and `dispose_engines()`
 
@@ -414,7 +414,7 @@ If your subclass has an `__init__` that only passes its arguments on, delete it,
 must accept `bind=` and pass it on with `super().__init__(bind=bind)`. If it is also used in a unit of work, it must accept `uow=` too, and
 pass on whichever of the two it receives.
 
-The bind must come from a manager: a mock raises `InvalidConfigError`. A test that checks statements without a database can use the bind of a
+The bind must come from a manager: a plain mock raises `InvalidConfigError`. A test that checks statements without a database can use the bind of a
 real manager, which doesn't connect, and patch `Session.execute` or `AsyncSession.execute`.
 
 #### Code that manages the sessions of v0
@@ -456,6 +456,12 @@ class BookRepository(SQLAlchemyAsyncRepository[BookModel]):
             await session.execute(update(BookModel).where(BookModel.id == book_id).values(available=False))
 ```
 
+Two things differ from a connection:
+
+* `connection.execute(select(BookModel))` returns rows with the columns of the model. A session returns the models: `row[0]` is a `BookModel`, not
+  its first column. Select the columns you need, `select(BookModel.id, BookModel.title)`, or use `.scalars()` to get models.
+* `engine.connect()` discards what isn't committed explicitly. `_use_session()` commits it.
+
 A repository in a unit of work has no bind. Replace `self._bind.engine.dialect` with `session.get_bind().dialect`.
 
 #### Custom methods
@@ -489,15 +495,19 @@ class BookRepository(SQLAlchemyRepository[BookModel]):
 The old name raises an `AttributeError`. The `commit` argument has no replacement: with a bind, the transaction commits when the method
 returns, and in a unit of work it belongs to the caller.
 
-Then check each custom method for these differences. Type checkers don't find the first four:
+Then check each custom method for these differences. Type checkers find almost none of them:
 
 * **A method is one transaction.** The calls it makes on `self`, and its `_use_session()` blocks, share it. In v0, each was a
   transaction of its own. See [Methods share the transaction](repository/custom.md#methods-share-the-transaction).
 * **Reads commit too.** A custom read method that changes a model commits the change: v0 discarded it.
 * **A method that changes models** calls `session.flush()` inside its block, as `save()` does, so that errors are raised by the call.
   Look for `session.add(` and `session.merge(`. A method that only executes an `insert()`, `update()` or `delete()` doesn't need it.
-* **A method that catches a database error and returns normally** raises `PendingRollbackError`, because the error ended the
-  transaction of the method. Use a savepoint, and catch the error outside it. A method that raises another error instead needs no change.
+* **A method that catches a database error and continues**, also to try again, is in a transaction that the error ended. If the error came from
+  `save()` or `session.flush()`, the method raises `PendingRollbackError`. If it came from `session.execute()`, nothing is raised, and databases
+  such as PostgreSQL discard what the method wrote before and after it. Run the statement in
+  [a savepoint](#continue-after-a-failed-write), and catch the error outside it. A method that raises another error instead needs no change.
+* **A method can't keep a value in `self`**, such as a cache or a counter. With a bind, each call runs on a copy of the repository, so an
+  attribute it sets is lost. In a unit of work, the repository lasts for one block. Keep the value in another object.
 
     ```python
     # v0
@@ -978,7 +988,7 @@ The application uses the v1 API, and its repositories behave as before.
     ```bash
     grep -rnE --include='*.py' \
       -e 'sqlalchemy_bind_manager\._|RepositoryNotFoundError' \
-      -e 'bind\.declarative_base|bind\.registry_mapper|get_mapper\(' \
+      -e '\.declarative_base|\.registry_mapper|get_mapper\(' \
       -e '\.get_bind([^_s]|$)|dispose_engines' \
       -e '_get_session|CursorReference|cursor_reference|is_before_cursor' \
       -e '_session_handler|_external_session|register_repository|\.repository\(' \
@@ -1039,8 +1049,8 @@ done. The default is wrong only when the code shows one of these:
 | a write, then a call to another service, then another write | the order of the three can matter | keep two blocks, in the same order as v0 |
 | an email, a message or a task sent after a write | it could be sent before the commit | send it after the block, or with `active_uow.after_commit()`, which an `AsyncUnitOfWork` accepts as a plain or an `async` function |
 | an error raised on purpose after a write that must stay, such as a log of the failure | the error rolls back the write | raise the error after the block |
-| `SELECT ... FOR UPDATE`, or a value computed from what was just read, such as a balance | somebody can change the row between the two blocks | read and write in one block |
-| reads that must see the same state of the database | another commit can happen between two blocks | read in one block |
+| `SELECT ... FOR UPDATE`, or a value computed from what was just read, such as a balance | somebody can change the row between the read and the write | read and write in one block, and [lock the row](#lock-a-row) in the first read. One block without the lock isn't enough |
+| reads that must see the same state of the database | another commit can happen between two reads | read in one block, with the `REPEATABLE READ` [isolation level](https://docs.sqlalchemy.org/en/20/orm/session_transaction.html#setting-transaction-isolation-levels-dbapi-autocommit) if your database uses a lower one, as PostgreSQL does |
 
 A loop that commits after each item, such as a job that updates every user, is also intentional: keep one block for each item. If
 the loop uses values read before it started, as in v0, read them again in the block of the item, when another task can change them. List the
@@ -1051,7 +1061,20 @@ writes that you put together, so that the owner of the code can confirm them.
 ### Step 7. Move one service at a time
 
 **Change** first the unit of work. Declare every repository of the application on one class, and create it once. The unit of work holds no
-session, so threads and asyncio tasks can share it. In a container, this replaces the providers of the repositories:
+session, so threads and asyncio tasks can share it.
+
+If your class keeps data of one transaction in an attribute, such as a list of events, all the transactions would now share it: one request would
+see the events of another. Create that data for each transaction, in [an override of `transaction()`](#a-class-that-overrides-transaction):
+
+```python
+@asynccontextmanager
+async def transaction(self, *, read_only: bool = False) -> AsyncGenerator[Self, None]:
+    async with super().transaction(read_only=read_only) as active_uow:
+        active_uow.events = []
+        yield active_uow
+```
+
+In a container, this replaces the providers of the repositories:
 
 ```python
 # before: part 1
@@ -1187,11 +1210,13 @@ something else, and neither the type checker nor, in most cases, the tests find 
 | a model changed and not saved, for example to format a value for display | the change is stored | use `read_only=True` if the block only reads, otherwise change a copy, or a DTO | no, except in a read-only block |
 | two writes that were two commits | both are rolled back if the second fails | use two blocks, if the first must stay | no |
 | the same row read twice, for example to compare it with its old values | both variables are the same object, so the comparison is always equal | keep the old values before the change | no |
-| a value read from a model after an `update()` of its row, also when a repository method runs it | SQLAlchemy changes the loaded model too, so the code reads the new value | read the value before the `update()` | no |
+| a value read from a model after an `update()` of its row, also when a repository method runs it | SQLAlchemy changes the loaded model too, so the code reads the new value | read the value before the `update()` | no, or `MissingGreenlet` if the database computes the new value |
 | a model of a previous block, saved after the block has read the same row | the block can't hold two copies of a row | change the model of the current block | `InvalidRequestError` |
-| `except` around a write, inside the block | the error ends the transaction | use a [savepoint](#continue-after-a-failed-write) | `PendingRollbackError` at the end of the block |
+| `except` around `save()` or another method that flushes, inside the block | the error ends the transaction | use a [savepoint](#continue-after-a-failed-write) | `PendingRollbackError` at the end of the block |
+| `except` around `session.execute()`, or a method that runs it, inside the block | the error ends the transaction: PostgreSQL discards the whole block, SQLite keeps the rest | use a [savepoint](#continue-after-a-failed-write) | no |
 | `except` around `delete_many()` or a method with several writes, inside the block | the part already done is committed | use a [savepoint](#continue-after-a-failed-write) | no |
-| `asyncio.gather()`, a `TaskGroup` or `asyncio.wait_for()` inside the block | one transaction can't be used by two tasks | a transaction for each task, or one call after the other | `ConcurrentSessionError` |
+| data of one transaction kept in an attribute of the unit of work, such as a list of events | all the transactions share it | create it in `transaction()`, see [step 7](#step-7-move-one-service-at-a-time) | no |
+| two operations at the same time inside the block, for example with `asyncio.gather()` or a `TaskGroup` | one transaction can't be used by two tasks | a transaction for each task, or one call after the other | `ConcurrentSessionError` |
 | a relationship or a deferred column read after the block | it can't be loaded | load it in the block, with `load=["author"]` | `DetachedInstanceError` |
 | a column computed by the database on update, such as `onupdate=func.now()`, read after `save()` | it isn't loaded | set [`eager_defaults`](repository/uow.md#columns-computed-by-the-database-on-update) on the model | `MissingGreenlet`, or none in synchronous code |
 | an email, a message or a task sent inside the block | it is sent even if the commit fails | send it after the block, or use `after_commit()` | no |
@@ -1263,9 +1288,10 @@ Write methods flush before committing. The result is the same, but an integrity 
     active_uow.users.start_plan(user_id)  # runs an `update()`: `user.is_trial` is now False
     ```
 
-* **Nothing locks a row between two blocks**, so a change made by someone else in the meantime is overwritten. Use a single read-write
-  transaction when that matters.
-* **Reading a row twice in one block returns the same object.** With a bind, each call returns a new object.
+* **Nothing locks a row between two blocks**, so a change made by someone else in the meantime is overwritten. One block isn't enough to prevent
+  it: [lock the row](#lock-a-row).
+* **Reading a row twice in one block returns the same object**, with the values of the first read, also if another transaction changed the row
+  since. With a bind, each call returns a new object.
 * **A block can't hold two copies of a row.** If the block already loaded a row, saving a model of the same row
   loaded in an earlier block raises `InvalidRequestError`. Change the model loaded in the current block instead, or don't load the row again
   before saving.
@@ -1284,6 +1310,28 @@ Write methods flush before committing. The result is the same, but an integrity 
   Load the relationships with `load=`, or await them one after the other. Inside a `use_session()` block, a statement
   awaited in a child task is refused too, even alone: `asyncio.shield()`, a `TaskGroup`, and `asyncio.wait_for()` on
   Python 3.11 create one. For a time limit, use `async with asyncio.timeout()`.
+
+### Lock a row
+
+To compute a value from a row and store it, lock the row when you read it, in a custom method:
+
+```python
+def get_locked(self, book_id: int) -> BookModel:
+    stmt = (
+        select(BookModel)
+        .where(BookModel.id == book_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    with self._use_session() as session:
+        return session.execute(stmt).scalar_one()
+```
+
+Without `populate_existing`, a row that the block has already read keeps its old values, although it is now locked. The option also replaces
+changes of the model that aren't saved yet, so lock the row before you change it.
+
+When the new value can be written in SQL, such as `update(BookModel).values(copies=BookModel.copies - 1)`, the database computes it, and you
+don't need the lock.
 
 ### Continue after a failed write
 
@@ -1308,10 +1356,11 @@ with uow.transaction() as active_uow:
         ...  # `book` is committed at the end of the transaction
 ```
 
-Without the savepoint, a constraint error of `save()` rolls back the whole transaction, and the block raises
-`PendingRollbackError` when it ends. An error of a statement you run with `session.execute()` does the same on databases
-that end the transaction after an error, such as PostgreSQL. SQLite and MySQL keep the rest of the transaction, and commit
-it.
+Without the savepoint, a constraint error raised by `save()`, or by another flush, rolls back the whole transaction, and the block raises
+`PendingRollbackError` when it ends.
+
+If the error is raised by a statement you run with `session.execute()`, the block ends without an error. PostgreSQL has discarded everything the
+block wrote. SQLite keeps it, so a test on SQLite passes.
 
 Other errors can leave part of the work done, and the commit stores it without an error. For example,
 `delete_many([book, never_saved])` raises `InvalidRequestError` because `never_saved` is not in the database, but
