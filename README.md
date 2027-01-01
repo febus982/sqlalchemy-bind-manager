@@ -2,7 +2,7 @@
 
 > **🧪 Version 1 is in beta.** It brings a redesigned unit of work and includes breaking changes. Try it, and
 > [report any problem](https://github.com/febus982/sqlalchemy-bind-manager/issues). To upgrade from v0, follow the
-> [migration guide](https://febus982.github.io/sqlalchemy-bind-manager/v1-dev/migration-v1/).
+> [migration guide](https://febus982.github.io/sqlalchemy-bind-manager/dev/migration-v1/).
 >
 > This page describes v1. The latest stable release is still [v0.15](https://github.com/febus982/sqlalchemy-bind-manager/tree/v0.15.0),
 > whose bugs are no longer being fixed.
@@ -35,7 +35,7 @@ Name the version to install the beta. Without it, you get v0 on most versions of
 pip install "sqlalchemy-bind-manager>=1.0.0b1"
 ```
 
-To run migrations with [Alembic](https://febus982.github.io/sqlalchemy-bind-manager/v1-dev/manager/alembic/):
+To run migrations with [Alembic](https://febus982.github.io/sqlalchemy-bind-manager/dev/manager/alembic/):
 
 ```bash
 pip install "sqlalchemy-bind-manager[alembic]>=1.0.0b1"
@@ -49,10 +49,10 @@ pip install "sqlalchemy-bind-manager[alembic]>=1.0.0b1"
 
 ## Documentation
 
-The complete documentation can be found [here](https://febus982.github.io/sqlalchemy-bind-manager/v1-dev/)
+The complete documentation can be found [here](https://febus982.github.io/sqlalchemy-bind-manager/dev/)
 
 To upgrade an application from v0, follow the
-[migration guide](https://febus982.github.io/sqlalchemy-bind-manager/v1-dev/migration-v1/). It is written for people and
+[migration guide](https://febus982.github.io/sqlalchemy-bind-manager/dev/migration-v1/). It is written for people and
 for coding agents.
 
 ## SQLAlchemy manager
@@ -98,8 +98,8 @@ context manager to close the connections on shutdown.
 * The `engine_url` and `engine_options` accept the same parameters as SQLAlchemy [create_engine()](https://docs.sqlalchemy.org/en/20/core/engines.html#sqlalchemy.create_engine)
 * The `session_options` dictionary accepts the same parameters as SQLAlchemy [sessionmaker()](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.sessionmaker)
 * `async_engine=True` creates an asynchronous engine, with `AsyncSession`
-* A dictionary of configurations, by name, configures [multiple databases](https://febus982.github.io/sqlalchemy-bind-manager/v1-dev/manager/config/)
-* [Imperative model declaration](https://febus982.github.io/sqlalchemy-bind-manager/v1-dev/manager/models/) is also supported
+* A dictionary of configurations, by name, configures [multiple databases](https://febus982.github.io/sqlalchemy-bind-manager/dev/manager/config/)
+* [Imperative model declaration](https://febus982.github.io/sqlalchemy-bind-manager/dev/manager/models/) is also supported
 
 ## Unit of work
 
@@ -162,5 +162,5 @@ The repositories provide methods for common use cases:
 
 A repository can also be built with a bind, `BookRepository(bind=sa_manager.get_sync_bind())`, to run each call
 in a transaction of its own. See
-[Repositories built with a bind](https://febus982.github.io/sqlalchemy-bind-manager/v1-dev/repository/usage/#repositories-built-with-a-bind)
+[Repositories built with a bind](https://febus982.github.io/sqlalchemy-bind-manager/dev/repository/usage/#repositories-built-with-a-bind)
 for the differences.
