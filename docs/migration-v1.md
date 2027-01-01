@@ -637,6 +637,23 @@ with uow.transaction() as active_uow:
 
 With asynchronous engines, use `AsyncUnitOfWork`, `async_repository()`, `async with` and `await` in the same places.
 
+Repositories built with a session become part of a unit of work too, which creates the session:
+
+```python
+# v0
+with sa_manager.get_session() as session, session.begin():
+    BookRepository(session=session).save(book)
+    session.execute(update(AuthorModel).values(active=True))
+
+# v1
+with uow.transaction() as active_uow:
+    active_uow.books.save(book)
+    with active_uow.use_session() as session:
+        session.execute(update(AuthorModel).values(active=True))
+```
+
+Code that uses `sa_manager.get_session()` without repositories doesn't change.
+
 Don't call `commit()` or `rollback()` on the session of `use_session()`: the unit of work does it.
 
 #### Use the object that `transaction()` yields
@@ -859,7 +876,7 @@ The default isn't right for every use case. Use the last column instead when you
 |---|---|---|
 | a write that must stay when a later one fails, such as a log of attempts or a payment already taken | one block rolls back both | ask the owner, and use one block for each commit |
 | a write, then a call to another service, then another write | the order of the three can matter | keep two blocks, in the same order as v0 |
-| an email, a message or a task sent after a write | it could be sent before the commit | send it after the block, or with `active_uow.after_commit()` |
+| an email, a message or a task sent after a write | it could be sent before the commit | send it after the block, or with `active_uow.after_commit()`, which an `AsyncUnitOfWork` accepts as a plain or an `async` function |
 | `SELECT ... FOR UPDATE`, or a value computed from what was just read, such as a balance | somebody can change the row between the two blocks | read and write in one block |
 | reads that must see the same state of the database | another commit can happen between two blocks | read in one block |
 
@@ -968,6 +985,8 @@ async def test_checkout() -> None:
     fake.repos.books.save.assert_awaited_once_with(book)
     assert fake.commits == 1
 ```
+
+Code that still receives a repository is tested with a mock built by `create_autospec`. See [Testing](testing.md).
 
 **Check**, for each service: it keeps no repository, its tests pass, and you did [step 8](#step-8-review-the-changes-that-raise-no-error) on it.
 Then commit, and take the next one. When no service uses a provider built with `bind=`, delete it.
