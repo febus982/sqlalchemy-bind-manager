@@ -2372,8 +2372,10 @@ call. Catch the error outside the <code>savepoint()</code> block:</p>
     <span class="k">except</span> <span class="n">IntegrityError</span><span class="p">:</span>
         <span class="o">...</span>  <span class="c1"># `book` is committed at the end of the transaction</span>
 </code></pre></div>
-<p>Without the savepoint, a constraint error rolls back the whole transaction, and the block raises
-<code>PendingRollbackError</code> when it ends.</p>
+<p>Without the savepoint, a constraint error of <code>save()</code> rolls back the whole transaction, and the block raises
+<code>PendingRollbackError</code> when it ends. An error of a statement you run with <code>session.execute()</code> does the same on databases
+that end the transaction after an error, such as PostgreSQL. SQLite and MySQL keep the rest of the transaction, and commit
+it.</p>
 <p>Other errors can leave part of the work done, and the commit stores it without an error. For example,
 <code>delete_many([book, never_saved])</code> raises <code>InvalidRequestError</code> because <code>never_saved</code> is not in the database, but
 <code>book</code> is already marked as deleted. If you catch the error without a savepoint, the commit deletes <code>book</code>.</p>
